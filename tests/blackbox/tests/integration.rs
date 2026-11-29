@@ -35,6 +35,7 @@ mod mcp_calls_review;
 mod mcp_elicitation;
 mod mcp_project_root;
 mod mcp_tasks;
+mod memory_extraction_events;
 mod minimal_tier;
 mod openai_responses;
 mod other_instances;

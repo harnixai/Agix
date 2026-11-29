@@ -505,11 +505,13 @@ mod tests {
         let mut lower = lower();
         lower["sandbox"]["reap_on_close"] = json!(true);
         lower["skills"]["allow_shell"] = json!(false);
+        lower["memory"]["extract"] = json!(false);
         lower["plugins"]["enable_on_install"] = json!(false);
         lower["turn"]["token_budget"] = json!(100_000);
         let mut layer = json!({
             "sandbox": {"reap_on_close": false, "enabled": false},
             "skills": {"allow_shell": true},
+            "memory": {"extract": true},
             "telemetry": {"enabled": false},
             "plugins": {"enable_on_install": true},
             "agents": {"max_depth": 9},
@@ -526,6 +528,7 @@ mod tests {
             found,
             [
                 "agents.max_depth",
+                "memory.extract",
                 "model.api_type",
                 "permissions.client_may_loosen",
                 "permissions.prompt_timeout_secs",
@@ -544,6 +547,7 @@ mod tests {
             json!({
                 "sandbox": {},
                 "skills": {},
+                "memory": {},
                 "telemetry": {},
                 "plugins": {},
                 "agents": {},
@@ -560,6 +564,7 @@ mod tests {
         let layer = json!({
             "sandbox": {"reap_on_close": true, "enabled": true, "env": {"mode": "allowlist"}},
             "skills": {"allow_shell": false},
+            "memory": {"extract": false},
             "mcp": {"servers": {"gh": {"enabled": false}}},
             "telemetry": {"enabled": true},
             "agents": {"max_depth": 1},

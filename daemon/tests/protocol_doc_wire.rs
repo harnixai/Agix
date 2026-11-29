@@ -1405,6 +1405,11 @@ const SESSION_EVENTS_NOT_PROVOKED: &[(&str, &str)] = &[
          whether it overflows is a matter of timing",
     ),
     (
+        "memory_extracted",
+        "arrives after turn_complete, between turns, and needs memory on and the extraction's \
+         model call scripted; tests/blackbox/tests/memory_extraction_events.rs drives it",
+    ),
+    (
         "provider_switched",
         "needs two providers whose endpoints the harness serves, the first failing; the \
          black-box provider cases drive it",

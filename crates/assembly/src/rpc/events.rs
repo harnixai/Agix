@@ -151,6 +151,14 @@ pub enum SessionEventPayload {
         added: Vec<String>,
         removed: Vec<String>,
     },
+    MemoryExtracted {
+        turn_id: String,
+        outcome: base::event::ExtractionOutcome,
+        saved: u32,
+        usage: Usage,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        served: Option<base::provider::Destination>,
+    },
     Notification {
         message: String,
         status: Option<String>,
@@ -284,6 +292,7 @@ impl SessionEventPayload {
         "subagent_progress",
         "team_progress",
         "skills_changed",
+        "memory_extracted",
         "notification",
         "provider_switched",
         "compact",
@@ -594,6 +603,19 @@ impl SessionEventPayload {
             } => Self::SkillsChanged {
                 added: added.clone(),
                 removed: removed.clone(),
+            },
+            AgentEvent::MemoryExtracted {
+                turn_id,
+                outcome,
+                saved,
+                usage,
+                served,
+            } => Self::MemoryExtracted {
+                turn_id: turn_id.clone(),
+                outcome: *outcome,
+                saved: *saved,
+                usage: *usage,
+                served: served.clone(),
             },
             AgentEvent::Notification {
                 message,

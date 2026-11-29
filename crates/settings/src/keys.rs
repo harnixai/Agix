@@ -199,6 +199,7 @@ pub const KEYS: &[Key] = {
         at("mcp.servers.*.enabled").tighten(FalseTighter),
         at("memory").scope(Session),
         at("memory.enabled").free(),
+        at("memory.extract").tighten(FalseTighter),
         at("model.effort").scope(Session).free(),
         at("model.max_tokens").scope(Session).free(),
         at("model.order").scope(Pair).tighten(ProviderDefinedBelow),

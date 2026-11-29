@@ -81,6 +81,7 @@ pub fn emitted_outside_turns(event: &AgentEvent) -> bool {
             | AgentEvent::SubagentProgress { .. }
             | AgentEvent::ToolProgress { .. }
             | AgentEvent::SkillsChanged { .. }
+            | AgentEvent::MemoryExtracted { .. }
             | AgentEvent::Notification { .. }
             | AgentEvent::ProviderSwitched { .. }
             | AgentEvent::TeamProgress { .. }

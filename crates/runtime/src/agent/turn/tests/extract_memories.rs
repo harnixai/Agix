@@ -1,6 +1,7 @@
 //! 回合后记忆抽取与模型/场景提示的流向。
 
-use crate::turn::memory_extraction::extract_memories_after_turn;
+use crate::turn::memory_extraction::{extract_memories_after_turn, Report};
+use base::event::{AgentEvent, ExtractionOutcome};
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage};
 use base::memory::{DurableMemory, MemoryType};
 use memory::MemoryStore;
@@ -52,6 +53,38 @@ impl base::interface::model::Model for CapturingModel {
     }
 }
 
+fn quiet() -> Report {
+    Report::new("turn-1".into(), |_| {})
+}
+
+/// A report whose event lands in the returned slot.
+fn heard() -> (Report, Arc<Mutex<Vec<AgentEvent>>>) {
+    let slot: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
+    let into = slot.clone();
+    let report = Report::new("turn-1".into(), move |event| {
+        into.lock().unwrap().push(event)
+    });
+    (report, slot)
+}
+
+fn the_outcome(slot: &Mutex<Vec<AgentEvent>>) -> (ExtractionOutcome, u32, u32) {
+    let events = slot.lock().unwrap();
+    assert_eq!(events.len(), 1, "{events:?}");
+    match &events[0] {
+        AgentEvent::MemoryExtracted {
+            turn_id,
+            outcome,
+            saved,
+            usage,
+            ..
+        } => {
+            assert_eq!(turn_id, "turn-1");
+            (*outcome, *saved, usage.input_tokens)
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
 fn user_msg(text: &str) -> ModelMessage {
     ModelMessage {
         role: MessageRole::User,
@@ -80,6 +113,7 @@ async fn model_name_flows_into_stream_params() {
         None,
         &base::interface::environment::SystemEnvironment,
         "test-session",
+        &mut quiet(),
     )
     .await;
 
@@ -106,6 +140,7 @@ async fn no_prompt_override_uses_default_codebase_intro() {
         None,
         &base::interface::environment::SystemEnvironment,
         "test-session",
+        &mut quiet(),
     )
     .await;
 
@@ -132,6 +167,7 @@ async fn scene_prompt_override_replaces_default_intro() {
         Some("Extract facts about the user's chat preferences."),
         &base::interface::environment::SystemEnvironment,
         "test-session",
+        &mut quiet(),
     )
     .await;
 
@@ -195,6 +231,7 @@ async fn project_memories_are_extracted_into_the_local_scope() {
         None,
         &base::interface::environment::SystemEnvironment,
         "test-session",
+        &mut quiet(),
     )
     .await;
 
@@ -249,6 +286,7 @@ async fn extract_with(store: &Arc<MemoryStore>, answer: &'static str) {
         None,
         &base::interface::environment::SystemEnvironment,
         "test-session",
+        &mut quiet(),
     )
     .await;
 }
@@ -402,4 +440,104 @@ async fn a_stopped_engine_leaves_no_extraction_running() {
     cancel.cancel();
     agent.run(cancel).await;
     assert!(gone.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+async fn outcome_of(answer: &'static str) -> (ExtractionOutcome, u32) {
+    let store = tmp_memory_store();
+    let (mut report, slot) = heard();
+    extract_memories_after_turn(
+        store,
+        &[user_msg("hello"), user_msg("world")],
+        &Answering(answer),
+        "m",
+        None,
+        &base::interface::environment::SystemEnvironment,
+        "test-session",
+        &mut report,
+    )
+    .await;
+    drop(report);
+    let (outcome, saved, _) = the_outcome(&slot);
+    (outcome, saved)
+}
+
+#[tokio::test]
+async fn an_extraction_reports_how_it_ended() {
+    assert_eq!(outcome_of("[]").await, (ExtractionOutcome::Empty, 0));
+    assert_eq!(outcome_of("not json").await, (ExtractionOutcome::Empty, 0));
+    assert_eq!(
+        outcome_of(r#"[{"name":"likes-tea","description":"d","content":"tea","type":"user"}]"#)
+            .await,
+        (ExtractionOutcome::Saved, 1)
+    );
+}
+
+#[tokio::test]
+async fn an_extraction_that_asks_no_model_reports_nothing() {
+    let (mut report, slot) = heard();
+    extract_memories_after_turn(
+        tmp_memory_store(),
+        &[user_msg("only one")],
+        &Answering("[]"),
+        "m",
+        None,
+        &base::interface::environment::SystemEnvironment,
+        "test-session",
+        &mut report,
+    )
+    .await;
+    drop(report);
+    assert!(slot.lock().unwrap().is_empty());
+}
+
+/// A call that reported what it had used so far and then never ended.
+struct Stalling;
+
+#[async_trait::async_trait]
+impl base::interface::model::Model for Stalling {
+    fn api_type(&self) -> base::provider::ApiType {
+        base::provider::ApiType::Anthropic
+    }
+    async fn stream(
+        &self,
+        _prompt_blocks: Vec<base::prompt::PromptBlock>,
+        _tools: Vec<base::interface::model::ToolDef>,
+        _messages: Vec<ModelMessage>,
+        params: base::interface::model::StreamParams,
+        _cancel: tokio_util::sync::CancellationToken,
+    ) -> Result<base::interface::model::ModelStream, base::interface::model::ModelError> {
+        let tap = params.usage_tap.for_attempt();
+        tap.report(base::interface::model::Usage {
+            input_tokens: 7,
+            ..Default::default()
+        });
+        Ok(tap.metered(Box::new(futures::stream::pending()), None))
+    }
+}
+
+#[tokio::test]
+async fn an_abandoned_extraction_says_so_with_what_it_spent() {
+    let (report, slot) = heard();
+    let mut tasks = tokio::task::JoinSet::new();
+    tasks.spawn(async move {
+        let mut report = report;
+        extract_memories_after_turn(
+            tmp_memory_store(),
+            &[user_msg("hello"), user_msg("world")],
+            &Stalling,
+            "m",
+            None,
+            &base::interface::environment::SystemEnvironment,
+            "test-session",
+            &mut report,
+        )
+        .await;
+    });
+    let finished = crate::turn::memory_extraction::finish_within(
+        &mut tasks,
+        std::time::Duration::from_millis(100),
+    )
+    .await;
+    assert!(!finished);
+    assert_eq!(the_outcome(&slot), (ExtractionOutcome::Abandoned, 0, 7));
 }

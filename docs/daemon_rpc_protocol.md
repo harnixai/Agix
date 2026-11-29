@@ -589,9 +589,9 @@ ask 规则问的(含 managed 层的、宿主策略问的)和插件命令子调�
 
 **一轮的 token 预算含子 Agent。** 预算按未命中缓存的输入、缓存写入与输出计(缓存命中不计,同 provider 配额),算的是这一轮的全部模型调用:
 会话自己的、它在这一轮里起的子 Agent(前台、后台)与团队成员(`TeamCreate` 的成员、这一轮派了活的持久成员)的,
-以及这些 agent 各自在旁边发的调用(压缩写摘要、记忆召回与轮末的记忆抽取、`WebSearch`、`WebFetch` 的抽取)
+以及这些 agent 各自在旁边发的调用(压缩写摘要、记忆召回、`WebSearch`、`WebFetch` 的抽取)
 和它们触发的 `prompt` hook(记在 `usage_breakdown.side`)、`agent` hook 的子 Agent(记在 `delegates`)。
-首轮之后的自动命名与手动压缩(`/compact`、`session.compact`)不在任何一轮的模型循环里,不计。每次调用发出前,
+首轮之后的自动命名、轮末的记忆提取(用量见 `memory_extracted`)与手动压缩(`/compact`、`session.compact`)不在任何一轮的模型循环里,不计。每次调用发出前,
 先估计这次请求里不会由 provider 缓存供给的输入(上一次调用读到了缓存时只算那之后新加的,没读到时连上一次被计的
 输入一起算,见 ARCHITECTURE「调用之前估输入」),从剩余里扣掉,`max_tokens` 压到不超过扣完的数;扣完不到 1024
 时这次调用不发,这一轮以 `budget_exceeded` 结束,`turn_complete.message` 写明剩余与估计的输入。一次调用之后合计到达预算时同样结束;
@@ -4694,6 +4694,7 @@ shell 引用规则拼成的命令行去匹配,命中就 `EXEC_REFUSED`(`Bash(cur
 | `subagent_progress` | `{agent_label,agent_session_id,agent_type,parent_turn,parent_tool_use_id,task_id,event}` | 子 Agent 事件镜像,`event` 是嵌套的本表结构(同样不带 `turn_id`;子 Agent 的事件本表里没有的,整帧不发);`parent_tool_use_id` 是父会话里发起它的那次 `Agent` 调用,不知道时为 `null`;`task_id` 是它在 `session.tasks` 里的任务 |
 | `team_progress` | `{team,team_id,stage,stage_index,stage_count,status,members,failed}` | 团队阶段生命周期 |
 | `skills_changed` | `{added,removed}` | 会话可用的 skill 与它上次看到的不同:skill 文件在两轮之间增删后,下一轮开始时发一次(同一份 skill 目录上的每个会话各发各的;宿主目录的改动只到列了它的会话)。缓存了 `commands.list` 的客户端该重取 |
+| `memory_extracted` | `{turn_id,outcome,saved,usage,served?}` | 一轮结束后的记忆提取调过模型、结束了,多半在 `turn_complete` 之后、两轮之间到达(帧的 `turn_id` 这时是 `null`,跟着哪一轮看事件里的 `turn_id`)。`outcome`:`saved`(写了 `saved` 条)、`empty`(调了模型,没有要留的)、`failed`(调用或写盘出错)、`abandoned`(会话关闭时没在宽限内跑完;这一帧尽量送达,会话已经没人听时会丢)。`usage` 是这次调用的,不在任何一轮的 `usage` 里;`served` 同 `step_end`。没调模型(对话太短、记忆满了、`memory.extract` 为 `false`)就没有这一帧 |
 | `provider_switched` | `{from,to,reason,task}` | 这次模型调用去了与本会话上一次调用不同的 provider(`model.order`):`from` 配额用完、没有密钥、密钥被拒、连不上或重试用尽,`reason` 逐个说明排在 `to` 前面的为什么没接;或排在前面的又能用了。`task` 是调用的种类(`main`、`subagent`、`compact`、`memory`、`title`、`web_search`、`web_fetch`);与父会话共用路由的子 Agent 的也报在父会话上,有自己路由的(`session.startAgent` / `Agent` / agent 类型的 `provider`,或有确定归属的模型 id,§6.3)报在它自己的事件里,经 `subagent_progress` 转出;无论哪种,子 Agent 任务的 `detail.model` / `provider` 随下一帧 `task_updated` 更新 |
 | `notification` | `{message,status}` | 模型用 `PushNotification` 要用户回来看:宿主该把 `message` 以通知的形式送到用户面前(桌面通知、消息推送……)。`status` 是 `"proactive"`(模型主动发的)或 `null`;引擎自己的提醒(如 `permit_always` 的 `local` 没能写下)也走这一帧,`status` 为 `null`。同时触发 `Notification` hook,`reason` 即 `message` |
 | `compact_started` | `{trigger,tokens_before,strategy?}` | 一次改写历史的压缩开始了,`PreCompact` hook 之前发;随后恰好一帧 `compact`(压成了)或 `compact_ended`(没压成)。修剪不发(§7.1) |

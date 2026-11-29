@@ -109,7 +109,8 @@ impl Agent {
     }
 
     fn spawn_memory_extraction(&mut self) {
-        if self.settings().values.memory.enabled && self.memory.extracts_after_turn() {
+        let memory = &self.settings().values.memory;
+        if memory.enabled && memory.extract && self.memory.extracts_after_turn() {
             let messages = self.session.messages().to_vec();
             let (model, model_name) = self.model_for_task("memory");
             self.memory.spawn_extraction(Extraction {
@@ -119,6 +120,8 @@ impl Agent {
                 prompt_intro: self.scene.memory_extraction_intro.clone(),
                 environment: self.policies.environment().clone(),
                 session_id: self.session.session_id.clone(),
+                turn_id: self.current_turn_id.clone(),
+                events: self.channels.event_tx.clone(),
             });
         }
     }

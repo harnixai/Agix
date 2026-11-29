@@ -1,9 +1,60 @@
 //! 回合结束后的持久记忆抽取。
 
+use base::event::{AgentEvent, ExtractionOutcome};
+use base::interface::budget_policy::SpendNode;
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage};
 use base::memory::{DurableMemory, MemoryType};
 use memory::MemoryStore;
 use std::sync::Arc;
+
+/// What an extraction tells the host once it has asked a model, however it
+/// ends. Sent on drop, so one abandoned mid-call still says what it spent:
+/// the call's usage is counted into `spent` when its stream goes, which is
+/// before this, the stream being a later local of the extraction it serves.
+pub(crate) struct Report {
+    send: Option<Box<dyn FnOnce(AgentEvent) + Send>>,
+    turn_id: String,
+    spent: Arc<SpendNode>,
+    served: Option<base::provider::Destination>,
+    asked: bool,
+    ended: Option<(ExtractionOutcome, u32)>,
+}
+
+impl Report {
+    pub(crate) fn new(turn_id: String, send: impl FnOnce(AgentEvent) + Send + 'static) -> Self {
+        Self {
+            send: Some(Box::new(send)),
+            turn_id,
+            spent: Arc::new(SpendNode::turn(None, None)),
+            served: None,
+            asked: false,
+            ended: None,
+        }
+    }
+
+    fn end(&mut self, outcome: ExtractionOutcome, saved: u32) {
+        self.ended = Some((outcome, saved));
+    }
+}
+
+impl Drop for Report {
+    fn drop(&mut self) {
+        let Some(send) = self.send.take().filter(|_| self.asked) else {
+            return;
+        };
+        let (outcome, saved) = self
+            .ended
+            .take()
+            .unwrap_or((ExtractionOutcome::Abandoned, 0));
+        send(AgentEvent::MemoryExtracted {
+            turn_id: std::mem::take(&mut self.turn_id),
+            outcome,
+            saved,
+            usage: self.spent.read().as_usage(),
+            served: self.served.take(),
+        });
+    }
+}
 
 const CAP: usize = memory::MAX_MEMORIES;
 
@@ -52,6 +103,7 @@ pub(crate) async fn extract_memories_after_turn(
     prompt_intro: Option<&str>,
     environment: &dyn base::interface::environment::Environment,
     session_id: &str,
+    report: &mut Report,
 ) {
     // Only extract if there are messages worth analyzing
     if messages.len() < 2 {
@@ -76,9 +128,10 @@ pub(crate) async fn extract_memories_after_turn(
         return;
     }
 
-    let Some(full_text) =
-        ask_for_memories(model, model_name, prompt_intro, session_id, messages_text).await
-    else {
+    report.asked = true;
+    let asked = (model, model_name, prompt_intro, session_id);
+    let Some(full_text) = ask_for_memories(asked, messages_text, report).await else {
+        report.end(ExtractionOutcome::Failed, 0);
         return;
     };
     let memories = parse_memories(&full_text, environment);
@@ -95,9 +148,14 @@ pub(crate) async fn extract_memories_after_turn(
         })
         .collect();
     if memories.is_empty() {
+        report.end(ExtractionOutcome::Empty, 0);
         return;
     }
-    persist_memories(store, memories).await;
+    match persist_memories(store, memories).await {
+        Some(0) => report.end(ExtractionOutcome::Empty, 0),
+        Some(saved) => report.end(ExtractionOutcome::Saved, saved),
+        None => report.end(ExtractionOutcome::Failed, 0),
+    }
 }
 
 fn recent_text(messages: &[ModelMessage]) -> String {
@@ -127,12 +185,18 @@ fn recent_text(messages: &[ModelMessage]) -> String {
         .join("\n---\n")
 }
 
+/// The model, the model's name, the scene's prompt intro and the session.
+type Asking<'a> = (
+    &'a dyn base::interface::model::Model,
+    &'a str,
+    Option<&'a str>,
+    &'a str,
+);
+
 async fn ask_for_memories(
-    model: &dyn base::interface::model::Model,
-    model_name: &str,
-    prompt_intro: Option<&str>,
-    session_id: &str,
+    (model, model_name, prompt_intro, session_id): Asking<'_>,
     messages_text: String,
+    report: &mut Report,
 ) -> Option<String> {
     const DEFAULT_MEMORY_EXTRACTION_INTRO: &str = "\
 Extract any durable memories from this conversation excerpt. A durable \
@@ -176,7 +240,7 @@ Return only a JSON array of memories. If nothing is worth saving, return []."
         )),
         input_map: None,
         provider_search: None,
-        usage_tap: Default::default(),
+        usage_tap: base::interface::model::UsageTap::charging(report.spent.clone()),
     };
     let mut full_text = String::new();
     let stream_result = model
@@ -194,9 +258,13 @@ Return only a JSON array of memories. If nothing is worth saving, return []."
     };
 
     use futures::StreamExt;
-    while let Some(Ok(event)) = stream.next().await {
-        if let base::interface::model::ModelEvent::TextDelta { text } = event {
-            full_text.push_str(&text);
+    while let Some(event) = stream.next().await {
+        match event.ok()? {
+            base::interface::model::ModelEvent::TextDelta { text } => full_text.push_str(&text),
+            base::interface::model::ModelEvent::Served { provider, model } => {
+                report.served = Some(base::provider::Destination { provider, model });
+            }
+            _ => {}
         }
     }
     Some(full_text)
@@ -244,7 +312,8 @@ fn parse_memories(
     }
 }
 
-async fn persist_memories(store: Arc<MemoryStore>, memories: Vec<DurableMemory>) {
+/// How many it wrote, `None` when writing failed.
+async fn persist_memories(store: Arc<MemoryStore>, memories: Vec<DurableMemory>) -> Option<u32> {
     // Route by the type the model was asked to classify each memory with.
     // `project` memories are about *this* working directory ("the merge
     // freeze starts Thursday", "the auth rewrite is compliance-driven") and
@@ -280,13 +349,20 @@ async fn persist_memories(store: Arc<MemoryStore>, memories: Vec<DurableMemory>)
                 "the memory store is full; new memories past the cap are not saved"
             );
         }
+        let saved = u32::try_from(admitted.len()).unwrap_or(u32::MAX);
         store.persist_batch_scoped(admitted)?;
-        Ok::<_, base::memory::MemoryError>(())
+        Ok::<_, base::memory::MemoryError>(saved)
     })
     .await;
     match persisted {
-        Ok(Ok(())) => {}
-        Ok(Err(e)) => tracing::debug!(error = %e, "auto memory extraction: persist failed"),
-        Err(e) => tracing::debug!(error = %e, "auto memory extraction: persist task failed"),
+        Ok(Ok(saved)) => Some(saved),
+        Ok(Err(e)) => {
+            tracing::debug!(error = %e, "auto memory extraction: persist failed");
+            None
+        }
+        Err(e) => {
+            tracing::debug!(error = %e, "auto memory extraction: persist task failed");
+            None
+        }
     }
 }

@@ -308,11 +308,17 @@ pub struct MemorySettings {
     /// Default `true`. `false` drops the memory prompt, the memory index in
     /// each turn's reminder, and recall.
     pub enabled: bool,
+    /// Whether a finished turn has a model extract durable memories from the
+    /// conversation. Default `true`. `false` leaves recall as it is.
+    pub extract: bool,
 }
 
 impl Default for MemorySettings {
     fn default() -> Self {
-        Self { enabled: true }
+        Self {
+            enabled: true,
+            extract: true,
+        }
     }
 }
 

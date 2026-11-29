@@ -1,6 +1,6 @@
 //! 会话的持久记忆：回合开场的召回任务、召回记账，以及回合结束后的后台抽取。
 
-use super::memory_extraction::{extract_memories_after_turn, finish_within};
+use super::memory_extraction::{extract_memories_after_turn, finish_within, Report};
 use base::interface::memory_contracts::{MemoryRetriever, RetrievalHook};
 use base::interface::model::{Model, ModelMessage};
 use memory::MemoryStore;
@@ -26,6 +26,8 @@ pub(super) struct Extraction {
     pub(super) prompt_intro: Option<String>,
     pub(super) environment: Arc<dyn base::interface::environment::Environment>,
     pub(super) session_id: String,
+    pub(super) turn_id: String,
+    pub(super) events: crate::event_bus::EventBus,
 }
 
 /// Durable memory and how a turn recalls from it.
@@ -111,6 +113,10 @@ impl Memory {
         let store = self.memory_store.clone();
         while self.extractions.try_join_next().is_some() {}
         self.extractions.spawn(async move {
+            let events = job.events;
+            let mut report = Report::new(job.turn_id, move |event| {
+                let _ = events.send(event);
+            });
             extract_memories_after_turn(
                 store,
                 &job.messages,
@@ -119,6 +125,7 @@ impl Memory {
                 job.prompt_intro.as_deref(),
                 &*job.environment,
                 &job.session_id,
+                &mut report,
             )
             .await;
         });

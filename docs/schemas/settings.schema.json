@@ -323,6 +323,11 @@
           "default": true,
           "description": "The file-based memory system (`MEMORY.md` + one `.md` per memory).\nDefault `true`. `false` drops the memory prompt, the memory index in\neach turn's reminder, and recall.",
           "type": "boolean"
+        },
+        "extract": {
+          "default": true,
+          "description": "Whether a finished turn has a model extract durable memories from the\nconversation. Default `true`. `false` leaves recall as it is.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -1288,7 +1293,8 @@
     "memory": {
       "$ref": "#/$defs/MemorySettings",
       "default": {
-        "enabled": true
+        "enabled": true,
+        "extract": true
       }
     },
     "model": {

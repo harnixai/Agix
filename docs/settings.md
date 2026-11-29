@@ -304,6 +304,7 @@ MCP server 的配置字段(`command`、`args`、`env`、`url`、`headers`、认�
 | 键 | 缺省 | 作用域 | 未受信项目 | 改后 | 说明 |
 |---|---|---|---|---|---|
 | `memory.enabled` | `true` | 会话 | 照用 | 立即 | 文件记忆(`MEMORY.md` 加每条记忆一个 `.md`):`false` 时没有记忆提示、每轮提醒里的索引与召回 |
+| `memory.extract` | `true` | 会话 | 只能收紧(只能设为 false) | 立即 | 每轮结束后调 `model.tasks.memory` 从对话里提取记忆;`false` 时不提取,召回照旧。宿主建会话时经 `options.settings` 关掉它,用完就关的会话不必为提取付费 |
 
 ### `telemetry`
 

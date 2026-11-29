@@ -395,6 +395,7 @@ pub fn normalize_events(events: &[AgentEvent], placeholders: &Placeholders) -> S
             AgentEvent::SessionChanged { .. } => "SessionChanged".to_string(),
             AgentEvent::SessionPersisted { .. } => "SessionPersisted".to_string(),
             AgentEvent::SkillsChanged { .. } => "SkillsChanged".to_string(),
+            AgentEvent::MemoryExtracted { outcome, .. } => format!("MemoryExtracted {outcome:?}"),
             AgentEvent::Notification { message, .. } => format!("Notification {message}"),
             AgentEvent::ProviderSwitched(s) => format!("ProviderSwitched {} -> {}", s.from, s.to),
             AgentEvent::AgentSpawned { parent_turn, .. } => {
