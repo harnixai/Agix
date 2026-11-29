@@ -104,16 +104,16 @@ impl Agent {
                 .with_stop_reason(stop_reason)
         })
         .await;
-        self.spawn_memory_extraction();
+        self.defer_memory_extraction();
         self.remind_stale_session_notes().await;
     }
 
-    fn spawn_memory_extraction(&mut self) {
+    fn defer_memory_extraction(&mut self) {
         let memory = &self.settings().values.memory;
         if memory.enabled && memory.extract && self.memory.extracts_after_turn() {
             let messages = self.session.messages().to_vec();
             let (model, model_name) = self.model_for_task("memory");
-            self.memory.spawn_extraction(Extraction {
+            self.memory.defer_extraction(Extraction {
                 messages,
                 model,
                 model_name,

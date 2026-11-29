@@ -774,6 +774,7 @@ impl Agent {
                 persisted,
             });
         }
+        self.memory.start_deferred_extraction();
         outcome
     }
 

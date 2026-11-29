@@ -39,6 +39,9 @@ pub(crate) struct Memory {
     /// Extractions started at the end of a turn, finished or abandoned when
     /// the session stops.
     extractions: tokio::task::JoinSet<()>,
+    /// The turn's extraction, started once its `TurnComplete` is out: its
+    /// event must not come before the end of the turn it follows.
+    pending: Option<Extraction>,
 }
 
 impl Memory {
@@ -54,6 +57,7 @@ impl Memory {
             retrieval_hooks: Arc::new(retrieval_hooks),
             extract_after_turn,
             extractions: tokio::task::JoinSet::new(),
+            pending: None,
         }
     }
 
@@ -109,7 +113,15 @@ impl Memory {
         self.extract_after_turn
     }
 
-    pub(super) fn spawn_extraction(&mut self, job: Extraction) {
+    pub(super) fn defer_extraction(&mut self, job: Extraction) {
+        self.start_deferred_extraction();
+        self.pending = Some(job);
+    }
+
+    pub(super) fn start_deferred_extraction(&mut self) {
+        let Some(job) = self.pending.take() else {
+            return;
+        };
         let store = self.memory_store.clone();
         while self.extractions.try_join_next().is_some() {}
         self.extractions.spawn(async move {

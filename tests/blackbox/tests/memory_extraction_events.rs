@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use blackbox::{LiveConfig, LiveRun, LiveRunBuilder, ProviderStub, Purpose, Reply};
-use serde_json::json;
+use serde_json::{json, Value};
 
 const EXTRACTION: &str = "Return only a JSON array of memories";
 
@@ -74,7 +74,12 @@ async fn an_extraction_reports_how_it_ended_and_what_it_spent() -> anyhow::Resul
     let watcher = run.watch(&session, false).await?;
     stub.script_when(EXTRACTION, [Reply::spent(321, 4, Reply::text("[]"))]);
     stub.script([Reply::text("ok")]);
-    run.turn(&session, "hello").await?;
+    let turn = run.turn(&session, "hello").await?;
+    assert!(
+        turn.events.iter().all(|e| e["kind"] != "memory_extracted"),
+        "the extraction's frame came inside the turn it follows: {:?}",
+        turn.events
+    );
 
     let turn_id = watcher
         .wait_for("the turn's end", Duration::from_secs(30), |e| {
@@ -89,6 +94,17 @@ async fn an_extraction_reports_how_it_ended_and_what_it_spent() -> anyhow::Resul
         .await?;
     let event = &extracted["event"];
     assert_eq!(event["turn_id"], turn_id, "{extracted}");
+    let kinds: Vec<Value> = watcher
+        .frames()
+        .iter()
+        .map(|f| f["event"]["kind"].clone())
+        .collect();
+    let at = |kind: &str| kinds.iter().position(|k| k == kind);
+    assert!(
+        at("turn_complete") < at("memory_extracted"),
+        "turn_complete is the turn's last frame: {kinds:?}"
+    );
+    assert!(extracted["turn_id"].is_null(), "{extracted}");
     assert_eq!(event["outcome"], "empty", "{extracted}");
     assert_eq!(event["saved"], 0, "{extracted}");
     assert_eq!(event["usage"]["input_tokens"], 321, "{extracted}");
