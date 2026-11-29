@@ -4,7 +4,8 @@
 //! selection call; a memory filed under the project is indexed and recalled
 //! with the global ones; a `MEMORY.md` of Chinese text past the 25 000-byte
 //! cap is loaded cut, not fatal; with memory off nothing is recalled or
-//! extracted.
+//! extracted; a session can leave extraction off and keep the rest, and one
+//! that extracts hears what the extraction spent.
 
 use std::path::Path;
 
@@ -352,6 +353,75 @@ async fn with_memory_off_nothing_is_recalled_or_extracted() -> anyhow::Result<()
         "something was extracted into {}",
         project_memories.display()
     );
+    run.finish().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn extraction_can_be_left_off_per_session_and_reports_what_it_spent() -> anyhow::Result<()> {
+    let token = format!("CI-{}", nonce());
+    let seeded = token.clone();
+    let mut run = LiveRun::builder("memory-extract")
+        .settings(json!({ "memory": { "enabled": true } }))
+        .before_start(move |world, _| seven_memories(&world.global_memory_dir(), &seeded).map(drop))
+        .start()
+        .await?;
+    let ask = "I prefer tea over coffee, and I deploy on Tuesdays. Reply OK.";
+    let extractions = |run: &LiveRun| -> Vec<blackbox::Exchange> {
+        run.provider
+            .exchanges()
+            .into_iter()
+            .filter(|e| e.request.purpose() == Purpose::MemoryExtract)
+            .collect()
+    };
+
+    let quiet = run
+        .session_with(json!({ "options": { "settings": { "memory": { "extract": false } } } }))
+        .await?;
+    run.turn(&quiet, ask).await?;
+    let closed = run.client.session_close(&quiet).await?;
+    anyhow::ensure!(closed.error.is_none(), "{closed:?}");
+    assert!(
+        extractions(&run).is_empty(),
+        "the session asked for an extraction"
+    );
+    assert!(
+        run.provider
+            .calls()
+            .iter()
+            .any(|c| c.purpose() == Purpose::Turn && c.system_contains(MEMORY_SECTION)),
+        "memory itself is still on"
+    );
+
+    let session = run.session().await?;
+    let watcher = run.watch(&session, false).await?;
+    run.turn(&session, ask).await?;
+    let extracted = watcher
+        .wait_for(
+            "the extraction's end",
+            std::time::Duration::from_secs(180),
+            |e| e["kind"] == "memory_extracted",
+        )
+        .await?;
+    let event = &extracted["event"];
+    assert!(
+        ["saved", "empty"].contains(&event["outcome"].as_str().unwrap_or_default()),
+        "{extracted}"
+    );
+    let calls = extractions(&run);
+    assert_eq!(calls.len(), 1, "one extraction call");
+    let (input, output) = calls[0].usage();
+    assert_eq!(
+        event["usage"]["input_tokens"].as_u64(),
+        Some(input),
+        "{extracted}"
+    );
+    assert_eq!(
+        event["usage"]["output_tokens"].as_u64(),
+        Some(output),
+        "{extracted}"
+    );
+    drop(watcher);
     run.finish().await;
     Ok(())
 }

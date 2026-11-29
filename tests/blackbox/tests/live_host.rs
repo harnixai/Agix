@@ -4,7 +4,7 @@
 //! stops; the instance's lifecycle and session list across an engine restart,
 //! with a project reached by two paths; a host scene's own tool in the hands
 //! of sub-agents; the context the next call carries, seen before it is
-//! made and edited by the host; a tool the host declares and runs itself; and a tool and a hook a connection provides for every session.
+//! made and edited by the host; a tool the host declares and runs itself; a tool and a hook a connection provides for every session; and a host tool whose answer ends the turn.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -1010,6 +1010,102 @@ async fn a_connection_provides_a_tool_and_a_hook_that_blocks_bash() -> anyhow::R
         turn.tool_results
     );
     assert!(turn.text.contains(&secret), "{}", turn.text);
+    run.finish().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_tool_that_takes_the_work_ends_the_turn() -> anyhow::Result<()> {
+    let mut run = LiveRun::start(
+        "host_tool_end_turn",
+        json!({ "permissions": {"mode": "default", "client_may_loosen": true} }),
+        Mode::InProcess,
+    )
+    .await?;
+    let session = run
+        .session_with(json!({ "options": {
+            "settings": { "permissions": { "mode": "default", "allow": ["HostSubmit"] } },
+            "host_tools": [{
+                "name": "HostSubmit",
+                "description": "Hand the finished answer in to the host. Call it once, when done.",
+                "input_schema": {
+                    "type": "object",
+                    "properties": { "answer": { "type": "string" } },
+                    "required": ["answer"]
+                },
+                "read_only": true
+            }]
+        }}))
+        .await?;
+
+    let mut host = run.daemon.connect().await?;
+    let subscribed = host.session_subscribe(&session).await?;
+    anyhow::ensure!(subscribed.error.is_none(), "{subscribed:?}");
+    let mut answerer = run.daemon.connect().await?;
+    let calls: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let (seen, sid) = (calls.clone(), session.clone());
+    let reader = tokio::spawn(async move {
+        while let Ok(Some(frame)) = host.next_frame().await {
+            let event = &frame["params"]["event"];
+            if event["kind"] != "host_tool_call" {
+                continue;
+            }
+            seen.lock().unwrap().push(event.clone());
+            let _ = answerer
+                .call(
+                    "session.respondToolCall",
+                    json!({
+                        "session_id": sid,
+                        "call_id": event["call_id"],
+                        "result": { "content": "received", "end_turn": true,
+                                    "end_message": "handed in" }
+                    }),
+                )
+                .await;
+        }
+    });
+
+    let turn = run
+        .turn(
+            &session,
+            "Work out 17 * 23 and hand the number in with the HostSubmit tool. Do nothing else.",
+        )
+        .await?;
+    reader.abort();
+    let calls = calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1, "the work is handed in once: {calls:#?}");
+    assert!(
+        calls[0]["input"]["answer"].to_string().contains("391"),
+        "{calls:#?}"
+    );
+    let complete = turn.turn_complete_event.clone().expect("turn_complete");
+    assert_eq!(complete["stop_reason"], "ended_by_tool", "{complete}");
+    assert_eq!(complete["message"], "handed in", "{complete}");
+    let turn_calls = run
+        .provider
+        .calls()
+        .iter()
+        .filter(|c| c.purpose() == blackbox::Purpose::Turn)
+        .count();
+    assert_eq!(
+        complete["api_calls"].as_u64(),
+        Some(turn_calls as u64),
+        "no model call followed the hand-in: {complete}"
+    );
+    let steps: Vec<&Value> = turn
+        .events
+        .iter()
+        .filter(|e| e["kind"] == "step_end")
+        .collect();
+    let step_output: u64 = steps
+        .iter()
+        .map(|s| s["usage"]["output_tokens"].as_u64().unwrap_or_default())
+        .sum();
+    assert_eq!(
+        complete["usage"]["output_tokens"].as_u64(),
+        Some(step_output),
+        "{complete}"
+    );
     run.finish().await;
     Ok(())
 }
