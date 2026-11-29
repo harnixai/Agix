@@ -108,11 +108,8 @@ async fn model_name_flows_into_stream_params() {
     extract_memories_after_turn(
         store.clone(),
         &messages,
-        &model,
-        "custom-vendor-model",
-        None,
+        (&model, "custom-vendor-model", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut quiet(),
     )
     .await;
@@ -135,11 +132,8 @@ async fn no_prompt_override_uses_default_codebase_intro() {
     extract_memories_after_turn(
         store.clone(),
         &messages,
-        &model,
-        "m",
-        None,
+        (&model, "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut quiet(),
     )
     .await;
@@ -162,11 +156,13 @@ async fn scene_prompt_override_replaces_default_intro() {
     extract_memories_after_turn(
         store.clone(),
         &messages,
-        &model,
-        "m",
-        Some("Extract facts about the user's chat preferences."),
+        (
+            &model,
+            "m",
+            Some("Extract facts about the user's chat preferences."),
+            "test-session",
+        ),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut quiet(),
     )
     .await;
@@ -226,11 +222,8 @@ async fn project_memories_are_extracted_into_the_local_scope() {
     extract_memories_after_turn(
         store.clone(),
         &messages,
-        &ExtractingModel,
-        "m",
-        None,
+        (&ExtractingModel, "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut quiet(),
     )
     .await;
@@ -281,11 +274,8 @@ async fn extract_with(store: &Arc<MemoryStore>, answer: &'static str) {
     extract_memories_after_turn(
         store.clone(),
         &[user_msg("hello"), user_msg("world")],
-        &Answering(answer),
-        "m",
-        None,
+        (&Answering(answer), "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut quiet(),
     )
     .await;
@@ -448,11 +438,8 @@ async fn outcome_of(answer: &'static str) -> (ExtractionOutcome, u32) {
     extract_memories_after_turn(
         store,
         &[user_msg("hello"), user_msg("world")],
-        &Answering(answer),
-        "m",
-        None,
+        (&Answering(answer), "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut report,
     )
     .await;
@@ -478,11 +465,8 @@ async fn an_extraction_that_asks_no_model_reports_nothing() {
     extract_memories_after_turn(
         tmp_memory_store(),
         &[user_msg("only one")],
-        &Answering("[]"),
-        "m",
-        None,
+        (&Answering("[]"), "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        "test-session",
         &mut report,
     )
     .await;
@@ -524,11 +508,8 @@ async fn an_abandoned_extraction_says_so_with_what_it_spent() {
         extract_memories_after_turn(
             tmp_memory_store(),
             &[user_msg("hello"), user_msg("world")],
-            &Stalling,
-            "m",
-            None,
+            (&Stalling, "m", None, "test-session"),
             &base::interface::environment::SystemEnvironment,
-            "test-session",
             &mut report,
         )
         .await;

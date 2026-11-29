@@ -1661,6 +1661,71 @@
         "method": "session.event",
         "params": {
           "event": {
+            "kind": "memory_extracted",
+            "outcome": "empty",
+            "saved": 0,
+            "served": {
+              "model": "m",
+              "provider": "anthropic"
+            },
+            "turn_id": "t-1",
+            "usage": {
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 0,
+              "input_tokens": 321,
+              "output_tokens": 4
+            }
+          },
+          "session_id": "s1",
+          "turn_id": null
+        }
+      },
+      "case": "memory_extracted",
+      "event": {
+        "kind": "memory_extracted",
+        "outcome": "empty",
+        "saved": 0,
+        "served": {
+          "model": "m",
+          "provider": "anthropic"
+        },
+        "turn_id": "t-1",
+        "usage": {
+          "input_tokens": 321,
+          "output_tokens": 4
+        }
+      },
+      "in_turn": {
+        "jsonrpc": "2.0",
+        "method": "session.event",
+        "params": {
+          "event": {
+            "kind": "memory_extracted",
+            "outcome": "empty",
+            "saved": 0,
+            "served": {
+              "model": "m",
+              "provider": "anthropic"
+            },
+            "turn_id": "t-1",
+            "usage": {
+              "cache_creation_input_tokens": 0,
+              "cache_read_input_tokens": 0,
+              "input_tokens": 321,
+              "output_tokens": 4
+            }
+          },
+          "session_id": "s1",
+          "turn_id": "t1"
+        }
+      }
+    },
+    {
+      "between_turns": {
+        "jsonrpc": "2.0",
+        "method": "session.event",
+        "params": {
+          "event": {
             "kind": "notification",
             "message": "deploy ready",
             "status": "proactive"

@@ -211,6 +211,12 @@ fn agent_samples() -> Vec<(&'static str, Value)> {
             json!({"kind": "skills_changed", "added": ["deploy"], "removed": ["old"], "turn_id": "inner"}),
         ),
         (
+            "memory_extracted",
+            json!({"kind": "memory_extracted", "turn_id": "t-1", "outcome": "empty", "saved": 0,
+                   "usage": {"input_tokens": 321, "output_tokens": 4},
+                   "served": {"provider": "anthropic", "model": "m"}}),
+        ),
+        (
             "notification",
             json!({"kind": "notification", "message": "deploy ready", "status": "proactive", "turn_id": "inner"}),
         ),

@@ -98,11 +98,8 @@ pub(crate) async fn finish_within(
 pub(crate) async fn extract_memories_after_turn(
     store: Arc<MemoryStore>,
     messages: &[ModelMessage],
-    model: &dyn base::interface::model::Model,
-    model_name: &str,
-    prompt_intro: Option<&str>,
+    asking: Asking<'_>,
     environment: &dyn base::interface::environment::Environment,
-    session_id: &str,
     report: &mut Report,
 ) {
     // Only extract if there are messages worth analyzing
@@ -129,8 +126,7 @@ pub(crate) async fn extract_memories_after_turn(
     }
 
     report.asked = true;
-    let asked = (model, model_name, prompt_intro, session_id);
-    let Some(full_text) = ask_for_memories(asked, messages_text, report).await else {
+    let Some(full_text) = ask_for_memories(asking, messages_text, report).await else {
         report.end(ExtractionOutcome::Failed, 0);
         return;
     };
@@ -186,7 +182,7 @@ fn recent_text(messages: &[ModelMessage]) -> String {
 }
 
 /// The model, the model's name, the scene's prompt intro and the session.
-type Asking<'a> = (
+pub(crate) type Asking<'a> = (
     &'a dyn base::interface::model::Model,
     &'a str,
     Option<&'a str>,

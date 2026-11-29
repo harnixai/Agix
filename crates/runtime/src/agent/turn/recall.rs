@@ -120,11 +120,13 @@ impl Memory {
             extract_memories_after_turn(
                 store,
                 &job.messages,
-                job.model.as_ref(),
-                &job.model_name,
-                job.prompt_intro.as_deref(),
+                (
+                    job.model.as_ref(),
+                    &job.model_name,
+                    job.prompt_intro.as_deref(),
+                    &job.session_id,
+                ),
                 &*job.environment,
-                &job.session_id,
                 &mut report,
             )
             .await;
