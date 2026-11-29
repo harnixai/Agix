@@ -18,6 +18,8 @@ pub(super) enum StopReason {
     BudgetExceeded(String),
     ToolHookDiscontinued,
     StopHookDiscontinued(Option<String>),
+    /// A tool's result ended the turn, with what the tool said of it.
+    EndedByTool(Option<String>),
 }
 
 impl StopReason {
@@ -28,6 +30,7 @@ impl StopReason {
             Self::ContextExceeded => "context_exceeded",
             Self::BudgetExceeded(_) => "budget_exceeded",
             Self::ToolHookDiscontinued | Self::StopHookDiscontinued(_) => "stopped_by_hook",
+            Self::EndedByTool(_) => "ended_by_tool",
         }
     }
 
@@ -36,7 +39,10 @@ impl StopReason {
     fn reports_last_call(&self) -> bool {
         matches!(
             self,
-            Self::Replied(_) | Self::ToolHookDiscontinued | Self::StopHookDiscontinued(_)
+            Self::Replied(_)
+                | Self::ToolHookDiscontinued
+                | Self::StopHookDiscontinued(_)
+                | Self::EndedByTool(_)
         )
     }
 }
@@ -50,6 +56,9 @@ impl Agent {
         match &stop {
             StopReason::Replied(stop_reason) => {
                 self.complete_replied_turn(stop_reason, state).await;
+            }
+            StopReason::EndedByTool(_) => {
+                self.complete_replied_turn(stop.as_str(), state).await;
             }
             _ => self.record_turn_complete(
                 stop.as_str(),
@@ -65,7 +74,9 @@ impl Agent {
             Usage::default()
         };
         let message = match &stop {
-            StopReason::StopHookDiscontinued(message) => message.clone(),
+            StopReason::StopHookDiscontinued(message) | StopReason::EndedByTool(message) => {
+                message.clone()
+            }
             StopReason::BudgetExceeded(why) => Some(why.clone()),
             _ => None,
         };

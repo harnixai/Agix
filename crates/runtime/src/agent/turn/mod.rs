@@ -174,6 +174,7 @@ const ENDS_A_GOAL_ROUND_NORMALLY: &[&str] = &[
     "max_tokens",
     "command_executed",
     "tool_result_received",
+    "ended_by_tool",
 ];
 
 /// Turn endings after which an armed goal starts its next round.

@@ -3848,6 +3848,19 @@
         "content": {
           "$ref": "#/$defs/HostToolContent"
         },
+        "end_message": {
+          "default": null,
+          "description": "What `turn_complete.message` says of that end. Only with `end_turn`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "end_turn": {
+          "default": false,
+          "description": "No model call follows the round this call is in: the turn ends with\n`ended_by_tool` once the round's other calls are answered.",
+          "type": "boolean"
+        },
         "is_error": {
           "default": false,
           "type": "boolean"

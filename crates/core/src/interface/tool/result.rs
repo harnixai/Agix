@@ -115,6 +115,10 @@ pub struct ToolResult {
     /// The files this call wrote, for the host; the model never sees it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub file_changes: Vec<FileChange>,
+    /// No model call follows the round this result is in; what the tool says
+    /// of the end, if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_turn: Option<Option<String>>,
 }
 
 /// One file a tool call wrote, as `tool_result` reports it to the host.
@@ -263,6 +267,7 @@ impl ToolResult {
             mcp_meta: None,
             new_messages: None,
             file_changes: Vec::new(),
+            ends_turn: None,
         }
     }
     pub fn error_text(s: impl Into<String>) -> Self {
@@ -273,6 +278,7 @@ impl ToolResult {
             mcp_meta: None,
             new_messages: None,
             file_changes: Vec::new(),
+            ends_turn: None,
         }
     }
     pub fn blocks(blocks: Vec<ToolResultBlock>) -> Self {
@@ -280,6 +286,10 @@ impl ToolResult {
             content: ToolResultContent::Blocks(blocks),
             ..Self::default()
         }
+    }
+    pub fn ending_turn(mut self, message: Option<String>) -> Self {
+        self.ends_turn = Some(message);
+        self
     }
     pub fn with_error(mut self, is_error: bool) -> Self {
         self.is_error = is_error;

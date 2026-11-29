@@ -128,3 +128,33 @@ pub(super) fn fence_saved_result(
         );
     }
 }
+
+/// A tool's answer on its way to the model: the outcome, the images it
+/// returned, and the end of the turn it asked for.
+pub(super) type Answered = (
+    base::interface::tool_middleware::ToolOutcome,
+    Vec<PendingToolImage>,
+    Option<Option<String>>,
+);
+
+/// What a tool's result becomes for the model: its text, and the images it
+/// returned, which ride beside the round's results rather than in them.
+pub(super) fn answer_of(
+    result: Result<base::tool::ToolResult, base::error::ToolError>,
+) -> Answered {
+    match result {
+        Ok(r) => {
+            let ends_turn = r.ends_turn;
+            let (text, images) = render_tool_result_content(r.content);
+            let answer = base::interface::tool_middleware::ToolAnswer {
+                text,
+                new_messages: r.new_messages,
+                reported_failure: r.is_error,
+                structured: r.structured_content,
+                file_changes: r.file_changes,
+            };
+            (Ok(answer), images, ends_turn)
+        }
+        Err(e) => (Err(e.to_string()), Vec::new(), None),
+    }
+}

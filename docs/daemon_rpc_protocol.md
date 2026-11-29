@@ -582,6 +582,7 @@ ask 规则问的(含 managed 层的、宿主策略问的)和插件命令子调�
 | `max_structured_output_retries` | 带 `options.output_schema` 的会话,结构化输出调用的重试次数用完仍不合 schema(引擎自己发的) |
 | `command_executed` | 这一轮是斜杠命令,在本地执行完,不调模型(§6.3 `session.run_turn`、`commands.*`) |
 | `stopped_by_hook` | hook 截停了这一轮(`PostToolUse` / `Stop` hook 要求不再继续),理由在 `turn_complete.message` |
+| `ended_by_tool` | 宿主工具的回答要求结束这一轮(`session.respondToolCall` 的 `result.end_turn`),这一批工具答完后不再调模型;宿主给的话在 `turn_complete.message` |
 | `context_exceeded` | 上下文超限且压缩也救不回来 |
 | `budget_exceeded` | 触到一个 token 预算:这一轮的(`turn.token_budget` 或 `options.settings.turn.token_budget`,见下)、会话的、目标的,或宿主起的子 Agent 自己的(`session.startAgent` 的 `token_budget`,`the task's …`);是谁的在 `turn_complete.message`(如 `this turn's token budget of 2000 is used up`) |
 | `unknown` | 反序列化兜底,遇到未知取值时的落点 |
@@ -3272,6 +3273,14 @@ Shell 命令、监视器没有收件箱。会话不在内存里 → `SESSION_NOT
 ```
 
 ```jsonc
+// → params:答完这一批就结束这一轮
+{ "session_id": "…", "call_id": "…",
+  "result": { "content": "ok",
+              "end_turn": true,              // 这一批工具答完就结束这一轮,不再调模型
+              "end_message": "已提交" } }    // 可选,只能与 end_turn 一起给;成为 turn_complete.message
+```
+
+```jsonc
 // → params
 { "session_id": "…", "call_id": "…",
   "error": { "message": "buffer not open" } }   // 宿主没能执行它
@@ -3285,6 +3294,17 @@ Shell 命令、监视器没有收件箱。会话不在内存里 → `SESSION_NOT
 两个都给、都不给、`content` 形状不对、图片的 `media_type` 不是 png / jpeg / gif / webp 或解码后超过 3.5 MB(同 MCP 结果里的图片) → `INVALID_PARAMS`,调用仍悬着,可以改了再答;`call_id` 是一帧还悬着的 `prompt`
 的 `prompt_id` → `INVALID_PARAMS`。**先答者生效**,`call_id` 未知(已答、超时、被取消)时
 **静默成功**,同 `session.respondToPrompt`。会话不在内存里 → `SESSION_NOT_FOUND`。
+
+**宿主按这一次调用结束这一轮。** `result.end_turn: true` 时,这一批里别的工具调用照常跑完、结果
+照常落盘,然后这一轮以 `stop_reason: "ended_by_tool"` 结束,不再发下一次模型调用;`turn_complete`
+的 `usage` 就是这一轮唯一或最后那次调用的,`message` 是 `end_message`。这算正常完成的一轮:轮数照常
+加一、`TurnComplete` hook 照常触发、轮末照常做记忆提取;`Stop` hook 不跑(它管的是模型自己要停的时候)。
+同一批里 `PostToolUse` hook 要求截停(`continue: false`)时以 `stopped_by_hook` 为准;`PostToolUse`
+hook 把这次的结果改判为拒绝(`decision: "block"`)、或这次调用没能执行时,`end_turn` 不生效。这一轮里
+排队的 steer 消息不再投递,随 `user_messages_returned` 交还。goal 保持开着,但不自动开下一回合。
+子 Agent 里调到的宿主工具只结束子 Agent 的这一轮;子 Agent 没有自己写回答时,交回父 Agent 的是
+`end_message`。代码里调到的宿主工具(`RunCode`)的 `end_turn` 不起作用。只给 `end_message` 不给
+`end_turn` → `INVALID_PARAMS`,调用仍悬着。
 
 **连接提供的工具只有提供者能答。** `daemon.setHostTools` 提供的工具的调用,只有提供它的那条连接
 的 `session.respondToolCall` 算数,别的连接 → `INVALID_PARAMS`;`options.host_tools` 的调用仍然
@@ -4827,7 +4847,7 @@ hook。没有可丢的、或者丢掉的还不如压缩后补回去的提醒多�
 `structured_output` 是本轮模型最后一次成功交给 `StructuredOutput` 的内容,会话带
 `output_schema` 时它一定满足那份 schema;本轮没有调用这个工具就没有这个键。
 
-`message` 只在截停这一轮的一方给了理由时出现 —— 比如 hook 返回的 `message`;`stop_reason` 此时是 `stopped_by_hook`。
+`message` 只在结束这一轮的一方给了理由时出现 —— hook 返回的 `message`(`stop_reason` 是 `stopped_by_hook`)、宿主工具回答里的 `end_message`(`ended_by_tool`),或用完的是谁的预算(`budget_exceeded`)。
 
 `truncated: true` 表示本轮有一次模型调用的流在厂商标明结束之前就关了:OpenAI 兼容的流
 既没有 `[DONE]` 也没有 `finish_reason`。不少网关两样都不发,所以这种流照常当作回复结束,

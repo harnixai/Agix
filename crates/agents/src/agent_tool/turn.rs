@@ -181,7 +181,7 @@ pub(crate) async fn run_one_turn(
 }
 
 /// How a sub-agent's turn ended, as its answer and its end.
-fn ended(
+pub(crate) fn ended(
     text: String,
     outcome: Result<runtime::turn::TurnOutcome, runtime::turn::TurnError>,
 ) -> (String, DelegateEnd) {
@@ -192,6 +192,12 @@ fn ended(
     };
     let ceiling = match o.stop_reason.as_str() {
         "cancelled" => return (text, DelegateEnd::Cancelled),
+        "ended_by_tool" if text.trim().is_empty() => {
+            let said = o.message.unwrap_or_else(|| {
+                "[A tool the sub-agent called ended its turn; it gave no answer.]".into()
+            });
+            return (said, DelegateEnd::Completed);
+        }
         "max_turns" | "host_ceiling" => Some("max_turns"),
         "budget_exceeded" => Some("budget_exceeded"),
         "max_structured_output_retries" => Some("max_structured_output_retries"),

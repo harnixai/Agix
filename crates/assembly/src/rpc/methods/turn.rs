@@ -148,6 +148,13 @@ pub struct HostToolResult {
     pub content: HostToolContent,
     #[serde(default)]
     pub is_error: bool,
+    /// No model call follows the round this call is in: the turn ends with
+    /// `ended_by_tool` once the round's other calls are answered.
+    #[serde(default)]
+    pub end_turn: bool,
+    /// What `turn_complete.message` says of that end. Only with `end_turn`.
+    #[serde(default)]
+    pub end_message: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
@@ -226,7 +233,16 @@ impl RespondToolCallParams {
                         ToolResult::blocks(out)
                     }
                 };
-                Ok(HostReply::Result(answer.with_error(result.is_error)))
+                let answer = answer.with_error(result.is_error);
+                Ok(HostReply::Result(
+                    match (result.end_turn, &result.end_message) {
+                        (true, message) => answer.ending_turn(message.clone()),
+                        (false, None) => answer,
+                        (false, Some(_)) => {
+                            return Err("`end_message` is given only with `end_turn`".into())
+                        }
+                    },
+                ))
             }
             (None, Some(error)) => Ok(HostReply::Failed(error.message.clone())),
             _ => Err("give exactly one of `result` and `error`".into()),

@@ -25,6 +25,7 @@ mod hook_events;
 mod host_agents;
 mod host_packages;
 mod host_skill_dirs;
+mod host_tool_end_turn;
 mod hostile_plugins;
 mod import_sources;
 mod large_tool_results;

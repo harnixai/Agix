@@ -27,7 +27,7 @@ struct ModelCall {
     sent_tool_count: usize,
     started: std::time::Instant,
     images: Arc<std::sync::Mutex<Vec<PendingToolImage>>>,
-    discontinued: Arc<std::sync::atomic::AtomicBool>,
+    round_end: Arc<crate::turn::tool_exec::RoundEnd>,
 }
 
 impl Agent {
@@ -79,9 +79,15 @@ impl Agent {
 
         // Safe to end here: `execute_stream` writes the reply together with
         // all its tool results, so no tool_use is left without a result.
-        if call.discontinued.load(std::sync::atomic::Ordering::Relaxed) {
-            tracing::info!("PostToolUse hook discontinued the turn");
-            return Ok(ControlFlow::Break(StopReason::ToolHookDiscontinued));
+        match call.round_end.ending() {
+            Some(crate::turn::tool_exec::Ending::Discontinued) => {
+                tracing::info!("PostToolUse hook discontinued the turn");
+                return Ok(ControlFlow::Break(StopReason::ToolHookDiscontinued));
+            }
+            Some(crate::turn::tool_exec::Ending::EndedByTool(message)) => {
+                return Ok(ControlFlow::Break(StopReason::EndedByTool(message)));
+            }
+            None => {}
         }
 
         if let Some(stop) = self.policy_after_call(state, &call) {
@@ -217,10 +223,10 @@ impl Agent {
         // sequence compacting, rebuilding a request and sending it.
         let call_started = std::time::Instant::now();
         state.turn_no = self.session.turn_count;
-        let discontinued = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let round_end = Arc::<crate::turn::tool_exec::RoundEnd>::default();
         let tool_images: Arc<std::sync::Mutex<Vec<PendingToolImage>>> =
             Arc::new(std::sync::Mutex::new(Vec::new()));
-        let template = self.tool_exec_ctx(cancel, &discontinued, &tool_images);
+        let template = self.tool_exec_ctx(cancel, &round_end, &tool_images);
         let mut recovering = crate::turn::request::RecoveringCall::after(state.had_tool_uses);
         let (result, messages_before_step, prompt) = loop {
             let messages_before_step = self.session.messages().len();
@@ -274,7 +280,7 @@ impl Agent {
             sent_tool_count,
             started: call_started,
             images: tool_images,
-            discontinued,
+            round_end,
         }))
     }
 

@@ -436,6 +436,28 @@ fn a_sub_agent_cut_off_by_a_limit_says_so() {
     );
 }
 
+#[test]
+fn a_sub_agent_whose_turn_a_tool_ended_answers_with_what_the_tool_said() {
+    let by_tool = |message: Option<&str>| runtime::turn::TurnOutcome {
+        stop_reason: "ended_by_tool".into(),
+        message: message.map(str::to_string),
+        ..Default::default()
+    };
+    let (said, end) = ended(String::new(), Ok(by_tool(Some("submitted"))));
+    assert_eq!(said, "submitted");
+    assert!(matches!(
+        end,
+        base::interface::delegate::DelegateEnd::Completed
+    ));
+    assert!(ended(String::new(), Ok(by_tool(None)))
+        .0
+        .contains("ended its turn"));
+    assert_eq!(
+        ended("its own".into(), Ok(by_tool(Some("submitted")))).0,
+        "its own"
+    );
+}
+
 pub(super) struct DummyModel;
 #[async_trait]
 impl Model for DummyModel {

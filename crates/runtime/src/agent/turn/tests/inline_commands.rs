@@ -44,7 +44,7 @@ fn turn_in(cwd: &std::path::Path, rules: Vec<PermissionRule>, with_bash: bool) -
                 network: exec.network.clone(),
             },
         )),
-        discontinued: Arc::default(),
+        round_end: Arc::default(),
         engine_git: Arc::new(config.sandbox.engine_git(&exec, config.project_trust, None)),
         exec,
         config: Arc::new(config),

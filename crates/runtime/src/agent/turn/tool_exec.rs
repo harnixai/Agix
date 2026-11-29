@@ -6,7 +6,7 @@ use super::tool_env::tool_context_for;
 use super::tool_permission::{authorize, pre_tool_use};
 use super::tool_progress::{CloseOnDrop, GateHandle, ProgressGate};
 use super::tool_result::{
-    fence_external, fence_saved_result, render_tool_result_content, PendingToolImage,
+    answer_of, fence_external, fence_saved_result, Answered, PendingToolImage,
 };
 use base::context::Session;
 use base::event::AgentEvent;
@@ -14,9 +14,11 @@ use std::sync::Arc;
 
 mod answer_trail;
 mod result_transform;
+mod round_end;
 pub(crate) use super::caller::{Caller, CommandCalls};
 pub(crate) use answer_trail::AnswerTrail;
 pub(in crate::agent::turn) use result_transform::apply_result_transformers;
+pub(crate) use round_end::{Ending, RoundEnd};
 
 /// Context bundle for tool execution — owned to survive async closures.
 #[derive(Clone)]
@@ -35,11 +37,9 @@ pub(crate) struct ToolExecCtx {
     pub turn_id: String,
     pub cancel: tokio_util::sync::CancellationToken,
     pub hooks: Arc<hooks::HookRunner>,
-    /// Set by a `PostToolUse` hook that returns `continue: false` — checked
-    /// by `process_turn` after `execute_stream` returns to end the turn
-    /// early, same outcome as the `Stop` hook's discontinue path. Shared
-    /// (not per-call) so any tool in this round's batch can request it.
-    pub discontinued: Arc<std::sync::atomic::AtomicBool>,
+    /// What this round's calls asked of the turn, read once the round's
+    /// results are written.
+    pub round_end: Arc<RoundEnd>,
     /// Real `EngineConfig` derived from `Settings` — see `Agent.config`'s doc
     /// comment. Cloned into `ToolContext.config` instead of the
     /// `defaults_for("unknown")` placeholder.
@@ -481,13 +481,13 @@ async fn execute_tool_inner(
         pending.finish(result.is_ok()).await;
     }
 
-    let (mut outcome, images) = answer_of(result);
+    let mut answered = answer_of(result);
     fence_what_came_back(
         ctx,
         name,
         &input_for_post_hook,
         &authorized.facts,
-        &mut outcome,
+        &mut answered.0,
     );
     if let Some(after) = owed {
         super::obligations::fulfil(
@@ -496,20 +496,19 @@ async fn execute_tool_inner(
             &input_for_post_hook,
             after,
             authorized.facts.runs.is_some_and(|r| r.background),
-            &mut outcome,
+            &mut answered.0,
         )
         .await;
     }
     let measured = (latency_ms, input_json_size, user_approved);
-    record_execution(ctx, name, &outcome, measured);
+    record_execution(ctx, name, &answered.0, measured);
 
     ends.disarm();
     deliver(
         ctx,
         name,
         &input_for_post_hook,
-        outcome,
-        images,
+        answered,
         tool.spec().pages_itself,
     )
     .await
@@ -517,13 +516,13 @@ async fn execute_tool_inner(
 
 /// The result on its way back: the post-call hooks, then the transformers,
 /// then a result too long for the conversation is saved to a file; images go
-/// to the round's batch.
+/// to the round's batch. A result that ends the turn ends it only if it is
+/// still a result at the end of that.
 async fn deliver(
     ctx: &ToolExecCtx,
     name: &str,
     input: &serde_json::Value,
-    mut outcome: base::interface::tool_middleware::ToolOutcome,
-    images: Vec<PendingToolImage>,
+    (mut outcome, images, ends_turn): Answered,
     pages_itself: bool,
 ) -> base::interface::tool_middleware::ToolOutcome {
     post_tool_use(ctx, name, input, &mut outcome).await;
@@ -535,6 +534,9 @@ async fn deliver(
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .extend(images);
+    }
+    if let (Some(message), Ok(_)) = (ends_turn, &outcome) {
+        ctx.round_end.end_by_tool(message);
     }
     outcome
 }
@@ -625,7 +627,7 @@ async fn post_tool_use(
     //
     // 1. `continue: false` requests the whole turn end. That's a turn-level
     //    decision this function can't act on directly (it only reports this
-    //    one call's outcome) — surfaced via `ctx.discontinued`, a shared
+    //    one call's outcome) — surfaced via `ctx.round_end`, a shared
     //    flag `process_turn` checks once `execute_stream` returns.
     //
     // 2. `decision: "block"` (the same field `PreToolUse` uses, and the same
@@ -691,8 +693,7 @@ async fn post_tool_use(
             ));
         }
         if hook_result.discontinued() {
-            ctx.discontinued
-                .store(true, std::sync::atomic::Ordering::Relaxed);
+            ctx.round_end.discontinue();
         }
     }
 }
@@ -728,30 +729,6 @@ async fn fire_tool_lifecycle(
         if name == "PushNotification" && !outcome.as_ref().is_ok_and(|a| a.reported_failure) {
             notify_host(ctx, input_for_post_hook).await;
         }
-    }
-}
-
-/// What a tool's result becomes for the model: its text, and the images it
-/// returned, which ride beside the round's results rather than in them.
-fn answer_of(
-    result: Result<base::tool::ToolResult, base::error::ToolError>,
-) -> (
-    base::interface::tool_middleware::ToolOutcome,
-    Vec<PendingToolImage>,
-) {
-    match result {
-        Ok(r) => {
-            let (text, images) = render_tool_result_content(r.content);
-            let answer = base::interface::tool_middleware::ToolAnswer {
-                text,
-                new_messages: r.new_messages,
-                reported_failure: r.is_error,
-                structured: r.structured_content,
-                file_changes: r.file_changes,
-            };
-            (Ok(answer), images)
-        }
-        Err(e) => (Err(e.to_string()), Vec::new()),
     }
 }
 

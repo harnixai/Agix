@@ -104,6 +104,33 @@ impl base::tool::Tool for FailingTool {
     }
 }
 
+struct EndingTool;
+#[async_trait::async_trait]
+impl base::tool::Tool for EndingTool {
+    fn name(&self) -> &str {
+        "Ending"
+    }
+    fn spec(&self) -> base::tool::ToolSpec {
+        base::tool::ToolSpec::new()
+    }
+
+    fn description(&self) -> &str {
+        "a tool whose result ends the turn (test tool)"
+    }
+
+    fn input_schema(&self, _: base::tool::PathStyle) -> serde_json::Value {
+        serde_json::json!({"type": "object"})
+    }
+    async fn call(
+        &self,
+        _input: serde_json::Value,
+        _ctx: base::tool::ToolContext,
+        _progress: base::tool::ProgressSender,
+    ) -> Result<base::tool::ToolResult, base::error::ToolError> {
+        Ok(base::tool::ToolResult::text("handed in").ending_turn(Some("submitted".into())))
+    }
+}
+
 struct DenyingPermission;
 #[async_trait::async_trait]
 impl base::interface::permission::PermissionPolicy for DenyingPermission {
@@ -160,7 +187,7 @@ pub(super) fn test_exec_ctx_with_permission(
         turn_id: "test-turn".into(),
         cancel: tokio_util::sync::CancellationToken::new(),
         hooks,
-        discontinued: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        round_end: Arc::default(),
         config: Arc::new(config),
         exec,
         engine_git,
@@ -1017,7 +1044,7 @@ async fn lifecycle_hooks_cannot_discontinue_the_turn() {
 
     let _ = execute_tool_with_telemetry(&ctx, "Failing", serde_json::json!({})).await;
     assert!(
-        !ctx.discontinued.load(std::sync::atomic::Ordering::SeqCst),
+        ctx.round_end.ending().is_none(),
         "a lifecycle hook must not be able to end the turn"
     );
 }
@@ -1046,14 +1073,14 @@ async fn post_tool_use_hook_discontinue_sets_the_shared_flag() {
     let hooks_runner = Arc::new(local_hook_runner(settings));
     let ctx = test_exec_ctx(tools, hooks_runner);
 
-    assert!(!ctx.discontinued.load(std::sync::atomic::Ordering::Relaxed));
+    assert!(ctx.round_end.ending().is_none());
     let result = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({})).await;
     assert!(
         result.is_ok(),
         "the tool call itself still succeeds: {result:?}"
     );
     assert!(
-        ctx.discontinued.load(std::sync::atomic::Ordering::Relaxed),
+        ctx.round_end.ending() == Some(crate::turn::tool_exec::Ending::Discontinued),
         "PostToolUse discontinue should have set the shared flag"
     );
 }
@@ -1093,7 +1120,7 @@ async fn post_tool_use_hook_block_denies_only_this_result() {
         "denial message should carry the hook's reason: {err}"
     );
     assert!(
-        !ctx.discontinued.load(std::sync::atomic::Ordering::Relaxed),
+        ctx.round_end.ending().is_none(),
         "a bare decision:block (no continue:false) must not end the whole turn, \
              only deny this one call's result"
     );
@@ -2246,4 +2273,47 @@ async fn a_plan_exit_permitted_after_the_mode_was_switched_under_the_decision_is
     let error = result.expect_err("the exit was let through");
     assert!(error.contains("switched"), "{error}");
     assert!(!ran.load(std::sync::atomic::Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn a_result_that_ends_the_turn_is_noted_for_the_round() {
+    let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
+    tools.register(std::sync::Arc::new(EndingTool));
+    let ctx = test_exec_ctx(tools, Arc::new(local_hook_runner(Default::default())));
+
+    let result = execute_tool_with_telemetry(&ctx, "Ending", serde_json::json!({})).await;
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        ctx.round_end.ending(),
+        Some(crate::turn::tool_exec::Ending::EndedByTool(Some(
+            "submitted".into()
+        )))
+    );
+}
+
+/// The end is the result's: a hook that denies the result takes the end
+/// with it.
+#[tokio::test]
+async fn a_result_a_post_tool_use_hook_denies_does_not_end_the_turn() {
+    let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
+    tools.register(std::sync::Arc::new(EndingTool));
+    let mut settings: hooks::config::HooksSettings = std::collections::HashMap::new();
+    settings.insert(
+        hooks::HookEvent::PostToolUse,
+        vec![hooks::config::HookConfig::Command {
+            command: r#"echo '{"decision":"block","message":"not yet"}'"#.into(),
+            shell: None,
+            timeout: None,
+            if_pattern: None,
+            only_on_error: None,
+            once: None,
+            async_rewake: None,
+            on_error: hooks::OnError::Allow,
+        }],
+    );
+    let ctx = test_exec_ctx(tools, Arc::new(local_hook_runner(settings)));
+
+    let result = execute_tool_with_telemetry(&ctx, "Ending", serde_json::json!({})).await;
+    assert!(result.is_err(), "{result:?}");
+    assert!(ctx.round_end.ending().is_none());
 }

@@ -55,7 +55,7 @@ impl SubCallDispatcher {
         let mut ctx = ctx.clone();
         ctx.elicitation = Arc::new(NoAsking);
         ctx.host_calls = None;
-        ctx.discontinued = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        ctx.round_end = Arc::default();
         ctx.images = Arc::default();
         ctx.caller = Caller::Code;
         ctx.events = None;
@@ -333,7 +333,7 @@ impl Agent {
     pub(super) fn tool_exec_ctx(
         &self,
         cancel: &CancellationToken,
-        discontinued: &Arc<std::sync::atomic::AtomicBool>,
+        round_end: &Arc<super::tool_exec::RoundEnd>,
         images: &Arc<std::sync::Mutex<Vec<PendingToolImage>>>,
     ) -> ToolExecCtx {
         ToolExecCtx {
@@ -362,7 +362,7 @@ impl Agent {
             host_tools: Arc::clone(self.tooling.tool_policy().host_tools()),
             tool_middleware: Arc::clone(self.tooling.tool_middleware()),
             result_transformers: Arc::clone(self.tooling.result_transformers()),
-            discontinued: Arc::clone(discontinued),
+            round_end: Arc::clone(round_end),
             images: Arc::clone(images),
             caller: Caller::Model,
             events: Some(self.channels.event_tx.clone()),
@@ -438,7 +438,7 @@ pub(super) fn host_call_ctx(
     ctx.turn_id = id;
     ctx.cancel = stop;
     ctx.permission = permission;
-    ctx.discontinued = Arc::default();
+    ctx.round_end = Arc::default();
     ctx.images = Arc::default();
     ctx.turn = Arc::new(base::tool::TurnScope::new(
         base::context::goal::TurnOrigin::Automation,
