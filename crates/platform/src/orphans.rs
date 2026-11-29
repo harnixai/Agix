@@ -10,7 +10,7 @@
 //! for a panic hook that is about to abort, and a copy on disk that the next
 //! run — after a supervisor restarts it — hands to [`reap_previous`].
 
-use std::collections::BTreeMap;
+use crate::held::Held;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -20,12 +20,12 @@ use serde::{Deserialize, Serialize};
 use crate::process_identity::{process_start_time, ProcessIdentity, ProcessLiveness};
 
 struct Orphans {
-    groups: BTreeMap<i32, Option<String>>,
+    held: Held,
     file: Option<(PathBuf, ProcessIdentity)>,
 }
 
 static ORPHANS: Mutex<Orphans> = Mutex::new(Orphans {
-    groups: BTreeMap::new(),
+    held: Held::new(),
     file: None,
 });
 
@@ -38,16 +38,27 @@ struct Record {
     tags: Vec<String>,
 }
 
+/// The processes are looked through with the list unlocked: a panic hook
+/// that finds it locked stops nothing.
 pub(crate) fn started(group: i32, tag: Option<String>) {
-    update(|groups| {
-        crate::process::retain_running(groups, |_| {});
-        groups.insert(group, tag);
+    let checked = lock().held.to_check();
+    let living: Vec<String> = crate::tag::living(checked.iter().map(String::as_str))
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    update(|held| {
+        held.settle(&checked, &living, |_| {});
+        held.insert(group, tag);
         true
     });
 }
 
 pub(crate) fn stopped(group: i32) {
-    update(|groups| groups.remove(&group).is_some());
+    update(|held| held.remove(group));
+}
+
+fn lock() -> std::sync::MutexGuard<'static, Orphans> {
+    ORPHANS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A process group started outside `process` — an MCP server's — on the
@@ -68,41 +79,28 @@ impl Drop for Listed {
 
 /// The groups on the list now.
 pub fn listed() -> Vec<i32> {
-    ORPHANS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .groups
-        .keys()
-        .copied()
-        .collect()
+    lock().held.groups()
 }
 
 /// The tags of the commands on the list now.
 pub fn listed_tags() -> Vec<String> {
-    ORPHANS
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .groups
-        .values()
-        .flatten()
-        .cloned()
-        .collect()
+    lock().held.tags()
 }
 
-fn update(change: impl FnOnce(&mut BTreeMap<i32, Option<String>>) -> bool) {
-    let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
-    let changed = change(&mut orphans.groups);
+fn update(change: impl FnOnce(&mut Held) -> bool) {
+    let mut orphans = lock();
+    let changed = change(&mut orphans.held);
     if let (true, Some((path, owner))) = (changed, &orphans.file) {
-        write(path, owner, &orphans.groups);
+        write(path, owner, &orphans.held);
     }
 }
 
-fn write(path: &Path, owner: &ProcessIdentity, groups: &BTreeMap<i32, Option<String>>) {
+fn write(path: &Path, owner: &ProcessIdentity, held: &Held) {
     let record = Record {
         owner_pid: owner.pid,
         owner_started_at: owner.started_at,
-        groups: groups.keys().copied().collect(),
-        tags: groups.values().flatten().cloned().collect(),
+        groups: held.groups(),
+        tags: held.tags(),
     };
     let Ok(bytes) = serde_json::to_vec(&record) else {
         return;
@@ -117,15 +115,15 @@ pub fn persist_to(path: PathBuf) {
         let _ = std::fs::create_dir_all(parent);
     }
     let owner = ProcessIdentity::current();
-    let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
-    write(&path, &owner, &orphans.groups);
+    let mut orphans = lock();
+    write(&path, &owner, &orphans.held);
     orphans.file = Some((path, owner));
 }
 
 /// Stops keeping the list at `path` and removes the file. Does nothing when
 /// the list is kept somewhere else.
 pub fn stop_persisting(path: &Path) {
-    let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut orphans = lock();
     if orphans.file.as_ref().is_some_and(|(kept, _)| kept == path) {
         orphans.file = None;
         let _ = std::fs::remove_file(path);
@@ -160,14 +158,10 @@ pub fn kill_all() -> Vec<i32> {
         return Vec::new();
     };
     #[cfg(unix)]
-    for (group, tag) in &orphans.groups {
-        crate::process::Spawned {
-            group: *group,
-            tag: tag.clone(),
-        }
-        .kill();
+    for spawned in orphans.held.spawned() {
+        spawned.kill();
     }
-    orphans.groups.keys().copied().collect()
+    orphans.held.groups()
 }
 
 /// Stops the groups a previous run recorded at `path` and did not live to
@@ -212,7 +206,11 @@ pub fn reap_previous(path: &Path, grace: Duration) -> Vec<i32> {
         .into_iter()
         .filter(|g| crate::process::group_alive(*g) && !leader_is_newer(*g, written))
         .collect();
-    let tags = record.tags;
+    let tags: Vec<String> = record
+        .tags
+        .into_iter()
+        .filter(|tag| crate::tag::is_tag(tag))
+        .collect();
     #[cfg(unix)]
     {
         for g in &targets {

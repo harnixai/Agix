@@ -1321,7 +1321,7 @@ resume、轮数、durable state 的恢复与回滚后当场的视图是同一个
    `platform::tag`),停组的每个地方(结束、超时、取消、句柄丢弃、台账收尾、panic hook、下次启动按
    落盘记录收尾)同时用 `sandbox_check` 找出带这个标签的进程一起停。判据是"这个名字被拒、旁边的名字
    不被拒":App Store 应用自己的沙箱拒绝它没列出的一切名字,两个都拒,不会被认成命令的进程。台账与
-   落盘记录里组空了而带标签的进程还在时,这一条不删。在沙箱外跑的命令没有标签,`exec.run` 在 `unmet`
+   落盘记录里组一空就不再记它的组 id(组 id 会被复用),只留标签,直到没有进程带着它。在沙箱外跑的命令没有标签,`exec.run` 在 `unmet`
    里照实报。`Bash` 正常结束时不停组里留下的后台进程,出了组的也一样;取消、超时、输出管道不放,以及
    `sandbox.reap_on_close` 时会话关闭,两者一起停。
 5. **子进程的环境只在一处决定。** `base::interface::exec::SubprocessEnv`(策略与判定在 `base`,写进命令的 `platform::apply_subprocess_env` 在 `platform`):缺省

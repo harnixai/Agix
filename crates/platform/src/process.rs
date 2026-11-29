@@ -8,10 +8,10 @@
 //! stops those too. A [`GroupLedger`] remembers groups and tags past the
 //! handle, so whoever owns a session can stop what its commands left running.
 
+use crate::held::{Held, Spawned};
 use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use futures::StreamExt;
-use std::collections::BTreeMap;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use tokio::io::AsyncReadExt;
@@ -43,7 +43,7 @@ impl LocalProcess {
 
 #[derive(Debug, Default)]
 pub struct GroupLedger {
-    groups: Mutex<BTreeMap<i32, Option<String>>>,
+    held: Mutex<Held>,
 }
 
 impl GroupLedger {
@@ -54,25 +54,23 @@ impl GroupLedger {
     /// Forgets the groups that have emptied first: a group id is reused once
     /// its group is gone, and a stale entry would one day signal a stranger.
     pub fn record(&self, group: i32, tag: Option<String>) {
-        let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
-        forget_emptied(&mut groups);
-        groups.insert(group, tag);
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        held.settle_now(crate::orphans::stopped);
+        held.insert(group, tag);
     }
 
     pub fn groups(&self) -> Vec<i32> {
-        let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
-        forget_emptied(&mut groups);
-        groups.keys().copied().collect()
+        let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+        held.settle_now(crate::orphans::stopped);
+        held.groups()
     }
 
     pub async fn reap(&self, grace: std::time::Duration) {
         let targets: Vec<Spawned> = {
-            let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
-            let mut held = std::mem::take(&mut *groups);
-            retain_running(&mut held, |_| {});
-            held.into_iter()
-                .map(|(group, tag)| Spawned { group, tag })
-                .collect()
+            let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
+            let mut taken = std::mem::take(&mut *held);
+            taken.settle_now(|_| {});
+            taken.spawned()
         };
         if targets.is_empty() {
             return;
@@ -96,82 +94,14 @@ impl GroupLedger {
     }
 }
 
-fn forget_emptied(groups: &mut BTreeMap<i32, Option<String>>) {
-    retain_running(groups, crate::orphans::stopped);
-}
-
-/// Keeps the entries of `groups` with something still running — in the group,
-/// or carrying its tag — and hands each other group to `gone`.
-pub(crate) fn retain_running(
-    groups: &mut BTreeMap<i32, Option<String>>,
-    mut gone: impl FnMut(i32),
-) {
-    let emptied: Vec<i32> = groups
-        .keys()
-        .copied()
-        .filter(|g| !group_alive(*g))
-        .collect();
-    if emptied.is_empty() {
-        return;
-    }
-    let living: Vec<String> =
-        crate::tag::living(emptied.iter().filter_map(|g| groups[g].as_deref()))
-            .into_iter()
-            .map(str::to_owned)
-            .collect();
-    for g in emptied {
-        if groups[&g].as_ref().is_some_and(|tag| living.contains(tag)) {
-            continue;
-        }
-        groups.remove(&g);
-        gone(g);
-    }
-}
-
-/// What one command started: its group, and its sandbox's tag where it has
-/// one.
-#[derive(Debug, Clone)]
-pub(crate) struct Spawned {
-    pub(crate) group: i32,
-    pub(crate) tag: Option<String>,
-}
-
-impl Spawned {
-    #[cfg(unix)]
-    pub(crate) fn signal(&self, signal: libc::c_int) {
-        signal_group(self.group, signal);
-        if let Some(tag) = &self.tag {
-            crate::tag::signal(tag, signal);
-        }
-    }
-
-    #[cfg(unix)]
-    pub(crate) fn kill(&self) {
-        if group_alive(self.group) {
-            signal_group(self.group, libc::SIGKILL);
-        }
-        if let Some(tag) = &self.tag {
-            crate::tag::kill(tag);
-        }
-    }
-
-    pub(crate) fn running(&self) -> bool {
-        group_alive(self.group)
-            || self
-                .tag
-                .as_deref()
-                .is_some_and(|tag| !crate::tag::members(tag).is_empty())
-    }
-}
-
 /// Takes the reaped groups off the process-wide list even if `reap` is
 /// dropped while it waits out the grace period.
 struct ForgetOnDrop<'a>(&'a [Spawned]);
 
 impl Drop for ForgetOnDrop<'_> {
     fn drop(&mut self) {
-        for t in self.0 {
-            crate::orphans::stopped(t.group);
+        for group in self.0.iter().filter_map(|t| t.group) {
+            crate::orphans::stopped(group);
         }
     }
 }
@@ -280,7 +210,10 @@ impl LocalProcess {
         if let Some(ledger) = &self.ledger {
             ledger.record(group, tag.clone());
         }
-        Spawned { group, tag }
+        Spawned {
+            group: Some(group),
+            tag,
+        }
     }
 }
 
@@ -377,8 +310,8 @@ impl Drop for LocalHandle {
             if matches!(self.child.try_wait(), Ok(None)) {
                 spawned.kill();
             }
-            if !self.kept {
-                crate::orphans::stopped(spawned.group);
+            if let (false, Some(group)) = (self.kept, spawned.group) {
+                crate::orphans::stopped(group);
             }
         }
     }
@@ -757,10 +690,14 @@ mod tests {
         let (out, _, status) = run_with(process, detaching("true")).await;
         assert!(status.success);
         let pid: libc::pid_t = out.trim().parse().unwrap();
+        assert!(
+            ledger.groups().is_empty(),
+            "its group is empty, and a group id is not kept past its group"
+        );
         assert_eq!(
-            ledger.groups().len(),
+            ledger.held.lock().unwrap().tags().len(),
             1,
-            "its group is empty, but what left it still runs"
+            "what left the group still runs, so its tag is kept"
         );
 
         ledger.reap(std::time::Duration::from_millis(500)).await;

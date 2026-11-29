@@ -16,9 +16,18 @@
 //! [`available`] says so, no tag is handed out, and nothing is found or
 //! stopped by one. Everywhere but macOS the same: there are no tags.
 
+const PREFIX: &str = "agix.process-tag.";
+
 /// A fresh tag, or `None` where tags cannot be read back.
 pub fn new_tag() -> Option<String> {
-    available().then(|| format!("agix.process-tag.{}", base::id::Id::new()))
+    available().then(|| format!("{PREFIX}{}", base::id::Id::new()))
+}
+
+/// Whether `name` is one `new_tag` could have handed out, for a tag read
+/// back from somewhere this process does not own.
+pub fn is_tag(name: &str) -> bool {
+    name.strip_prefix(PREFIX)
+        .is_some_and(|id| base::id::Id::parse(id).is_ok())
 }
 
 /// Whether this machine can tell which processes carry a tag.
@@ -100,8 +109,12 @@ mod imp {
 
     /// `SANDBOX_FILTER_GLOBAL_NAME` of the private header.
     const FILTER_GLOBAL_NAME: c_int = 2;
-    /// `PROC_UID_ONLY` of `<libproc.h>`.
+    /// `SANDBOX_CHECK_NO_REPORT`: without it every denied answer is logged as
+    /// a violation by the process asked about.
+    const CHECK_NO_REPORT: c_int = 0x4000_0000;
+    /// `PROC_UID_ONLY` and `PROC_RUID_ONLY` of `<libproc.h>`.
     const PROC_UID_ONLY: u32 = 4;
+    const PROC_RUID_ONLY: u32 = 5;
     const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
 
     fn sandbox_check() -> Option<SandboxCheck> {
@@ -127,7 +140,7 @@ mod imp {
             check(
                 pid,
                 c"mach-lookup".as_ptr(),
-                FILTER_GLOBAL_NAME,
+                FILTER_GLOBAL_NAME | CHECK_NO_REPORT,
                 name.as_ptr(),
             ) == 1
         }
@@ -161,13 +174,24 @@ mod imp {
             .collect()
     }
 
-    /// This user's processes but this one. A process another user runs is
-    /// not one this process could signal.
+    /// The processes running as this user, or started by this user as
+    /// another (a setuid program, which this process may still signal), but
+    /// this one.
     pub(super) fn candidates() -> Vec<i32> {
         // SAFETY: plain integer.
         let uid = unsafe { libc::geteuid() };
+        let mut pids = listed(PROC_UID_ONLY, uid);
+        pids.extend(listed(PROC_RUID_ONLY, uid));
+        pids.sort_unstable();
+        pids.dedup();
+        let me = std::process::id() as i32;
+        pids.retain(|&pid| pid > 0 && pid != me);
+        pids
+    }
+
+    fn listed(kind: u32, uid: libc::uid_t) -> Vec<libc::pid_t> {
         // SAFETY: a null buffer asks for the size the list needs.
-        let needed = unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, std::ptr::null_mut(), 0) };
+        let needed = unsafe { libc::proc_listpids(kind, uid, std::ptr::null_mut(), 0) };
         if needed <= 0 {
             return Vec::new();
         }
@@ -175,14 +199,11 @@ mod imp {
         let mut pids: Vec<libc::pid_t> = vec![0; slots];
         let bytes = (slots * std::mem::size_of::<libc::pid_t>()) as c_int;
         // SAFETY: `pids` holds `bytes` bytes, which is what the call may write.
-        let written =
-            unsafe { libc::proc_listpids(PROC_UID_ONLY, uid, pids.as_mut_ptr().cast(), bytes) };
+        let written = unsafe { libc::proc_listpids(kind, uid, pids.as_mut_ptr().cast(), bytes) };
         if written <= 0 {
             return Vec::new();
         }
         pids.truncate(written as usize / std::mem::size_of::<libc::pid_t>());
-        let me = std::process::id() as i32;
-        pids.retain(|&pid| pid > 0 && pid != me);
         pids
     }
 
