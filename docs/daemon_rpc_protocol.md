@@ -3300,10 +3300,12 @@ Shell 命令、监视器没有收件箱。会话不在内存里 → `SESSION_NOT
 的 `usage` 就是这一轮唯一或最后那次调用的,`message` 是 `end_message`。这算正常完成的一轮:轮数照常
 加一、`TurnComplete` hook 照常触发、轮末照常做记忆提取;`Stop` hook 不跑(它管的是模型自己要停的时候)。
 同一批里 `PostToolUse` hook 要求截停(`continue: false`)时以 `stopped_by_hook` 为准;`PostToolUse`
-hook 把这次的结果改判为拒绝(`decision: "block"`)、或这次调用没能执行时,`end_turn` 不生效。这一轮里
+hook 把这次的结果改判为拒绝(`decision: "block"`)、或宿主回的是 `error`(没能执行)时,`end_turn` 不生效;
+`result.is_error: true` 照样结束。会话带 `options.output_schema` 时这样结束的一轮可能没有 `structured_output`。这一轮里
 排队的 steer 消息不再投递,随 `user_messages_returned` 交还。goal 保持开着,但不自动开下一回合。
 子 Agent 里调到的宿主工具只结束子 Agent 的这一轮;子 Agent 没有自己写回答时,交回父 Agent 的是
-`end_message`。代码里调到的宿主工具(`RunCode`)的 `end_turn` 不起作用。只给 `end_message` 不给
+`end_message`。代码里调到的宿主工具(`RunCode`)、宿主在轮外发起的调用(`plugin.call`、`mcp.callTool` 等)
+里调到的,`end_turn` 不起作用。只给 `end_message` 不给
 `end_turn` → `INVALID_PARAMS`,调用仍悬着。
 
 **连接提供的工具只有提供者能答。** `daemon.setHostTools` 提供的工具的调用,只有提供它的那条连接
