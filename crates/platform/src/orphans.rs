@@ -3,13 +3,14 @@
 //!
 //! Commands lead groups of their own (see `process`), and so do MCP stdio
 //! servers (put on the list with [`list`]), so they do not die with the
-//! daemon. A clean shutdown stops them through their handles and ledgers;
-//! an abort or a `SIGKILL` runs neither. This keeps the one process-wide list
-//! those two cases need: [`kill_all`] for a panic hook that is about to abort,
-//! and a copy on disk that the next run — after a supervisor restarts it —
-//! hands to [`reap_previous`].
+//! daemon. A command's entry also carries its sandbox's tag where it has one
+//! (`crate::tag`), for what left the group. A clean shutdown stops them
+//! through their handles and ledgers; an abort or a `SIGKILL` runs neither.
+//! This keeps the one process-wide list those two cases need: [`kill_all`]
+//! for a panic hook that is about to abort, and a copy on disk that the next
+//! run — after a supervisor restarts it — hands to [`reap_previous`].
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -19,12 +20,12 @@ use serde::{Deserialize, Serialize};
 use crate::process_identity::{process_start_time, ProcessIdentity, ProcessLiveness};
 
 struct Orphans {
-    groups: BTreeSet<i32>,
+    groups: BTreeMap<i32, Option<String>>,
     file: Option<(PathBuf, ProcessIdentity)>,
 }
 
 static ORPHANS: Mutex<Orphans> = Mutex::new(Orphans {
-    groups: BTreeSet::new(),
+    groups: BTreeMap::new(),
     file: None,
 });
 
@@ -33,17 +34,20 @@ struct Record {
     owner_pid: u32,
     owner_started_at: i64,
     groups: Vec<i32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
 }
 
-pub(crate) fn started(group: i32) {
+pub(crate) fn started(group: i32, tag: Option<String>) {
     update(|groups| {
-        groups.retain(|g| crate::process::group_alive(*g));
-        groups.insert(group)
+        crate::process::retain_running(groups, |_| {});
+        groups.insert(group, tag);
+        true
     });
 }
 
 pub(crate) fn stopped(group: i32) {
-    update(|groups| groups.remove(&group));
+    update(|groups| groups.remove(&group).is_some());
 }
 
 /// A process group started outside `process` — an MCP server's — on the
@@ -52,7 +56,7 @@ pub(crate) fn stopped(group: i32) {
 pub struct Listed(i32);
 
 pub fn list(group: i32) -> Listed {
-    started(group);
+    started(group, None);
     Listed(group)
 }
 
@@ -68,12 +72,24 @@ pub fn listed() -> Vec<i32> {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .groups
-        .iter()
+        .keys()
         .copied()
         .collect()
 }
 
-fn update(change: impl FnOnce(&mut BTreeSet<i32>) -> bool) {
+/// The tags of the commands on the list now.
+pub fn listed_tags() -> Vec<String> {
+    ORPHANS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .groups
+        .values()
+        .flatten()
+        .cloned()
+        .collect()
+}
+
+fn update(change: impl FnOnce(&mut BTreeMap<i32, Option<String>>) -> bool) {
     let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
     let changed = change(&mut orphans.groups);
     if let (true, Some((path, owner))) = (changed, &orphans.file) {
@@ -81,11 +97,12 @@ fn update(change: impl FnOnce(&mut BTreeSet<i32>) -> bool) {
     }
 }
 
-fn write(path: &Path, owner: &ProcessIdentity, groups: &BTreeSet<i32>) {
+fn write(path: &Path, owner: &ProcessIdentity, groups: &BTreeMap<i32, Option<String>>) {
     let record = Record {
         owner_pid: owner.pid,
         owner_started_at: owner.started_at,
-        groups: groups.iter().copied().collect(),
+        groups: groups.keys().copied().collect(),
+        tags: groups.values().flatten().cloned().collect(),
     };
     let Ok(bytes) = serde_json::to_vec(&record) else {
         return;
@@ -132,24 +149,30 @@ pub fn live_owner(path: &Path) -> Option<u32> {
     }
 }
 
-/// `SIGKILL` to every group on the list, for a process that is about to abort.
+/// `SIGKILL` to every group on the list and every process carrying one of its
+/// tags, for a process that is about to abort.
 ///
-/// Never blocks: a panic raised while the list is locked finds it locked by
-/// its own thread, and the on-disk copy is left for the next run instead.
+/// Never waits on the lock: a panic raised while the list is locked finds it
+/// locked by its own thread, and the on-disk copy is left for the next run
+/// instead.
 pub fn kill_all() -> Vec<i32> {
     let Ok(orphans) = ORPHANS.try_lock() else {
         return Vec::new();
     };
-    let groups: Vec<i32> = orphans.groups.iter().copied().collect();
-    for g in &groups {
-        #[cfg(unix)]
-        crate::process::signal_group(*g, libc::SIGKILL);
+    #[cfg(unix)]
+    for (group, tag) in &orphans.groups {
+        crate::process::Spawned {
+            group: *group,
+            tag: tag.clone(),
+        }
+        .kill();
     }
-    groups
+    orphans.groups.keys().copied().collect()
 }
 
 /// Stops the groups a previous run recorded at `path` and did not live to
-/// stop, then removes the record. Returns the groups it stopped.
+/// stop, and the processes carrying its tags, then removes the record.
+/// Returns the groups it stopped.
 ///
 /// A record whose owner is still running — or might be — is left alone: it is
 /// another daemon's list, not leftovers. Blocks for up to `grace` between
@@ -189,14 +212,19 @@ pub fn reap_previous(path: &Path, grace: Duration) -> Vec<i32> {
         .into_iter()
         .filter(|g| crate::process::group_alive(*g) && !leader_is_newer(*g, written))
         .collect();
+    let tags = record.tags;
     #[cfg(unix)]
     {
         for g in &targets {
             crate::process::signal_group(*g, libc::SIGTERM);
         }
+        for tag in &tags {
+            crate::tag::signal(tag, libc::SIGTERM);
+        }
         let deadline = std::time::Instant::now() + grace;
         while std::time::Instant::now() < deadline
-            && targets.iter().any(|g| crate::process::group_alive(*g))
+            && (targets.iter().any(|g| crate::process::group_alive(*g))
+                || !crate::tag::living(tags.iter().map(String::as_str)).is_empty())
         {
             std::thread::sleep(Duration::from_millis(20));
         }
@@ -205,7 +233,12 @@ pub fn reap_previous(path: &Path, grace: Duration) -> Vec<i32> {
                 crate::process::signal_group(*g, libc::SIGKILL);
             }
         }
+        for tag in &tags {
+            crate::tag::kill(tag);
+        }
     }
+    #[cfg(not(unix))]
+    let _ = tags;
     #[cfg(not(unix))]
     let _ = grace;
     let _ = std::fs::remove_file(path);
@@ -244,6 +277,7 @@ mod tests {
             owner_pid: i32::MAX as u32,
             owner_started_at: 1,
             groups: vec![group],
+            tags: Vec::new(),
         };
         std::fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
 
@@ -253,6 +287,63 @@ mod tests {
         );
         let _ = child.wait();
         assert!(!crate::process::group_alive(group));
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn a_record_from_before_tags_still_reads() {
+        let record: Record =
+            serde_json::from_str(r#"{"owner_pid":1,"owner_started_at":2,"groups":[3]}"#).unwrap();
+        assert_eq!(record.groups, vec![3]);
+        assert!(record.tags.is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_dead_owners_tags_are_stopped_with_its_groups() {
+        let Some(tag) = crate::tag::new_tag() else {
+            return;
+        };
+        let profile = format!(
+            "(version 1)(allow default){}",
+            crate::tag::profile_rule(&tag)
+        );
+        let out = std::process::Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", &profile, "/usr/bin/perl", "-e"])
+            .arg(
+                "use POSIX; $|=1; fork and exit; POSIX::setsid(); \
+                 if (my $p = fork) { print $p; exit } \
+                 open STDOUT, '>', '/dev/null'; open STDERR, '>', '/dev/null'; \
+                 exec 'sleep', 300",
+            )
+            .stderr(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        let pid: i32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("groups.json");
+        let record = Record {
+            owner_pid: i32::MAX as u32,
+            owner_started_at: 1,
+            groups: Vec::new(),
+            tags: vec![tag.clone()],
+        };
+        std::fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+
+        reap_previous(&path, Duration::from_millis(500));
+
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        // SAFETY: signal 0 only asks whether the pid exists.
+        while unsafe { libc::kill(pid, 0) } == 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        // SAFETY: as above.
+        let survived = unsafe { libc::kill(pid, 0) } == 0;
+        if survived {
+            // SAFETY: cleanup of what the test started.
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(!survived, "the tagged sleep outlived the next run's reap");
         assert!(!path.exists());
     }
 
@@ -267,6 +358,7 @@ mod tests {
             owner_pid: owner,
             owner_started_at: process_start_time(owner).unwrap_or(0),
             groups: vec![group],
+            tags: Vec::new(),
         };
         std::fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
 

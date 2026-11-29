@@ -4621,9 +4621,10 @@ shell 引用规则拼成的命令行去匹配,命中就 `EXEC_REFUSED`(`Bash(cur
 **时限、取消、输出。** 时限从进程起来算到它退出:到 `timeout_ms` 时整个进程组先 `SIGTERM`、再
 `SIGKILL`,结果带 `timed_out: true`;`exec.cancel`、连接断开或引擎关停同样停掉它,带
 `cancelled: true`。进程退出后它留在后台、还握着输出管道的子进程最多再读 1 秒,然后连同进程组一起
-停掉。自己 `setsid` 出了进程组的后代不在其列:Linux 上它们在沙箱的 PID 命名空间里随之结束,macOS
-上没有这一层,它们仍在沙箱里,但会活过这次调用(`Bash` 一样)。进程组记进嵌入方的 `groups_file`,
-宿主崩了之后下一次启动会把它们收掉。`run_id` 与同一连接上 `plugin.call`、`mcp.callTool` 的共用
+停掉。自己 `setsid` 出了进程组的后代也一起停:Linux 上它们在沙箱的 PID 命名空间里随之结束,macOS
+上按沙箱给这次调用的标签找出来停掉(`ARCHITECTURE.md` §5 第 4 条)。在沙箱外跑的
+(`enforcement: none`)没有这一层,`unmet` 里有一条 `detached descendants may outlive the call`。进程组与
+标签记进嵌入方的 `groups_file`,宿主崩了之后下一次启动会把它们收掉。`run_id` 与同一连接上 `plugin.call`、`mcp.callTool` 的共用
 一个名字空间。程序起不来(不在 `PATH`
 上)时在沙箱里是沙箱包装程序的非零退出码与它的 stderr,在沙箱外是 `INVALID_PARAMS`;起来之后读它
 的输出失败是 `INTERNAL_ERROR`。其余参数不成立(`argv` 为空、

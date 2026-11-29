@@ -1314,6 +1314,16 @@ resume、轮数、durable state 的恢复与回滚后当场的视图是同一个
    连它们一起停。Bash、Monitor 与 command hook 经会话的 `exec.process` 起(hook 的进程因此落在会话选的执行层和进程组台账上),引擎自己跑的 git 与 `Read`
    调的 `pdftotext` 经会话的 `exec.process` 起(`base::engine_exec`),都是这条规矩;MCP
    stdio server 经 process-wrap 起,同样领一个会话、停的时候整组停。
+
+   自己 `setsid` 出了组的后代不在组里,父进程一退又归了 launchd / init,按组、按父子都找不回来。
+   Linux 上它们在 bwrap 的 PID 命名空间里,随命令结束。macOS 没有 PID 命名空间,跟着进程走、命令又
+   摘不掉的只有沙箱:每个命令的 profile 最后一条拒绝查找一个只属于它的 mach 服务名(标签,
+   `platform::tag`),停组的每个地方(结束、超时、取消、句柄丢弃、台账收尾、panic hook、下次启动按
+   落盘记录收尾)同时用 `sandbox_check` 找出带这个标签的进程一起停。判据是"这个名字被拒、旁边的名字
+   不被拒":App Store 应用自己的沙箱拒绝它没列出的一切名字,两个都拒,不会被认成命令的进程。台账与
+   落盘记录里组空了而带标签的进程还在时,这一条不删。在沙箱外跑的命令没有标签,`exec.run` 在 `unmet`
+   里照实报。`Bash` 正常结束时不停组里留下的后台进程,出了组的也一样;取消、超时、输出管道不放,以及
+   `sandbox.reap_on_close` 时会话关闭,两者一起停。
 5. **子进程的环境只在一处决定。** `base::interface::exec::SubprocessEnv`(策略与判定在 `base`,写进命令的 `platform::apply_subprocess_env` 在 `platform`):缺省
    继承宿主环境但去掉引擎自己的凭据,`allowlist` 模式只留 `PATH` / `HOME` / 语言环境等几项
    加上 `allow` 列出的。Bash、Monitor、command hook、MCP stdio 服务、引擎自己跑的 git 与
@@ -2038,7 +2048,8 @@ socket(项目就在状态目录里时除外)和这个进程监听的 socket(`--s
 监听的 socket 上(目录本身照常可读);TCP 端口在 Linux 上只有断网才断得掉(Linux 这一半同样已在真机 bubblewrap
 上跑过,CI 的 `sandbox-linux` job 覆盖)。daemon 这一侧另有一道:unix socket 上对端进程是 daemon 自己起的
 (它的子孙,或者还在 daemon 起的某个进程组里——父进程退出后被 init 收养的后台进程也算),连接
-直接以 `UNAUTHORIZED` 拒绝,不论命令进没进沙箱;`setsid` 离开进程组的孤儿认不出来,这时靠沙箱。
+直接以 `UNAUTHORIZED` 拒绝,不论命令进没进沙箱;`setsid` 离开进程组的孤儿在 macOS 上按沙箱的标签认
+(§5 第 4 条的 `platform::tag`),在 Linux 上认不出来,这时靠沙箱。
 TCP / WebSocket 靠 token:子进程环境里没有 `AGIX_DAEMON_TOKEN`,但 `--token` 写在命令行上时
 `ps` 里谁都看得见,Linux 上这就是一条出口,所以用环境变量传 token。
 

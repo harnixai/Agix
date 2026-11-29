@@ -1,6 +1,7 @@
 //! The macOS backend: builds a `sandbox-exec` TinyScheme profile from a policy, one
 //! rule group per concern (writes, state-root fence, project guard, reads, IPC,
-//! network, daemon fences), last match winning.
+//! network, daemon fences), last match winning, and ends it with the command's
+//! tag (`crate::tag`).
 
 use super::fence::{fenced_ports, fenced_secrets, fenced_sockets};
 use super::roots::{link_targets_outside, project_guard, Roots};
@@ -22,18 +23,23 @@ pub(super) fn mac_wrap(
     policy: &SandboxPolicy,
     env: CommandEnv<'_>,
 ) -> Confined {
-    let profile = build_macos_profile(
+    let mut profile = build_macos_profile(
         cwd,
         additional_writable,
         policy,
         &read_scope::UserDirs::of(env),
     );
+    let tag = crate::tag::new_tag();
+    if let Some(tag) = &tag {
+        profile.push_str(&crate::tag::profile_rule(tag));
+    }
     let mut unmet = domains_sandbox_exec_cannot_allow(policy);
     let mut spec = ProcessSpec::new(SANDBOX_EXEC, &inner.cwd)
         .arg("-p")
         .arg(profile)
         .arg(inner.program)
         .args(inner.args);
+    spec.tag = tag;
     if policy.network_mode == NetworkMode::Proxy {
         let proxy = egress::seatbelt(policy.egress_proxy.as_ref());
         unmet.extend(proxy.unmet);

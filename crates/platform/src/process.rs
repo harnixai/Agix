@@ -3,13 +3,15 @@
 //! On Unix every spawned program leads a session and a process group of its
 //! own, with no controlling terminal, and stopping it signals the whole group:
 //! a command is everything it started, not just the one pid `spawn` returned.
-//! A [`GroupLedger`] remembers those groups past the handle, so whoever owns a
-//! session can stop what its commands left running.
+//! A command the macOS sandbox holds also carries the sandbox's tag
+//! (`crate::tag`), which reaches what left the group as well, and stopping it
+//! stops those too. A [`GroupLedger`] remembers groups and tags past the
+//! handle, so whoever owns a session can stop what its commands left running.
 
 use futures::future::BoxFuture;
 use futures::stream::BoxStream;
 use futures::StreamExt;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use tokio::io::AsyncReadExt;
@@ -41,7 +43,7 @@ impl LocalProcess {
 
 #[derive(Debug, Default)]
 pub struct GroupLedger {
-    groups: Mutex<BTreeSet<i32>>,
+    groups: Mutex<BTreeMap<i32, Option<String>>>,
 }
 
 impl GroupLedger {
@@ -51,24 +53,25 @@ impl GroupLedger {
 
     /// Forgets the groups that have emptied first: a group id is reused once
     /// its group is gone, and a stale entry would one day signal a stranger.
-    pub fn record(&self, group: i32) {
+    pub fn record(&self, group: i32, tag: Option<String>) {
         let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
         forget_emptied(&mut groups);
-        groups.insert(group);
+        groups.insert(group, tag);
     }
 
     pub fn groups(&self) -> Vec<i32> {
         let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
         forget_emptied(&mut groups);
-        groups.iter().copied().collect()
+        groups.keys().copied().collect()
     }
 
     pub async fn reap(&self, grace: std::time::Duration) {
-        let targets: Vec<i32> = {
+        let targets: Vec<Spawned> = {
             let mut groups = self.groups.lock().unwrap_or_else(|e| e.into_inner());
-            std::mem::take(&mut *groups)
-                .into_iter()
-                .filter(|g| group_alive(*g))
+            let mut held = std::mem::take(&mut *groups);
+            retain_running(&mut held, |_| {});
+            held.into_iter()
+                .map(|(group, tag)| Spawned { group, tag })
                 .collect()
         };
         if targets.is_empty() {
@@ -77,18 +80,15 @@ impl GroupLedger {
         let _forget = ForgetOnDrop(&targets);
         #[cfg(unix)]
         {
-            for g in &targets {
-                signal_group(*g, libc::SIGTERM);
+            for t in &targets {
+                t.signal(libc::SIGTERM);
             }
             let deadline = tokio::time::Instant::now() + grace;
-            while tokio::time::Instant::now() < deadline && targets.iter().any(|g| group_alive(*g))
-            {
+            while tokio::time::Instant::now() < deadline && targets.iter().any(Spawned::running) {
                 tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             }
-            for g in &targets {
-                if group_alive(*g) {
-                    signal_group(*g, libc::SIGKILL);
-                }
+            for t in &targets {
+                t.kill();
             }
         }
         #[cfg(not(unix))]
@@ -96,24 +96,82 @@ impl GroupLedger {
     }
 }
 
-fn forget_emptied(groups: &mut BTreeSet<i32>) {
-    groups.retain(|g| {
-        let alive = group_alive(*g);
-        if !alive {
-            crate::orphans::stopped(*g);
+fn forget_emptied(groups: &mut BTreeMap<i32, Option<String>>) {
+    retain_running(groups, crate::orphans::stopped);
+}
+
+/// Keeps the entries of `groups` with something still running — in the group,
+/// or carrying its tag — and hands each other group to `gone`.
+pub(crate) fn retain_running(
+    groups: &mut BTreeMap<i32, Option<String>>,
+    mut gone: impl FnMut(i32),
+) {
+    let emptied: Vec<i32> = groups
+        .keys()
+        .copied()
+        .filter(|g| !group_alive(*g))
+        .collect();
+    if emptied.is_empty() {
+        return;
+    }
+    let living: Vec<String> =
+        crate::tag::living(emptied.iter().filter_map(|g| groups[g].as_deref()))
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+    for g in emptied {
+        if groups[&g].as_ref().is_some_and(|tag| living.contains(tag)) {
+            continue;
         }
-        alive
-    });
+        groups.remove(&g);
+        gone(g);
+    }
+}
+
+/// What one command started: its group, and its sandbox's tag where it has
+/// one.
+#[derive(Debug, Clone)]
+pub(crate) struct Spawned {
+    pub(crate) group: i32,
+    pub(crate) tag: Option<String>,
+}
+
+impl Spawned {
+    #[cfg(unix)]
+    pub(crate) fn signal(&self, signal: libc::c_int) {
+        signal_group(self.group, signal);
+        if let Some(tag) = &self.tag {
+            crate::tag::signal(tag, signal);
+        }
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn kill(&self) {
+        if group_alive(self.group) {
+            signal_group(self.group, libc::SIGKILL);
+        }
+        if let Some(tag) = &self.tag {
+            crate::tag::kill(tag);
+        }
+    }
+
+    pub(crate) fn running(&self) -> bool {
+        group_alive(self.group)
+            || self
+                .tag
+                .as_deref()
+                .is_some_and(|tag| !crate::tag::members(tag).is_empty())
+    }
 }
 
 /// Takes the reaped groups off the process-wide list even if `reap` is
 /// dropped while it waits out the grace period.
-struct ForgetOnDrop<'a>(&'a [i32]);
+struct ForgetOnDrop<'a>(&'a [Spawned]);
 
 impl Drop for ForgetOnDrop<'_> {
     fn drop(&mut self) {
-        for g in self.0 {
-            crate::orphans::stopped(*g);
+        for t in self.0 {
+            crate::orphans::stopped(t.group);
         }
     }
 }
@@ -158,6 +216,7 @@ impl Process for LocalProcess {
         // process behind: cancellation drops the handle, and a leaked child
         // would keep writing to a pipe nobody reads.
         cmd.kill_on_drop(true);
+        let tag = spec.tag.clone();
         // Its own session, and so its own group: stopping the group reaches
         // the background processes it started, and with no controlling
         // terminal it cannot push input into the daemon's (`TIOCSTI` on
@@ -193,24 +252,19 @@ impl Process for LocalProcess {
         }
 
         #[cfg(unix)]
-        let group = child.id().map(|pid| pid as libc::pid_t);
+        let spawned = child.id().map(|pid| self.record(pid as libc::pid_t, tag));
         #[cfg(unix)]
-        if let Some(group) = group {
-            crate::orphans::started(group);
-            if let Some(ledger) = &self.ledger {
-                ledger.record(group);
-            }
-        }
-        #[cfg(unix)]
-        let cancel_watch = group.map(|group| stop_on_cancel(group, cancel));
+        let cancel_watch = spawned
+            .clone()
+            .map(|spawned| stop_on_cancel(spawned, cancel));
         #[cfg(not(unix))]
-        drop(cancel);
+        drop((cancel, tag));
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         Ok(Box::new(LocalHandle {
             child,
             #[cfg(unix)]
-            group,
+            spawned,
             #[cfg(unix)]
             cancel_watch,
             kept: self.ledger.is_some(),
@@ -219,22 +273,33 @@ impl Process for LocalProcess {
     }
 }
 
-/// Stops the group when `cancel` fires, for as long as the returned guard
-/// (held by the handle) lives.
+impl LocalProcess {
+    #[cfg(unix)]
+    fn record(&self, group: libc::pid_t, tag: Option<String>) -> Spawned {
+        crate::orphans::started(group, tag.clone());
+        if let Some(ledger) = &self.ledger {
+            ledger.record(group, tag.clone());
+        }
+        Spawned { group, tag }
+    }
+}
+
+/// Stops what the command started when `cancel` fires, for as long as the
+/// returned guard (held by the handle) lives.
 #[cfg(unix)]
-fn stop_on_cancel(group: libc::pid_t, cancel: CancellationToken) -> tokio_util::sync::DropGuard {
+fn stop_on_cancel(spawned: Spawned, cancel: CancellationToken) -> tokio_util::sync::DropGuard {
     let handle_gone = CancellationToken::new();
     let watching = handle_gone.clone();
     tokio::spawn(async move {
         tokio::select! {
             _ = watching.cancelled() => {}
             _ = cancel.cancelled() => {
-                signal_group(group, libc::SIGTERM);
+                spawned.signal(libc::SIGTERM);
                 let deadline = tokio::time::Instant::now() + TERM_GRACE;
-                while tokio::time::Instant::now() < deadline && group_alive(group) {
+                while tokio::time::Instant::now() < deadline && spawned.running() {
                     tokio::time::sleep(std::time::Duration::from_millis(20)).await;
                 }
-                signal_group(group, libc::SIGKILL);
+                spawned.kill();
             }
         }
     });
@@ -287,7 +352,7 @@ fn interleave(
 struct LocalHandle {
     child: tokio::process::Child,
     #[cfg(unix)]
-    group: Option<libc::pid_t>,
+    spawned: Option<Spawned>,
     #[cfg(unix)]
     cancel_watch: Option<tokio_util::sync::DropGuard>,
     /// A ledger keeps the group past this handle and takes it off the
@@ -308,12 +373,12 @@ pub(crate) fn signal_group(group: libc::pid_t, signal: libc::c_int) {
 impl Drop for LocalHandle {
     fn drop(&mut self) {
         #[cfg(unix)]
-        if let Some(group) = self.group {
+        if let Some(spawned) = &self.spawned {
             if matches!(self.child.try_wait(), Ok(None)) {
-                signal_group(group, libc::SIGKILL);
+                spawned.kill();
             }
             if !self.kept {
-                crate::orphans::stopped(group);
+                crate::orphans::stopped(spawned.group);
             }
         }
     }
@@ -327,10 +392,10 @@ impl ProcessHandle for LocalHandle {
     fn kill(&mut self) -> BoxFuture<'_, ()> {
         Box::pin(async move {
             #[cfg(unix)]
-            if let Some(group) = self.group {
-                signal_group(group, libc::SIGTERM);
+            if let Some(spawned) = &self.spawned {
+                spawned.signal(libc::SIGTERM);
                 let _ = tokio::time::timeout(TERM_GRACE, self.child.wait()).await;
-                signal_group(group, libc::SIGKILL);
+                spawned.kill();
             }
             let _ = self.child.kill().await;
         })
@@ -340,7 +405,11 @@ impl ProcessHandle for LocalHandle {
         Box::pin(async move {
             let s = self.child.wait().await.map_err(ExecError::failed)?;
             #[cfg(unix)]
-            if self.group.is_some_and(|group| !group_alive(group)) {
+            if self
+                .spawned
+                .as_ref()
+                .is_some_and(|spawned| !spawned.running())
+            {
                 self.cancel_watch = None;
             }
             #[cfg(unix)]
@@ -643,6 +712,64 @@ mod tests {
             unsafe { libc::kill(pid, libc::SIGKILL) };
         }
         assert!(stopped, "the background sleep outlived the cancellation");
+    }
+
+    /// Under the macOS sandbox: `sh` prints the pid of a `sleep` that has left
+    /// its session and group and been handed to launchd, then runs `rest`.
+    #[cfg(all(feature = "sandbox", target_os = "macos"))]
+    fn detaching(rest: &str) -> ProcessSpec {
+        use base::interface::exec::{Sandbox, SandboxPolicy};
+        let script = format!(
+            "/usr/bin/perl -e 'use POSIX; $|=1; fork and exit; POSIX::setsid(); \
+             if (my $p = fork) {{ print qq($p\\n); exit }} \
+             open STDIN, q(<), q(/dev/null); open STDOUT, q(>), q(/dev/null); \
+             open STDERR, q(>), q(/dev/null); exec q(sleep), 300'; {rest}"
+        );
+        let confined = crate::PlatformSandbox.confine(sh(&script), &SandboxPolicy::default());
+        assert!(confined.spec.tag.is_some(), "{:?}", confined.unmet);
+        confined.spec
+    }
+
+    #[cfg(all(feature = "sandbox", target_os = "macos"))]
+    #[tokio::test]
+    async fn cancelling_stops_what_left_the_group_too() {
+        let cancel = CancellationToken::new();
+        let mut h = LocalProcess::default()
+            .spawn(detaching("sleep 30"), cancel.clone())
+            .await
+            .unwrap();
+        let mut out = h.output().unwrap();
+        let pid: libc::pid_t = first_line(&mut out).await.parse().unwrap();
+        cancel.cancel();
+        let stopped = gone_within(pid, std::time::Duration::from_secs(5)).await;
+        if !stopped {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(stopped, "the detached sleep outlived the cancellation");
+        let _ = h.wait().await;
+    }
+
+    #[cfg(all(feature = "sandbox", target_os = "macos"))]
+    #[tokio::test]
+    async fn the_ledger_keeps_what_left_the_group_until_it_reaps_it() {
+        let ledger = GroupLedger::new();
+        let process = LocalProcess::with_ledger(SubprocessEnv::default(), ledger.clone());
+        let (out, _, status) = run_with(process, detaching("true")).await;
+        assert!(status.success);
+        let pid: libc::pid_t = out.trim().parse().unwrap();
+        assert_eq!(
+            ledger.groups().len(),
+            1,
+            "its group is empty, but what left it still runs"
+        );
+
+        ledger.reap(std::time::Duration::from_millis(500)).await;
+        let reaped = gone_within(pid, std::time::Duration::from_secs(5)).await;
+        if !reaped {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+        assert!(reaped, "reap stops the detached sleep");
+        assert!(ledger.groups().is_empty());
     }
 
     #[cfg(unix)]

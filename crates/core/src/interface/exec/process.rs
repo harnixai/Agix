@@ -22,6 +22,9 @@ pub struct ProcessSpec {
     /// How much of the provider's own environment the process starts from.
     pub env_scope: super::env::EnvScope,
     pub stdin: Option<Vec<u8>>,
+    /// The tag the sandbox gave the process, by which what it starts is
+    /// found wherever it goes; set by a sandbox, not by whoever asks.
+    pub tag: Option<String>,
 }
 
 impl ProcessSpec {
@@ -33,6 +36,7 @@ impl ProcessSpec {
             env: Vec::new(),
             env_scope: super::env::EnvScope::Session,
             stdin: None,
+            tag: None,
         }
     }
 

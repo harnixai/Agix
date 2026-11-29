@@ -5,9 +5,11 @@
 //! host. A process counts as started here when this process is among its
 //! ancestors, or when it or an ancestor is in a process group this process
 //! started ([`crate::orphans::listed`]) — which is where a command's
-//! background child stays when its parent exits and it is handed to init. One
-//! that also leaves the group (`setsid`) is not recognised; the OS sandbox,
-//! which follows a process wherever it is reparented, is what refuses that one.
+//! background child stays when its parent exits and it is handed to init —
+//! or when it carries the tag of a command on that list (`crate::tag`), which
+//! on macOS is how one that also left the group (`setsid`) is recognised.
+//! Elsewhere that one is not; the OS sandbox, which follows a process wherever
+//! it is reparented, is what refuses it.
 
 /// How far up the tree to look before giving up.
 const MAX_DEPTH: usize = 256;
@@ -18,6 +20,14 @@ pub fn started_here(pid: u32) -> bool {
     let me = std::process::id();
     if pid == me {
         return false;
+    }
+    let tagged = i32::try_from(pid).is_ok_and(|pid| {
+        crate::orphans::listed_tags()
+            .iter()
+            .any(|tag| crate::tag::carries(pid, tag))
+    });
+    if tagged {
+        return true;
     }
     let groups = crate::orphans::listed();
     let mut current = pid;
@@ -152,6 +162,42 @@ mod tests {
         assert!(
             !unlisted,
             "an orphan was traced to this process by its parents"
+        );
+        assert!(listed);
+    }
+
+    /// One that also left the group is recognised by its sandbox's tag.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn one_that_left_the_group_carrying_a_listed_tag_was() {
+        let Some(tag) = crate::tag::new_tag() else {
+            return;
+        };
+        let profile = format!(
+            "(version 1)(allow default){}",
+            crate::tag::profile_rule(&tag)
+        );
+        let out = Command::new("/usr/bin/sandbox-exec")
+            .args(["-p", &profile, "/usr/bin/perl", "-e"])
+            .arg(
+                "use POSIX; $|=1; fork and exit; POSIX::setsid(); \
+                 if (my $p = fork) { print $p; exit } \
+                 open STDOUT, '>', '/dev/null'; open STDERR, '>', '/dev/null'; \
+                 exec 'sleep', 30",
+            )
+            .stderr(Stdio::null())
+            .output()
+            .unwrap();
+        let detached: u32 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap();
+
+        let unlisted = started_here(detached);
+        crate::orphans::started(i32::MAX, Some(tag));
+        let listed = started_here(detached);
+        crate::orphans::stopped(i32::MAX);
+        kill(detached);
+        assert!(
+            !unlisted,
+            "a detached process was traced here without its tag"
         );
         assert!(listed);
     }

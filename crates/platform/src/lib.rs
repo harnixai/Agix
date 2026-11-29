@@ -17,6 +17,7 @@ pub mod process;
 pub mod process_identity;
 mod providers;
 pub mod sandbox;
+pub mod tag;
 #[cfg(all(unix, feature = "testing"))]
 pub mod testing;
 

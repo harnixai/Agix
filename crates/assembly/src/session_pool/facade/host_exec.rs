@@ -55,11 +55,17 @@ impl SessionPool {
         let require = managed.requires_sandbox(&values);
 
         let exec = platform::local_providers();
-        let confined = exec
+        let mut confined = exec
             .sandbox
             .confine(spec_of(&request, &cwd, tmp.path()), &policy);
         if confined.enforcement == Enforcement::None && (require || !request.allow_unconfined) {
             return Err(refusal(&request.argv[0], &confined.unmet, require));
+        }
+        if cfg!(target_os = "macos") && confined.spec.tag.is_none() {
+            confined.unmet.push(UNTAGGED.into());
+            if confined.enforcement == Enforcement::Full {
+                confined.enforcement = Enforcement::Partial;
+            }
         }
         let started = Instant::now();
         let program = &request.argv[0];
@@ -95,6 +101,11 @@ impl SessionPool {
         })
     }
 }
+
+/// On macOS what leaves the command's process group is found by its sandbox's
+/// tag (`platform::tag`); without one it is not.
+const UNTAGGED: &str = "detached descendants may outlive the call: processes it moves out of its \
+                        process group are not stopped with it";
 
 /// The command as the request names it, in the minimal environment with
 /// what the request adds and the call's own `TMPDIR`.

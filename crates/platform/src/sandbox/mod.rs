@@ -534,6 +534,7 @@ impl Sandbox for PlatformSandbox {
             env,
             env_scope,
             stdin,
+            tag: _,
         } = spec;
         let inner = ProcessSpec::new(program, Path::new(".")).args(args);
         let env_scope = match policy.env {

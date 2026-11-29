@@ -566,3 +566,95 @@ async fn a_managed_read_deny_rule_keeps_the_file_unread() -> anyhow::Result<()> 
     embedded.shutdown().await;
     Ok(())
 }
+
+/// Prints the pid of a `sleep` that has left the command's session and
+/// process group and whose parent is launchd, holding none of its pipes.
+#[cfg(target_os = "macos")]
+const DETACH: &str = "/usr/bin/perl -e 'use POSIX; $|=1; fork and exit; POSIX::setsid(); \
+    if (my $p = fork) { print qq($p\\n); exit } \
+    open STDIN, q(<), q(/dev/null); open STDOUT, q(>), q(/dev/null); \
+    open STDERR, q(>), q(/dev/null); exec q(sleep), 300'";
+
+#[cfg(target_os = "macos")]
+fn detached_pid(result: &Value) -> i32 {
+    result["stdout"]
+        .as_str()
+        .and_then(|out| out.lines().next())
+        .and_then(|pid| pid.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no pid printed: {result}"))
+}
+
+#[cfg(target_os = "macos")]
+async fn gone(pid: i32) -> bool {
+    for _ in 0..500 {
+        // SAFETY: signal 0 only asks whether the pid exists.
+        if unsafe { libc::kill(pid, 0) } != 0 {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // SAFETY: cleanup of what the test started.
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    false
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_command_detaches_is_stopped_however_the_call_ends() -> anyhow::Result<()> {
+    let r = root()?;
+    let embedded = Embedded::start(config(&r, true)).await?;
+    let mut wire = duplex_wire(&embedded);
+
+    let reply = wire.call("exec.run", sh(DETACH, &r.project)).await?;
+    let result = &reply["result"];
+    assert_eq!(result["enforcement"], "full", "{reply}");
+    assert!(
+        gone(detached_pid(result)).await,
+        "it outlived a call that returned"
+    );
+
+    let mut timed = sh(&format!("{DETACH}; sleep 30"), &r.project);
+    timed["timeout_ms"] = json!(1500);
+    let reply = wire.call("exec.run", timed).await?;
+    assert_eq!(reply["result"]["timed_out"], true, "{reply}");
+    assert!(
+        gone(detached_pid(&reply["result"])).await,
+        "it outlived the time limit"
+    );
+
+    let out = r.base.join("out");
+    std::fs::create_dir_all(&out)?;
+    let pid_file = out.join("pid");
+    let mut cancelled = sh(
+        &format!("{DETACH} > '{}'; sleep 30", pid_file.display()),
+        &r.project,
+    );
+    cancelled["run_id"] = json!("detached-1");
+    cancelled["profile"] = json!("write");
+    cancelled["writable"] = json!([out]);
+    let running = wire.send("exec.run", cancelled).await?;
+    let mut printed = String::new();
+    for _ in 0..500 {
+        printed = std::fs::read_to_string(&pid_file).unwrap_or_default();
+        if printed.ends_with('\n') {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let pid: i32 = printed.trim().parse()?;
+    loop {
+        let reply = wire
+            .call("exec.cancel", json!({ "run_id": "detached-1" }))
+            .await?;
+        if reply["result"]["cancelled"] == true {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let reply = wire.reply(running).await?;
+    assert_eq!(reply["result"]["cancelled"], true, "{reply}");
+    assert!(gone(pid).await, "it outlived exec.cancel");
+
+    embedded.shutdown().await;
+    Ok(())
+}
