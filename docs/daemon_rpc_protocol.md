@@ -4679,7 +4679,7 @@ shell 引用规则拼成的命令行去匹配,命中就 `EXEC_REFUSED`(`Bash(cur
 | `turn_start` | `{}` | 本轮开始,是本轮的第一帧 |
 | `step_start` | `{step}` | 本轮要调一次模型;`step` 从 0 计。同一个 `step` 再来一次,说明上一次调用失败、被恢复策略重发(§7 表下):这一步此前推过的 `text_delta` / `thinking_delta` 作废 |
 | `model_retry` | `{step,attempt,delay_ms,reason}` | 这一步的调用在流已经开始之后失败(断流、流中途空闲、流里的过载事件),等 `delay_ms` 毫秒后原样重发;随后是同一个 `step` 的 `step_start`。`attempt` 是这次调用的第几次重发,从 1 计;`reason` 是失败的说明文字。等待期间取消,这一轮照常以取消结束 |
-| `step_end` | `{step,stop_reason,tool_calls,usage,seq,served?}` | 这次调用结束,它的回复和它要的工具结果都已落盘;`usage` 只是这一次调用的;`seq` 是此刻 transcript 的消息数(§5.6);`served` 是 `{provider,model}`:这次调用实际接的 provider 与向它要的模型,没经路由的调用没有 |
+| `step_end` | `{step,stop_reason,tool_calls,usage,seq,served?}` | 这次调用结束,它的回复和它要的工具结果都已落盘;`usage` 只是这一次调用的;`seq` 是此刻 transcript 的消息数(§5.6);`served` 是 `{provider,model}`:这次调用实际接的 provider 与向它要的模型,没经路由的调用没有。这一轮被打断时进行中的那次调用同样有一条,`stop_reason` 为 `cancelled`,`usage` 是 provider 对它已经计的费(没来得及回的部分不计) |
 | `text_delta` | `{text}` | 模型输出增量 |
 | `thinking_delta` | `{text}` | 模型思考过程的增量,与正文分开,宿主可以折叠或不显示 |
 | `tool_use_start` | `{id,name}` | 模型开始写一次工具调用,参数还在流;同 `id` 的 `tool_use` 随后到达。界面可以先画出工具行 |
@@ -4841,10 +4841,10 @@ hook。没有可丢的、或者丢掉的还不如压缩后补回去的提醒多�
 它与 `turn.token_budget` 算的是同一组调用(§4.8):这个会话自己的、它在旁边发的(压缩、记忆、
 `WebSearch` / `WebFetch` 的模型调用)、以及这一轮起的子 Agent 与团队成员的(连同它们各自的旁路调用与再起的
 子 Agent)。`usage_breakdown` 把它分成三份,各是四字段用量,三份相加等于 `usage`:`own` 是这一轮主循环
-自己的调用,`side` 是旁路调用,`delegates` 是子 Agent 与团队成员的。拿 `usage` 的 `input_tokens` 加 `cache_creation_input_tokens` 加
+自己的调用(被打断的那次也在内,与它的 `step_end` 对得上),`side` 是旁路调用,`delegates` 是子 Agent 与团队成员的。拿 `usage` 的 `input_tokens` 加 `cache_creation_input_tokens` 加
 `output_tokens` 就能和预算对上。
-`turn_complete` 发出时还没结束的调用不在里面:轮末起的记忆抽取、这一轮起的后台子 Agent 此后的调用照样算进
-这一轮的预算,但报不进已经发出的这一帧;它们的用量在各自的任务上(`session.tasks`、`task_finished` 的
+`turn_complete` 发出时还没结束的调用不在里面:这一轮起的后台子 Agent 此后的调用照样算进这一轮的预算,但报不进
+已经发出的这一帧;轮末的记忆提取不算进任何一轮,用量见 `memory_extracted`;它们的用量在各自的任务上(`session.tasks`、`task_finished` 的
 `task.usage`)。
 
 `structured_output` 是本轮模型最后一次成功交给 `StructuredOutput` 的内容,会话带

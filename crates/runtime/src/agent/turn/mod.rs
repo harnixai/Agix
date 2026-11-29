@@ -60,6 +60,10 @@ pub(crate) struct TurnState {
     /// before the request is assembled.
     pub(crate) pending_input: Option<(u64, Vec<base::interface::model::InputSpan>)>,
     pub(crate) last_call_usage: Option<Usage>,
+    /// What the step under way has been billed, every attempt of it: the
+    /// usage of a call cut off before its reply ended, which no stream event
+    /// reports.
+    pub(crate) step_spent: Option<std::sync::Arc<base::interface::budget_policy::SpendNode>>,
     pub(crate) truncated: bool,
     pub(crate) scope: std::sync::Arc<base::tool::TurnScope>,
 }

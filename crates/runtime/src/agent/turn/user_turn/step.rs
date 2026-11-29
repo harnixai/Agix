@@ -199,6 +199,9 @@ impl Agent {
     fn start_step(&mut self, state: &mut TurnLoopState) -> u32 {
         let step = state.api_calls;
         state.api_calls += 1;
+        self.turn.step_spent = Some(std::sync::Arc::new(
+            base::interface::budget_policy::SpendNode::turn(None, None),
+        ));
         self.emit(AgentEvent::StepStart {
             step,
             turn_id: self.current_turn_id.clone(),
@@ -367,7 +370,10 @@ impl Agent {
         state.had_tool_uses = state.had_tool_uses || stream_result.has_tool_uses;
         state.tool_calls += stream_result.tool_calls;
         let stop_reason = &stream_result.stop_reason;
-        let usage = stream_result.usage;
+        let usage = match (&self.turn.step_spent, stream_result.cancelled) {
+            (Some(billed), true) => billed.read().as_usage(),
+            _ => stream_result.usage,
+        };
         if usage.input_tokens > 0
             || usage.cache_read_input_tokens > 0
             || usage.cache_creation_input_tokens > 0

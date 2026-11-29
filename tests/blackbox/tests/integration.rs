@@ -28,6 +28,7 @@ mod host_skill_dirs;
 mod host_tool_end_turn;
 mod hostile_plugins;
 mod import_sources;
+mod interrupted_call_usage;
 mod large_tool_results;
 mod mcp_boundaries;
 mod mcp_calls;

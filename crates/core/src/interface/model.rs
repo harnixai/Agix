@@ -5,11 +5,10 @@ use crate::provider::ApiType;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
 mod metering;
-pub use metering::OnSpent;
+pub use metering::{OnSpent, UsageTap};
 
 /// Model thinking/reasoning mode.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
@@ -89,70 +88,6 @@ pub struct StreamParams {
     /// call that never reaches [`ModelEvent::EndTurn`] is still counted, and
     /// what the call is charged to.
     pub usage_tap: UsageTap,
-}
-
-/// Usage a client has learned of a call so far — the input side, which an
-/// Anthropic stream reports when it opens — and the node the call is charged
-/// to. [`ModelEvent::EndTurn`]'s usage supersedes what was reported.
-/// Reporting to a tap nobody made does nothing.
-///
-/// The charge is counted once, by whoever routes the call, through
-/// [`UsageTap::metered`]: everything above the client only says where it
-/// goes.
-#[derive(Clone, Default)]
-pub struct UsageTap {
-    reported: Option<Arc<Mutex<Option<Usage>>>>,
-    charge: Option<Arc<crate::interface::budget_policy::SpendNode>>,
-}
-
-impl UsageTap {
-    pub fn new() -> Self {
-        Self {
-            reported: Some(Arc::default()),
-            charge: None,
-        }
-    }
-
-    /// A tap whose call is charged to `node`.
-    pub fn charging(node: Arc<crate::interface::budget_policy::SpendNode>) -> Self {
-        Self {
-            reported: None,
-            charge: Some(node),
-        }
-    }
-
-    /// A fresh tap for one attempt at the call, charged where this one is.
-    pub fn for_attempt(&self) -> Self {
-        Self {
-            charge: self.charge.clone(),
-            ..Self::new()
-        }
-    }
-
-    pub fn charge(&self) -> Option<&Arc<crate::interface::budget_policy::SpendNode>> {
-        self.charge.as_ref()
-    }
-
-    pub fn report(&self, usage: Usage) {
-        if let Some(slot) = &self.reported {
-            *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(usage);
-        }
-    }
-
-    pub fn reported(&self) -> Option<Usage> {
-        self.reported
-            .as_ref()
-            .and_then(|slot| *slot.lock().unwrap_or_else(|e| e.into_inner()))
-    }
-}
-
-impl std::fmt::Debug for UsageTap {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("UsageTap")
-            .field("reported", &self.reported())
-            .field("charged", &self.charge.is_some())
-            .finish()
-    }
 }
 
 /// A web search the provider runs itself, inside the call.

@@ -431,8 +431,11 @@ impl Agent {
             &mut request,
         );
         open_conversation_with_user_blocks(&mut request);
-        request.params.usage_tap =
-            base::interface::model::UsageTap::charging(self.turn.scope.spend().clone());
+        let tap = base::interface::model::UsageTap::charging(self.turn.scope.spend().clone());
+        request.params.usage_tap = match &self.turn.step_spent {
+            Some(step) => tap.tallied_in(step.clone()),
+            None => tap,
+        };
         let stream = self
             .llm
             .model
