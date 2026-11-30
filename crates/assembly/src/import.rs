@@ -177,11 +177,12 @@ impl ZipSource {
             let entry = archive
                 .by_index_raw(i)
                 .map_err(|e| ImportError::Invalid(format!("unreadable zip entry: {e}")))?;
+            let name = String::from_utf8_lossy(entry.name_raw());
             if entry.enclosed_name().is_none() {
-                return invalid(format!("zip entry `{}` leaves the archive", entry.name()));
+                return invalid(format!("zip entry `{name}` leaves the archive"));
             }
             if entry.is_symlink() {
-                return invalid(format!("zip entry `{}` is a symbolic link", entry.name()));
+                return invalid(format!("zip entry `{name}` is a symbolic link"));
             }
             total = total.saturating_add(entry.size());
         }

@@ -61,7 +61,7 @@ pub fn package_dir(src: &Path, out_dir: &Path, name: &str) -> anyhow::Result<(Pa
     let mut buf = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+        let opts: zip::write::SimpleFileOptions = zip::write::FileOptions::default();
         add_dir_to_zip(&mut writer, src, src, opts)?;
         writer.finish()?;
     }
@@ -82,7 +82,7 @@ fn add_dir_to_zip<W: std::io::Write + std::io::Seek>(
     writer: &mut zip::ZipWriter<W>,
     root: &Path,
     dir: &Path,
-    opts: zip::write::FileOptions<'_, ()>,
+    opts: zip::write::SimpleFileOptions,
 ) -> anyhow::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
@@ -129,7 +129,7 @@ pub fn zip_with_entries(
     let mut buf = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-        let opts: zip::write::FileOptions<'_, ()> =
+        let opts: zip::write::SimpleFileOptions =
             zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         for entry in entries {
             match entry {

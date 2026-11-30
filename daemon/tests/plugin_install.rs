@@ -14,7 +14,7 @@ fn build_script_plugin_zip(dir: &std::path::Path, plugin_name: &str) -> (PathBuf
     {
         use std::io::Write;
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+        let opts: zip::write::SimpleFileOptions = zip::write::FileOptions::default();
         writer.start_file("plugin.toml", opts).unwrap();
         write!(
             writer,
@@ -295,7 +295,7 @@ fn build_scene_plugin_zip(dir: &std::path::Path, name: &str) -> (PathBuf, String
     let mut buf = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+        let opts: zip::write::SimpleFileOptions = zip::write::FileOptions::default();
         let files = [
             (
                 "plugin.toml",

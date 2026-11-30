@@ -49,7 +49,7 @@ fn package(dir: &Path, name: &str, files: &[(&str, &str)]) -> (PathBuf, String) 
     let mut buf = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+        let opts: zip::write::SimpleFileOptions = zip::write::FileOptions::default();
         for (path, body) in files {
             writer.start_file(*path, opts).unwrap();
             writer.write_all(body.as_bytes()).unwrap();

@@ -208,7 +208,7 @@ fn archive_files(path: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
         let mut file = zip.by_index(i).unwrap();
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes).unwrap();
-        out.insert(file.name().to_string(), bytes);
+        out.insert(file.name().unwrap().into_owned(), bytes);
     }
     out
 }

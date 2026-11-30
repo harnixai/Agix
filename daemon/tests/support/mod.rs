@@ -945,7 +945,7 @@ pub fn build_plugin_zip(
     let mut buf = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
-        let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+        let opts: zip::write::SimpleFileOptions = zip::write::FileOptions::default();
         writer.start_file("plugin.toml", opts).unwrap();
         use std::io::Write;
         write!(writer, "{manifest}").unwrap();

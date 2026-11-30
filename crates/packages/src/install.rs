@@ -302,10 +302,16 @@ fn extract_zip(bytes: &[u8], dest: &Path, limits: &UnpackLimits) -> Result<(), P
         let mut entry = archive
             .by_index(i)
             .map_err(|e| PluginError::Schema(format!("invalid plugin archive entry: {e}")))?;
+        let name = String::from_utf8_lossy(entry.name_raw()).into_owned();
         let Some(relative) = entry.enclosed_name() else {
-            tracing::warn!(name = %entry.name(), "plugin archive entry has an unsafe path, skipping");
+            tracing::warn!(name = %name, "plugin archive entry has an unsafe path, skipping");
             continue;
         };
+        if entry.is_symlink() {
+            return Err(PluginError::Schema(format!(
+                "plugin archive entry `{name}` is a symbolic link"
+            )));
+        }
         let out_path = dest.join(relative);
         if entry.is_dir() {
             std::fs::create_dir_all(&out_path)?;
@@ -316,7 +322,7 @@ fn extract_zip(bytes: &[u8], dest: &Path, limits: &UnpackLimits) -> Result<(), P
         {
             return Err(PluginError::Schema(format!(
                 "plugin archive entry `{}` expands {}x, over the {}x allowed",
-                entry.name(),
+                name,
                 entry.size() / entry.compressed_size().max(1),
                 limits.max_ratio
             )));
@@ -347,7 +353,7 @@ mod tests {
         let mut buf = Vec::new();
         {
             let mut writer = zip::ZipWriter::new(Cursor::new(&mut buf));
-            let opts: zip::write::FileOptions<'_, ()> = zip::write::FileOptions::default();
+            let opts: zip::write::SimpleFileOptions = zip::write::SimpleFileOptions::default();
             for (path, content) in entries {
                 writer.start_file(*path, opts).unwrap();
                 writer.write_all(content.as_bytes()).unwrap();
@@ -448,6 +454,23 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, PluginError::Checksum(_)));
+    }
+
+    #[test]
+    fn extract_zip_refuses_a_symbolic_link_entry() {
+        let mut buf = Vec::new();
+        {
+            let mut writer = zip::ZipWriter::new(Cursor::new(&mut buf));
+            let opts = zip::write::SimpleFileOptions::default();
+            writer.start_file("plugin.toml", opts).unwrap();
+            writer.write_all(b"[plugin]\n").unwrap();
+            writer.add_symlink("link", "/etc/passwd", opts).unwrap();
+            writer.finish().unwrap();
+        }
+        let dest = TempDir::new().unwrap();
+        let err = extract_zip(&buf, dest.path(), &UnpackLimits::default()).unwrap_err();
+        assert!(err.to_string().contains("symbolic link"), "{err}");
+        assert!(!dest.path().join("link").exists());
     }
 
     #[test]
