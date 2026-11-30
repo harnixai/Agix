@@ -497,7 +497,8 @@ server 不可调用时是新错误码 `MCP_SERVER_UNAVAILABLE`(-32029),`data: {s
 
 ### managed 层(#118 #119 #120,`managed_reload`)
 
-- 启动校验看的是套了 managed 层的设置,和会话用的是同一份;启动期间不再向 `CredentialSource` 要任何钥。设置文件里
+- 启动校验看的是套了 managed 层的设置,和会话用的是同一份;启动期间不再为设置里的 provider 向 `CredentialSource` 要钥
+  (引擎自带的缺省 provider 在环境里没有 `ANTHROPIC_*` 时仍问一次 `default`,全部经中继的嵌入方对它回 `Err` 即可)。设置文件里
   某个 provider 写坏了、managed 层用同 id 给了正确定义时,引擎照常起来。
 - `config.reload` 重读 managed 文件(路径仍只来自 `--managed-settings` / `EmbedConfig.managed_settings`):内容变了就换上并
   作废全部绑定,新会话与下一轮重建的会话都按新层;新文件读不懂照旧整层作废、拒绝工具调用。`restart_required` 不再列
@@ -513,8 +514,9 @@ server 不可调用时是新错误码 `MCP_SERVER_UNAVAILABLE`(-32029),`data: {s
 
 - `plugin.call` 收 `network:false`(子调用里沙箱命令断网,`WebFetch` / `WebSearch` 被拒;沙箱托不住时要跑命令的子调用
   被拒)与 `deny_read`(绝对路径,文件工具与沙箱命令都读不到)。
-- `session.startAgent` 收 `writes`(glob 白名单):文件工具只写这些地方、之外的直接拒;沙箱命令只写各 glob 的固定前缀与
-  自己的 `TMPDIR`。沙箱关着时命令不受这一条约束。
+- `session.startAgent` 收 `writes`(glob 白名单,相对的从子 Agent 工作目录算起):文件工具只写这些地方、之外的直接拒;
+  沙箱命令只写各 glob 落在工作目录里的固定前缀与自己的 `TMPDIR`(按真实路径判断,指向外面的链接、绝对路径不给命令写权限;
+  包缓存目录也不可写)。沙箱关着时命令不受这一条约束。
 
 ### 其他
 

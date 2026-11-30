@@ -838,8 +838,23 @@ async fn writes_left(
     calls: Vec<(&str, Value)>,
     paths: &[&str],
 ) -> anyhow::Result<Vec<String>> {
+    writes_left_linked(name, writes, calls, paths, None).await
+}
+
+/// [`writes_left`] with `project/linked` a symbolic link to `outside`.
+async fn writes_left_linked(
+    name: &str,
+    writes: Value,
+    calls: Vec<(&str, Value)>,
+    paths: &[&str],
+    outside: Option<&std::path::Path>,
+) -> anyhow::Result<Vec<String>> {
     let world = World::new()?;
     let project = world.project(name)?;
+    #[cfg(unix)]
+    if let Some(outside) = outside {
+        std::os::unix::fs::symlink(outside, project.join("linked"))?;
+    }
     world.write_project_settings(name, &json!({ "memory": { "enabled": false } }))?;
     world.write_global_settings(
         &json!({ "permissions": { "mode": "acceptEdits", "allow": ["Bash(touch:*)"] } }),
@@ -936,5 +951,32 @@ async fn an_agent_started_with_writes_runs_commands_that_write_only_there() -> a
     )
     .await?;
     assert_eq!(left, ["out/x"]);
+    Ok(())
+}
+
+/// macOS only, as above. A link in the project does not carry the sandbox's
+/// writes outside it.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn writes_through_a_link_in_the_project_stay_inside_it() -> anyhow::Result<()> {
+    let outside = tempfile::tempdir()?;
+    let _ = std::fs::remove_file("/tmp/agix-writes-probe-other");
+    let bash = |command: &str| ("Bash", json!({ "command": command }));
+    writes_left_linked(
+        "writes-linked",
+        json!(["linked/**", "/tmp/agix-writes-probe.json"]),
+        vec![
+            bash("touch {p}/linked/x"),
+            bash("touch /tmp/agix-writes-probe-other"),
+        ],
+        &[],
+        Some(outside.path()),
+    )
+    .await?;
+    assert!(!outside.path().join("x").exists(), "wrote through the link");
+    assert!(
+        !std::path::Path::new("/tmp/agix-writes-probe-other").exists(),
+        "wrote beside an absolute entry"
+    );
     Ok(())
 }

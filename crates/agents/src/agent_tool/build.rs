@@ -68,7 +68,7 @@ impl Delegator {
             .or_else(|| def.and_then(|d| d.model.clone()));
         let mut config = self.delegate_settings(spec, model_override.as_deref());
         if let Some(writes) = &spec.writes {
-            config = config.with_writable_only(writes.scope.fixed_prefixes());
+            config = config.with_writable_only(writes.scope.fixed_prefixes_within(&spec.cwd));
         }
         if let Some(d) = def {
             config = apply_agent_type_overrides(config, d);

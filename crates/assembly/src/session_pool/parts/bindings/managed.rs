@@ -11,6 +11,9 @@ pub(in crate::session_pool) struct ManagedLayer {
     pub(super) path: PathBuf,
     pub(super) required: bool,
     settings: std::sync::RwLock<Option<base::permission::ManagedSettings>>,
+    /// The layer an embedder's `Tier::Managed` source gave, which a file at
+    /// `path` stands in for while it is there.
+    fallback: Option<base::permission::ManagedSettings>,
 }
 
 impl ManagedLayer {
@@ -18,11 +21,14 @@ impl ManagedLayer {
         path: PathBuf,
         required: bool,
         settings: Option<base::permission::ManagedSettings>,
+        fallback: Option<base::permission::ManagedSettings>,
     ) -> Self {
+        let fallback = fallback.filter(|m| m.origin != path.display().to_string());
         Self {
             path,
             required,
             settings: std::sync::RwLock::new(settings),
+            fallback,
         }
     }
 
@@ -34,8 +40,8 @@ impl ManagedLayer {
     }
 
     /// Hold `now`, what a read of the file found, and whether that is not
-    /// what was held. A layer that did not come from the file — an
-    /// embedder's `Tier::Managed` source — stays while no file appears.
+    /// what was held. Without a file the embedder's `Tier::Managed` layer is
+    /// what holds, if it gave one.
     pub(super) fn hold(&self, now: Option<base::permission::ManagedSettings>) -> bool {
         let mut held = self
             .settings
@@ -43,18 +49,49 @@ impl ManagedLayer {
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let next = match now {
             Some(now) => Some(now),
-            None if held
-                .as_ref()
-                .is_some_and(|m| m.origin == self.path.display().to_string()) =>
-            {
-                None
-            }
-            None => return false,
+            None => self.fallback.clone(),
         };
         if *held == next {
             return false;
         }
         *held = next;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ManagedLayer;
+    use base::permission::ManagedSettings;
+
+    fn layer(origin: &str) -> ManagedSettings {
+        ManagedSettings {
+            origin: origin.into(),
+            disable_bypass: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_removed_file_gives_the_embedders_layer_back() {
+        let embedders = layer("host source");
+        let managed = ManagedLayer::new(
+            "/m.json".into(),
+            false,
+            Some(embedders.clone()),
+            Some(embedders.clone()),
+        );
+        assert!(managed.hold(Some(layer("/m.json"))));
+        assert_eq!(managed.current(), Some(layer("/m.json")));
+        assert!(managed.hold(None));
+        assert_eq!(managed.current(), Some(embedders));
+    }
+
+    #[test]
+    fn without_an_embedders_layer_a_removed_file_leaves_none() {
+        let managed = ManagedLayer::new("/m.json".into(), false, Some(layer("/m.json")), None);
+        assert!(managed.hold(None));
+        assert_eq!(managed.current(), None);
+        assert!(!managed.hold(None));
     }
 }

@@ -269,7 +269,7 @@ assert_eq!(said, "你好。");
 宿主自己执行、以会话工具的身份交给模型的工具，在 `SessionOptions::host_tools` 里声明，调用来了用 `respond_tool_call` 回答。声明的约束：
 
 - `name` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，不以 `mcp__` 开头；`description` 不超过 8 KiB；`input_schema` 是 `type: object`，不超过 64 KiB。
-- `timeout_ms` 取 1000 到 600000，缺省 120000；另有 `read_only`、`destructive`、`concurrency_safe`、`deferred`、`subagents`，以及 `permit`（`HostToolPermit::Ask` 缺省按设置判；`Allow` 只放行这一个工具，规则与模式上限照旧压过它，见 `daemon_rpc_protocol.md` §6.3）。
+- `timeout_ms` 取 1000 到 1860000，缺省 120000；另有 `read_only`、`destructive`、`concurrency_safe`、`deferred`、`subagents`，以及 `permit`（`HostToolPermit::Ask` 缺省按设置判；`Allow` 只放行这一个工具，规则与模式上限照旧压过它，见 `daemon_rpc_protocol.md` §6.3）。
 
 调用到来是 `AgentEvent::HostToolCall { call_id, name, input, timeout_ms, cwd, depth, .. }`，`cwd` 与 `depth` 是发起调用的会话的工作目录与委派深度（根会话 0；在 worktree 里跑的子 Agent 的 `cwd` 是那个 worktree）；回答是 `HostReply::Result(ToolResult)`（结果本身可以带 `is_error`）或 `HostReply::Failed(message)`（宿主跑不了这次调用）。宿主工具和别的工具一样过权限门，所以非只读的工具先有一个 `PermissionPrompt`，答过才轮到 `HostToolCall`；声明带 `HostToolPermit::Allow` 的工具免这一问（deny 与 ask 规则、`plan` 模式、hook 照旧压过它）。没人回答的调用在超时、**所有 watcher 离开**或这一轮被取消时结束：回答期间 watcher 要一直挂着。
 
@@ -722,7 +722,7 @@ engine.shutdown().await;
 | `js_libs` | 无（agixd 不带宿主库） | 空：给插件代码的宿主 JS 库，即 `Assembly::js_libs`；不合规时 `start` 返回 `EmbedError::InvalidHostLibrary`（见「宿主 JS 库」） |
 | `credentials` | 无（agixd 只读环境变量） | `None`：给 `api_key_env` 指名的变量在环境里没有的 provider 提供密钥的来源，即 `Assembly::credentials`（`agix::embed::HostCredentials`，包一个 `Arc<dyn CredentialSource>`）；环境里有的变量照用，没有的才问它，宿主可以把密钥放在密钥库或钥匙串里 |
 | `host_exec` | 无（agixd 不提供） | `false`：`true` 时 `serve_stream` 交来的连接上有 `exec.run` / `exec.cancel`，宿主自己的命令在引擎的沙箱里跑，不经模型、不问权限、不进会话（协议 §6.9）；`serve_unix` 的 socket 上永远没有，设置文件也打不开它 |
-| `host_secrets` | 无（agixd 只扣下引擎自己的凭据） | 空：本进程里存着宿主自己密钥的环境变量，名字或以 `*` 结尾的前缀（`HARNIX_CREDENTIAL_*`）；引擎起的命令（`Bash`、`Monitor`、命令 hook、MCP stdio server）一律不继承，规矩同引擎自己的凭据，`sandbox.env.allow` 点名了才给。从 `start` 起对整个进程生效。不是变量名、或盖住了每个命令都要的变量（`PATH`、`HOME`、locale 等）时 `start` 返回 `EmbedError::InvalidHostSecret { pattern, reason }`；库式用法调 `base::interface::exec::env::hold_back_host_secrets` |
+| `host_secrets` | 无（agixd 只扣下引擎自己的凭据） | 空：本进程里存着宿主自己密钥的环境变量，名字或以 `*` 结尾的前缀（`HARNIX_CREDENTIAL_*`）；引擎起的命令（`Bash`、`Monitor`、命令 hook、MCP stdio server）一律不继承，规矩同引擎自己的凭据，`sandbox.env.allow` 点名了才给。从 `start` 起对整个进程生效。不是变量名、或盖住了每个命令都要的变量（`PATH`、`HOME`、locale 等）时 `start` 返回 `EmbedError::InvalidHostSecret { pattern, reason }`；库式用法调 `base::interface::exec::env::hold_back_host_secrets`。它管的是继承：用户层与插件的 MCP 配置里点名的 `${VAR}` 照样展开进那个 server 的环境、参数或头（项目层的不会），不想让插件拿到的变量别让它出现在插件包能读到的地方 |
 | `model_network` | 无（agixd 自己发模型请求） | `None`：`"auth": "host"` 的 provider 的请求经它发出，即 `Assembly::model_network`（`agix::embed::HostNetwork`，包一个 `Arc<dyn Network>`）。引擎不为这样的 provider 问 `credentials`，请求交给它之前去掉一切凭据头，由它按请求的 URL 补上钥再转发、流式交回（实现 `open`）；轮被打断时它交回的流被丢弃。按 provider id 给钥不安全：能写这一项的层也能改 `base_url`。没给它而设置里有这样的 provider 时 `start` 返回 `EmbedError::Startup`。实现它要的类型在 `agix::contracts::exec`（`Network`、`HttpRequest`、`HttpResponse`、`HttpStream`、`Origin`、`ExecError`） |
 
 数据根、套接字和两个策略文件只从这里来，不看本进程的 `AGIX_CONFIG_HOME` 或 `HOME`，所以一个进程里起两个不同 `data_root` 的 `Embedded`，会话互不可见。凭据照旧：`ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY` / `ANTHROPIC_BASE_URL`，以及设置里 `providers` 的 `api_key_env` 指名的环境变量，或 `credentials` 给的密钥来源。一个也没有时照样起来，记一条 warn；走缺省 provider 的模型调用不发请求，那一轮以 `no_credentials` 失败（agixd 同样）。
@@ -850,7 +850,7 @@ engine.shutdown().await;
 守卫 `tests/guards/tests/embed_surface.rs` 钉着这三个类型的字段、变体和方法签名；这里每条都对应其中的一次变化。
 
 - **0.4.7**（相对 0.4.6；协议版本 5；详见 `upgrading-0.4.md`「0.4.7」）
-  - **managed 层（#118 #119 #120）。** 启动时的路由校验用套了 managed 层的设置、不再向 `CredentialSource` 要钥；`model_router::check_routing(settings, builtin, relay)` 是这一步，只回答「路由得通、建得出」。`config.reload` 重读 managed 文件，`SettingsReloaded.restart_required` 不再有 `managed`。新增 `agix::settings::{check_managed, check_providers}`（即 `settings::managed::{check, check_providers}`，按本构建的设置段，与读 managed 文件同一套检查）；`daemon` 多导出 `settings_sections`。
+  - **managed 层（#118 #119 #120）。** 启动时的路由校验用套了 managed 层的设置、不再为设置里的 provider 向 `CredentialSource` 要钥（缺省 provider 在环境里没有钥时仍问一次 `default`）；`model_router::check_routing(settings, builtin, relay)` 是这一步，只回答「路由得通、建得出」。`config.reload` 重读 managed 文件，`SettingsReloaded.restart_required` 不再有 `managed`。新增 `agix::settings::{check_managed, check_providers}`（即 `settings::managed::{check, check_providers}`，按本构建的设置段，与读 managed 文件同一套检查）；`daemon` 多导出 `settings_sections`。
   - **嵌入方的密钥变量（#117）。** `EmbedConfig.host_secrets: Vec<String>`（名字或 `PREFIX*`），`EmbedError::InvalidHostSecret { pattern, reason }`；库式用法 `base::interface::exec::env::hold_back_host_secrets(pattern) -> Result<(), String>`。`hold_back_credential` 不再收带 `*` 的名字。
   - **插件调用的收紧（#122）。** `HostToolRunner::run` 的第三个参数由 `Vec<PermissionRule>` 改为 `HostCallLimits { rules, cut_network }`（`base::interface::plugin_call`），实现或调用它的要改；`PluginCall` 多 `cut_network: bool` 与 `deny_read: Vec<PathBuf>`（`PluginCall::new` 给缺省）。
   - **子 Agent 的写入白名单（#123）。** `DelegateRequest.writes: Option<Vec<String>>`（`DelegateRequest::new` 给 `None`）；`SandboxSettings.writable_only: Option<Vec<PathBuf>>`，按字段构造 `SandboxSettings` 的要补；`SessionConfig::with_writable_only`；`permissions::write_scope::WriteScope::{of_host, fixed_prefixes}`。

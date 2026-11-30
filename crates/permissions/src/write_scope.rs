@@ -37,24 +37,30 @@ impl WriteScope {
         (scope, dropped)
     }
 
-    /// `globs` a host gave, from `root` or absolute, all of them kept.
+    /// `globs` a host gave, all of them kept: a relative one anchored at
+    /// `root`, even one that opens with a wildcard.
     pub fn of_host(globs: &[String], root: &Path) -> Self {
         let physical_root = base::path::resolve_physically(root);
+        let anchored = |glob: &str, at: &Path| {
+            let glob = glob.trim();
+            if Path::new(glob).is_absolute() || glob.starts_with('~') {
+                resolve_pattern(glob, at)
+            } else {
+                resolve_pattern(&at.join(glob).to_string_lossy(), at)
+            }
+        };
         let (lexical, physical) = globs
             .iter()
-            .map(|glob| {
-                let glob = glob.trim();
-                (
-                    resolve_pattern(glob, root),
-                    resolve_pattern(glob, &physical_root),
-                )
-            })
+            .map(|glob| (anchored(glob, root), anchored(glob, &physical_root)))
             .unzip();
         Self { lexical, physical }
     }
 
-    /// The directory each glob lies under before its first wildcard.
-    pub fn fixed_prefixes(&self) -> Vec<std::path::PathBuf> {
+    /// The directory each glob lies under before its first wildcard, where
+    /// that directory, symbolic links followed, is inside `root`; the others
+    /// are left out, so the result never reaches past `root`.
+    pub fn fixed_prefixes_within(&self, root: &Path) -> Vec<std::path::PathBuf> {
+        let physical_root = base::path::resolve_physically(root);
         let mut dirs: Vec<std::path::PathBuf> = Vec::new();
         for pattern in &self.lexical {
             let fixed: std::path::PathBuf = Path::new(pattern)
@@ -70,7 +76,9 @@ impl WriteScope {
             } else {
                 fixed
             };
-            if !dirs.contains(&dir) {
+            let inside = dir.is_absolute()
+                && base::path::resolve_physically(&dir).starts_with(&physical_root);
+            if inside && !dirs.contains(&dir) {
                 dirs.push(dir);
             }
         }
@@ -126,34 +134,55 @@ impl WriteScope {
 mod tests {
     use super::*;
 
+    fn globs(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
     #[test]
-    fn a_hosts_globs_are_all_kept_and_their_fixed_prefixes_found() {
+    fn a_hosts_relative_globs_are_anchored_at_the_root() {
         let root = Path::new("/p");
         let scope = WriteScope::of_host(
             &[
                 "out/**".into(),
+                "*.md".into(),
+                "**/*.rs".into(),
                 "/abs/logs/*.txt".into(),
-                "notes/a.md".into(),
             ],
             root,
         );
         assert!(scope.covers("out/x/y.rs", root));
+        assert!(scope.covers("/p/a.md", root));
+        assert!(!scope.covers("/elsewhere/a.md", root));
+        assert!(scope.covers("/p/src/lib.rs", root));
+        assert!(!scope.covers("/q/src/lib.rs", root));
         assert!(scope.covers("/abs/logs/a.txt", root));
-        assert!(scope.covers("notes/a.md", root));
-        assert!(!scope.covers("src/main.rs", root));
-        assert_eq!(
-            scope.fixed_prefixes(),
-            [
-                std::path::PathBuf::from("/p/out"),
-                "/abs/logs".into(),
-                "/p/notes".into()
-            ]
-        );
-        assert!(WriteScope::of_host(&[], root).fixed_prefixes().is_empty());
+        assert!(!scope.covers("src/main.txt", root));
     }
 
-    fn globs(list: &[&str]) -> Vec<String> {
-        list.iter().map(|s| s.to_string()).collect()
+    #[test]
+    fn fixed_prefixes_stay_inside_the_root_whatever_the_globs_or_links_say() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = base::path::resolve_physically(dir.path());
+        let (root, outside) = (base.join("p"), base.join("outside"));
+        std::fs::create_dir_all(root.join("out")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&outside, root.join("linked")).unwrap();
+        let scope = WriteScope::of_host(
+            &[
+                "out/**".into(),
+                "*.md".into(),
+                "**/*.rs".into(),
+                "linked/**".into(),
+                outside.join("x.json").to_string_lossy().into_owned(),
+                "~/notes.md".into(),
+                "../sibling/**".into(),
+            ],
+            &root,
+        );
+        let prefixes = scope.fixed_prefixes_within(&root);
+        assert_eq!(prefixes, [root.join("out"), root.clone()], "{prefixes:?}");
+        assert!(prefixes.iter().all(|p| !p.as_os_str().is_empty()));
     }
 
     #[test]

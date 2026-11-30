@@ -82,16 +82,15 @@ impl SessionPoolBuilder {
         self
     }
 
-    /// The deployment's managed settings, read from `path` — which had to be
-    /// there when `required`: put on top of the pool's own settings now and
-    /// of every settings it loads later.
-    pub(crate) fn managed_settings(
-        mut self,
-        path: PathBuf,
-        required: bool,
-        managed: Option<base::permission::ManagedSettings>,
-    ) -> Self {
-        self.managed = Some(ManagedLayer::new(path, required, managed));
+    /// The deployment's managed settings: put on top of the pool's own
+    /// settings now and of every settings it loads later.
+    pub(crate) fn managed_settings(mut self, source: ManagedSource) -> Self {
+        self.managed = Some(ManagedLayer::new(
+            source.path,
+            source.required,
+            source.settings,
+            source.fallback,
+        ));
         self
     }
 
@@ -211,6 +210,16 @@ impl SessionPoolBuilder {
 
 /// The managed layer the host named, else the platform's file with nothing
 /// read from it, and `settings` with it on top.
+/// Where a pool's managed settings come from: the file at `path`, which had
+/// to be there when `required`, as read now (`settings`), and the layer an
+/// embedder's `Tier::Managed` source gave, which holds while there is no file.
+pub(crate) struct ManagedSource {
+    pub(crate) path: PathBuf,
+    pub(crate) required: bool,
+    pub(crate) settings: Option<base::permission::ManagedSettings>,
+    pub(crate) fallback: Option<base::permission::ManagedSettings>,
+}
+
 fn managed_layer(
     managed: Option<ManagedLayer>,
     settings: Arc<LoadedSettings>,
@@ -226,7 +235,7 @@ fn managed_layer(
             (layer, settings)
         }
         None => (
-            ManagedLayer::new(paths.layout().managed_settings_file(), false, None),
+            ManagedLayer::new(paths.layout().managed_settings_file(), false, None, None),
             settings,
         ),
     }

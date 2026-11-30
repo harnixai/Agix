@@ -110,10 +110,7 @@ pub fn hold_back_credential(name: &str) {
 /// (`HARNIX_CREDENTIAL_*`). Refused, holding back nothing, with the variable
 /// it would cover that every command needs.
 pub fn hold_back_host_secrets(pattern: &str) -> Result<(), String> {
-    let covers = |name: &str| match pattern.strip_suffix('*') {
-        Some(prefix) => name.starts_with(prefix),
-        None => name == pattern,
-    };
+    let covers = |name: &str| names_cover(pattern, name);
     let needed = BASELINE.iter().chain(MINIMAL).find(|name| covers(name));
     if let Some(needed) =
         needed.or((pattern.starts_with("LC_") || covers("LC_")).then_some(&"LC_*"))
@@ -140,10 +137,19 @@ pub fn is_engine_credential(name: &OsStr) -> bool {
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .iter()
-            .any(|held| match held.strip_suffix('*') {
-                Some(prefix) => name.starts_with(prefix),
-                None => held == name.as_ref(),
-            })
+            .any(|held| names_cover(held, &name))
+}
+
+/// Whether `pattern` — a name, or a prefix ending in `*` — names `name`;
+/// regardless of case on Windows, whose environment does not tell them apart.
+fn names_cover(pattern: &str, name: &str) -> bool {
+    let fold = |s: &str| match cfg!(windows) {
+        true => s.to_ascii_uppercase(),
+        false => s.to_owned(),
+    };
+    let (pattern, name) = (fold(pattern), fold(name));
+    let prefix = pattern.strip_suffix('*');
+    prefix.map_or(name == pattern, |prefix| name.starts_with(prefix))
 }
 
 /// The variables `input` refers to as `$VAR`, `${VAR}` or `${VAR:-…}`.
@@ -555,6 +561,11 @@ mod tests {
     fn a_host_pattern_that_would_hold_back_what_a_shell_needs_is_refused() {
         for pattern in ["*", "P*", "PATH", "HOME", "LC_ALL", "LC*", "LC_X*"] {
             assert!(hold_back_host_secrets(pattern).is_err(), "{pattern}");
+        }
+        if cfg!(windows) {
+            for pattern in ["Pa*", "Path", "SystemRoot*"] {
+                assert!(hold_back_host_secrets(pattern).is_err(), "{pattern}");
+            }
         }
         assert!(!is_engine_credential(OsStr::new("PATH")));
     }

@@ -26,6 +26,7 @@ use tracing::{debug, error, info, warn};
 
 pub mod api;
 mod builder;
+pub(crate) use builder::ManagedSource;
 mod facade;
 #[cfg_attr(feature = "mcp", path = "parts/mcp_hub/live.rs")]
 #[cfg_attr(not(feature = "mcp"), path = "parts/mcp_hub/off.rs")]

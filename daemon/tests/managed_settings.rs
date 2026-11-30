@@ -486,26 +486,27 @@ async fn doctor_and_config_get_name_the_managed_layer_and_where_it_came_from() {
 }
 
 #[tokio::test]
-async fn a_changed_managed_file_takes_a_restart_and_is_not_read_again() {
+async fn config_reload_takes_a_changed_managed_file_at_once() {
     let d = Daemon::start(Some(DENY_TOUCH), Duration::from_secs(30)).await;
+    std::fs::write(d.managed.as_deref().unwrap(), r#"{"permissions": {}}"#).unwrap();
     let (_, reloaded) = d.call("config.reload", json!({})).await;
     assert_eq!(
         reloaded["result"]["restart_required"],
         json!([]),
         "{reloaded}"
     );
-
-    std::fs::write(d.managed.as_deref().unwrap(), r#"{"permissions": {}}"#).unwrap();
-    let (_, reloaded) = d.call("config.reload", json!({})).await;
+    let (_, config) = d
+        .call("config.get", json!({"scene": "code", "tier": "effective"}))
+        .await;
     assert_eq!(
-        reloaded["result"]["restart_required"],
-        json!(["managed"]),
-        "{reloaded}"
+        config["result"]["managed"]["permissions"],
+        json!({"disable_bypass": false}),
+        "{config}"
     );
     let frames = d
         .run_turn(json!({"settings": {"permissions": {"mode": "bypassPermissions"}}}))
         .await;
-    assert!(!d.marker().exists(), "{}", tool_results(&frames));
+    assert!(d.marker().exists(), "{}", tool_results(&frames));
     d.stop().await;
 }
 

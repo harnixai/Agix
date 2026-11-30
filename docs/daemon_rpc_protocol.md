@@ -1294,7 +1294,7 @@ SIGINT / SIGTERM 走同一条路。
 // ← result
 { "scenes": [
     { "scene":"code", "name":"Agix Code", "description":"…",
-      "descriptions": { "en":"…", "zh-CN":"…" },   // 仅内置场景,且说明未被改写时有
+      "descriptions": { "en":"…", "zh-CN":"…" },   // 说明与某个内置场景的原文逐字相同时有(内置场景总有)
       "active":true, "sessions":0,
       "requires_project":true, "supports_team":true } ] }
 ```
@@ -3202,11 +3202,14 @@ Shell 命令、监视器没有收件箱。会话不在内存里 → `SESSION_NOT
 - 计入 `agents.max_concurrent`,也受委派深度限制;超了 → `TASK_LIMIT`,不排队。
 - 权限:子 Agent 的工具调用照父会话的权限判;`permission_rules` 里的 deny 规则先判,命中
   就拒。allow / ask 规则不生效 —— 宿主起的子 Agent 只能比父会话更严。询问怎么答见 §10。
-- `writes`:给了就只收紧。经文件工具(`Write`、`Edit`、`MultiEdit`、`NotebookEdit`)的写只许落在这些 glob 里
+- `writes`:给了就只收紧。相对的 glob(连同以通配符开头的 `*.md`、`**/*.rs`)一律从子 Agent 的工作目录算起,不会匹配到
+  别处;绝对路径与 `~/` 照写。经文件工具(`Write`、`Edit`、`MultiEdit`、`NotebookEdit`)的写只许落在这些 glob 里
   (不带 glob 的路径连同它下面的),之外的直接拒、不问(阶段 `tool_refusal`,说明里点出 `writes`);`[]` 时一律拒,工具表
-  不变。配置路径照样不让写,deny 规则照拦,子 Agent 再起的子 Agent 照样受它约束。子 Agent 的沙箱命令只写得了各 glob
-  通配符之前的那一段目录(`out/**` 是 `out/`,不带 glob 的文件是它所在的目录)与命令自己的 `TMPDIR`,其余都不可写;
-  沙箱关着时(`sandbox.enabled:false`)命令不受这一条约束。省略 `writes` 即与父会话相同。
+  不变。它只在父会话的权限之上再收窄:配置路径照样不让写,deny 规则照拦,子 Agent 再起的子 Agent 照样受它约束。子 Agent
+  的沙箱命令只写得了各 glob 通配符之前的那一段目录(`out/**` 是 `out/`,`*.md` 是工作目录本身,不带 glob 的文件是它所在的
+  目录)与命令自己的 `TMPDIR`;这些目录按真实路径(符号链接跟到底)不在工作目录里的不算——绝对路径、`~/`、`../` 与指向
+  外面的链接都只约束文件工具,不给命令写权限。包管理器的缓存目录(`sandbox.cache_dirs`)在 `writes` 下也不可写。沙箱
+  关着时(`sandbox.enabled:false`)命令不受这一条约束。省略 `writes` 即与父会话相同。
 - `output_schema`:子 Agent 交的不满足 schema 时被退回重交;结束时在 `task_finished.task`
   与 `session.tasks` 的 `structured_output` 上。
 - 预算:子 Agent 的每次调用(连同它的旁路调用与再起的子 Agent)照常计入父会话的 `usage` 与
@@ -4362,7 +4365,8 @@ server 的包 → `INVALID_PARAMS`(`session … does not get MCP server …`);�
 **收紧**:`network` 与 `deny_read` 只收紧、不放宽,作用于这次调用和它的全部子调用。`network:false` 时子调用里
 沙箱命令的出网同 `sandbox.network.mode = "deny_all"`(`egress_proxy` 也不用),`WebFetch`、`WebSearch` 加 deny;
 沙箱关着(`sandbox.enabled:false`)或这个平台的沙箱托不住断网时,要跑命令的子调用被拒(阶段 `confinement`,
-说明原因),不会悄悄放开。MCP 工具不在其中:server 是另一个进程,要断它用 `permission_rules` 拒 `mcp__…`。
+说明原因),不会悄悄放开。MCP 工具不在其中:server 是另一个进程,要断它用 `permission_rules` 拒 `mcp__…`;宿主自己的
+工具(`options.host_tools`、`daemon.setHostTools`)与宿主给插件的 JS 库也不在其中,它们怎么用网络由宿主自己决定。
 `deny_read` 的每个路径成为这次调用的一条 `Read(<路径>)` deny 规则:文件工具读不到它与它下面的东西,沙箱命令按
 `sandbox.deny_read` 同样的方式拒读(命令起步必需的目录——工作目录、项目、系统目录——除外,沙箱留给权限层,
 文件工具照样拒);不是绝对路径、或含 glob 字符(`* ? [ {`)时这次调用以 `INVALID_PARAMS` 失败。

@@ -38,8 +38,9 @@ impl SessionPool {
         changed: Option<&Tier>,
     ) -> api::SettingsReloaded {
         let project_root = project_root.unwrap_or(self.cwd());
-        if changed.is_none() {
-            self.bindings.reread_managed().await;
+        if changed.is_none() && self.bindings.reread_managed().await {
+            let pair = (Some(project_root.to_path_buf()), scene_id.to_string());
+            self.forget_mcp_built_from(&Tier::Global, Some(&pair)).await;
         }
         let (reloaded, report) = self
             .settings_tier_changed(

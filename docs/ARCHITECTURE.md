@@ -794,7 +794,8 @@ prompt hook)互不相干。子 Agent、压缩、
 **经宿主中继的 provider。** 条目写 `"auth": "host"` 时引擎不为它持钥:建 client 不问 `CredentialSource`,请求经
 嵌入方给的网络(`EmbedConfig.model_network` / `Assembly::model_network`)发出,交出去之前去掉一切可能带凭据的头
 (`authorization`、`proxy-authorization`、`x-api-key`、`api-key`、`x-goog-api-key`),由嵌入方补上再转发,流式回来。
-协议适配器照旧是那三个,嵌入方只转发字节。被攻破的进程里因此没有 provider 密钥可拿。嵌入方给钥要按请求的
+协议适配器照旧是那三个,嵌入方只转发字节。全部 provider 都经中继、且不给 `CredentialSource`(或它对缺省 provider
+`default` 回 `Err`)时,被攻破的进程里没有 provider 密钥可拿。嵌入方给钥要按请求的
 URL 判断(只给它认得的端点),不能按 provider id:能写这一项的设置层也能改它的 `base_url`。没有中继网络时这样的
 provider 路由不通,启动校验就失败;`config.getProvider` 的 `credential_present` 对它报 `true`(钥匙在嵌入方)。
 `model_router::build_routes` 带 `ProviderAccess { credentials, relay }`;`build_task_router` 不带中继。
