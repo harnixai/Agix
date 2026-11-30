@@ -12,6 +12,7 @@ mod embed_engine_name;
 mod embed_entry;
 mod embed_host_exec;
 mod embed_host_libraries;
+mod embed_host_secrets;
 mod embed_managed;
 mod embed_product_name;
 mod embed_project_dir;

@@ -722,6 +722,7 @@ engine.shutdown().await;
 | `js_libs` | 无（agixd 不带宿主库） | 空：给插件代码的宿主 JS 库，即 `Assembly::js_libs`；不合规时 `start` 返回 `EmbedError::InvalidHostLibrary`（见「宿主 JS 库」） |
 | `credentials` | 无（agixd 只读环境变量） | `None`：给 `api_key_env` 指名的变量在环境里没有的 provider 提供密钥的来源，即 `Assembly::credentials`（`agix::embed::HostCredentials`，包一个 `Arc<dyn CredentialSource>`）；环境里有的变量照用，没有的才问它，宿主可以把密钥放在密钥库或钥匙串里 |
 | `host_exec` | 无（agixd 不提供） | `false`：`true` 时 `serve_stream` 交来的连接上有 `exec.run` / `exec.cancel`，宿主自己的命令在引擎的沙箱里跑，不经模型、不问权限、不进会话（协议 §6.9）；`serve_unix` 的 socket 上永远没有，设置文件也打不开它 |
+| `host_secrets` | 无（agixd 只扣下引擎自己的凭据） | 空：本进程里存着宿主自己密钥的环境变量，名字或以 `*` 结尾的前缀（`HARNIX_CREDENTIAL_*`）；引擎起的命令（`Bash`、`Monitor`、命令 hook、MCP stdio server）一律不继承，规矩同引擎自己的凭据，`sandbox.env.allow` 点名了才给。从 `start` 起对整个进程生效。不是变量名、或盖住了每个命令都要的变量（`PATH`、`HOME`、locale 等）时 `start` 返回 `EmbedError::InvalidHostSecret { pattern, reason }`；库式用法调 `base::interface::exec::env::hold_back_host_secrets` |
 
 数据根、套接字和两个策略文件只从这里来，不看本进程的 `AGIX_CONFIG_HOME` 或 `HOME`，所以一个进程里起两个不同 `data_root` 的 `Embedded`，会话互不可见。凭据照旧：`ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY` / `ANTHROPIC_BASE_URL`，以及设置里 `providers` 的 `api_key_env` 指名的环境变量，或 `credentials` 给的密钥来源。一个也没有时照样起来，记一条 warn；走缺省 provider 的模型调用不发请求，那一轮以 `no_credentials` 失败（agixd 同样）。
 

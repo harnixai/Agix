@@ -34,6 +34,7 @@ const CONFIG_FIELDS: &[(&str, &str)] = &[
     ("js_libs", "Vec<HostJsLib>"),
     ("credentials", "Option<HostCredentials>"),
     ("host_exec", "bool"),
+    ("host_secrets", "Vec<String>"),
 ];
 
 const ERROR_VARIANTS: &[(&str, &str)] = &[
@@ -48,6 +49,7 @@ const ERROR_VARIANTS: &[(&str, &str)] = &[
     ("InvalidEngineName", "{name:String,reason:String}"),
     ("InvalidHostLibrary", "{namespace:String,reason:String}"),
     ("InvalidSetting", "{key:String,reason:String}"),
+    ("InvalidHostSecret", "{pattern:String,reason:String}"),
 ];
 
 const DERIVES: &[(&str, &[&str])] = &[

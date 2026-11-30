@@ -96,7 +96,7 @@ static NAMED_CREDENTIALS: std::sync::RwLock<BTreeSet<String>> =
 /// variables a shell cannot work without are never held back, whatever a
 /// settings file names.
 pub fn hold_back_credential(name: &str) {
-    if name.is_empty() || BASELINE.contains(&name) {
+    if name.is_empty() || name.contains('*') || BASELINE.contains(&name) {
         return;
     }
     let mut named = NAMED_CREDENTIALS
@@ -105,8 +105,33 @@ pub fn hold_back_credential(name: &str) {
     named.insert(name.to_string());
 }
 
+/// Treat every variable `pattern` names as a credential, as
+/// [`hold_back_credential`] does one: a name, or a prefix ending in `*`
+/// (`HARNIX_CREDENTIAL_*`). Refused, holding back nothing, with the variable
+/// it would cover that every command needs.
+pub fn hold_back_host_secrets(pattern: &str) -> Result<(), String> {
+    let covers = |name: &str| match pattern.strip_suffix('*') {
+        Some(prefix) => name.starts_with(prefix),
+        None => name == pattern,
+    };
+    let needed = BASELINE.iter().chain(MINIMAL).find(|name| covers(name));
+    if let Some(needed) =
+        needed.or((pattern.starts_with("LC_") || covers("LC_")).then_some(&"LC_*"))
+    {
+        return Err(format!(
+            "it would hold back `{needed}`, which every command needs"
+        ));
+    }
+    NAMED_CREDENTIALS
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(pattern.to_string());
+    Ok(())
+}
+
 /// The engine's own credentials: the `ANTHROPIC_*` variables, the daemon's
-/// bearer token, and whatever [`hold_back_credential`] was told.
+/// bearer token, and whatever [`hold_back_credential`] and
+/// [`hold_back_host_secrets`] were told.
 pub fn is_engine_credential(name: &OsStr) -> bool {
     let name = name.to_string_lossy();
     name.starts_with("ANTHROPIC_")
@@ -114,7 +139,11 @@ pub fn is_engine_credential(name: &OsStr) -> bool {
         || NAMED_CREDENTIALS
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .contains(name.as_ref())
+            .iter()
+            .any(|held| match held.strip_suffix('*') {
+                Some(prefix) => name.starts_with(prefix),
+                None => held == name.as_ref(),
+            })
 }
 
 /// The variables `input` refers to as `$VAR`, `${VAR}` or `${VAR:-…}`.
@@ -501,6 +530,33 @@ mod tests {
             names(policy.resolve(host())),
             ["HOME", "PATH", "SSH_AUTH_SOCK"]
         );
+    }
+
+    #[test]
+    fn a_host_prefix_holds_back_what_it_covers_unless_allowed() {
+        hold_back_host_secrets("HOSTSECRETTEST_*").unwrap();
+        let host = vec![
+            (OsString::from("PATH"), OsString::from("/bin")),
+            (OsString::from("HOSTSECRETTEST_A"), OsString::from("s")),
+            (OsString::from("HOSTSECRETTESTB"), OsString::from("s")),
+        ];
+        assert_eq!(
+            names(SubprocessEnv::default().resolve(host.clone())),
+            ["HOSTSECRETTEST_A"]
+        );
+        let allowed = SubprocessEnv {
+            allow: vec!["HOSTSECRETTEST_A".into()],
+            ..Default::default()
+        };
+        assert!(names(allowed.resolve(host)).is_empty());
+    }
+
+    #[test]
+    fn a_host_pattern_that_would_hold_back_what_a_shell_needs_is_refused() {
+        for pattern in ["*", "P*", "PATH", "HOME", "LC_ALL", "LC*", "LC_X*"] {
+            assert!(hold_back_host_secrets(pattern).is_err(), "{pattern}");
+        }
+        assert!(!is_engine_credential(OsStr::new("PATH")));
     }
 
     #[test]

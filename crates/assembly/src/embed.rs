@@ -115,6 +115,14 @@ pub struct EmbedConfig {
     /// Never on [`Embedded::serve_unix`]'s socket, and no settings file
     /// turns it on. Off by default.
     pub host_exec: bool,
+    /// The variables of this process that hold the host's own secrets: names,
+    /// or prefixes ending in `*` (`HARNIX_CREDENTIAL_*`). No command the
+    /// engine starts inherits them, the way it keeps its own credentials,
+    /// unless `sandbox.env.allow` names one. Process-wide from `start` on, as
+    /// the environment is. A pattern that is not a variable name, or that
+    /// covers one every command needs (`PATH`, `HOME`, the locale), fails the
+    /// start with [`EmbedError::InvalidHostSecret`].
+    pub host_secrets: Vec<String>,
 }
 
 /// The host's credential source, as [`EmbedConfig::credentials`] holds it.
@@ -149,6 +157,7 @@ impl EmbedConfig {
             js_libs: Vec::new(),
             credentials: None,
             host_exec: false,
+            host_secrets: Vec::new(),
         }
     }
 
@@ -204,6 +213,9 @@ pub enum EmbedError {
     /// not an object.
     #[error("setting `{key}`: {reason}")]
     InvalidSetting { key: String, reason: String },
+    /// A pattern of `EmbedConfig::host_secrets` cannot be held back.
+    #[error("host secret `{pattern}`: {reason}")]
+    InvalidHostSecret { pattern: String, reason: String },
 }
 
 /// Who keeps this process's process-group record: a named instance, or the
@@ -296,6 +308,12 @@ impl Embedded {
             &layout_of(&config)?,
         )?;
         check_host_libraries(&config)?;
+        for pattern in &config.host_secrets {
+            hold_back_host_secret(pattern).map_err(|reason| EmbedError::InvalidHostSecret {
+                pattern: pattern.clone(),
+                reason,
+            })?;
+        }
         let daemon_config = daemon_config(&config, &scene.id)?;
         let socket = daemon_config.socket_path.clone();
         let instance = match &config.instance {
@@ -457,6 +475,21 @@ pub(crate) fn resolve_scene(
             known,
         }
     })
+}
+
+/// Hold back the variables `pattern` names, once it is a variable name or a
+/// prefix of one followed by `*`.
+fn hold_back_host_secret(pattern: &str) -> Result<(), String> {
+    let stem = pattern.strip_suffix('*').unwrap_or(pattern);
+    let mut chars = stem.chars();
+    let well_formed = chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if !well_formed {
+        return Err("not a variable name, or a prefix of one followed by `*`".into());
+    }
+    base::interface::exec::env::hold_back_host_secrets(pattern)
 }
 
 /// The engine, project directory and product `config` names, checked.

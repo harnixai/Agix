@@ -294,7 +294,8 @@ pub struct SandboxConfig {
     /// `oauth.client_secret_env` / `oauth.private_key_jwt.key_env` and every
     /// `$VAR` in its `command`, `args`, `env`, `url` or `headers` (outside
     /// the project's own tier), a plugin's MCP servers likewise, the
-    /// enterprise IdP's `client_secret_env`. `"mode": "allowlist"` keeps only
+    /// enterprise IdP's `client_secret_env`, and the variables an embedding
+    /// host names as its own secrets. `"mode": "allowlist"` keeps only
     /// `PATH`, `HOME`, the locale and a few others, plus whatever `allow`
     /// names. An MCP server takes the policy of the settings it is declared
     /// in, with its own `env` added on top: what it is given there it gets,

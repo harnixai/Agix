@@ -9,6 +9,7 @@
 mod binding;
 mod host_dirs;
 mod host_overrides;
+mod managed;
 mod trace;
 
 pub(in crate::session_pool) use binding::{
@@ -17,6 +18,7 @@ pub(in crate::session_pool) use binding::{
 pub(crate) use host_dirs::SessionSkillDirs;
 pub(in crate::session_pool) use host_dirs::{report_skill_dirs, AcceptedDir, HostDirTable};
 pub(in crate::session_pool) use host_overrides::HostOverrides;
+pub(in crate::session_pool) use managed::ManagedLayer;
 
 use crate::session_pool::off_the_runtime;
 use crate::settings_source::{read_pair, read_pair_as_if, Above, PairRead};
@@ -28,61 +30,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{Mutex as AsyncMutex, RwLock as AsyncRwLock};
-
-/// Where this pool looks for the deployment's managed settings, whether the
-/// file has to be there, and what it found last: applied on top of every
-/// settings it loads. Read at start and again on every `config.reload`.
-pub(in crate::session_pool) struct ManagedLayer {
-    path: PathBuf,
-    required: bool,
-    settings: std::sync::RwLock<Option<base::permission::ManagedSettings>>,
-}
-
-impl ManagedLayer {
-    pub(in crate::session_pool) fn new(
-        path: PathBuf,
-        required: bool,
-        settings: Option<base::permission::ManagedSettings>,
-    ) -> Self {
-        Self {
-            path,
-            required,
-            settings: std::sync::RwLock::new(settings),
-        }
-    }
-
-    pub(in crate::session_pool) fn current(&self) -> Option<base::permission::ManagedSettings> {
-        self.settings
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    }
-
-    /// Hold `now`, what a read of the file found, and whether that is not
-    /// what was held. A layer that did not come from the file — an
-    /// embedder's `Tier::Managed` source — stays while no file appears.
-    fn hold(&self, now: Option<base::permission::ManagedSettings>) -> bool {
-        let mut held = self
-            .settings
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let next = match now {
-            Some(now) => Some(now),
-            None if held
-                .as_ref()
-                .is_some_and(|m| m.origin == self.path.display().to_string()) =>
-            {
-                None
-            }
-            None => return false,
-        };
-        if *held == next {
-            return false;
-        }
-        *held = next;
-        true
-    }
-}
 
 /// A router a pair was served by, and whether its project was trusted then:
 /// one built from what only trust lets through is not kept once the trust
