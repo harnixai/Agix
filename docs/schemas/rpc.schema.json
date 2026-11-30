@@ -5668,12 +5668,28 @@
             "null"
           ]
         },
+        "deny_read": {
+          "default": [],
+          "description": "Absolute paths the call's file tools and sandboxed commands do not\nread, on top of the session's rules.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "function": {
           "description": "The call name, `<plugin>.<name>`.",
           "type": "string"
         },
         "input": {
           "default": null
+        },
+        "network": {
+          "default": null,
+          "description": "`false`: no sandboxed command of the call reaches the network and it\nfetches nothing; a command the sandbox cannot hold to that is refused.\nOmitted or `true`: as the settings say.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "permission_rules": {
           "default": [],

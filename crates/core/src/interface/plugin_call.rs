@@ -5,7 +5,7 @@
 //!
 //! The call itself is the host's approval: what the session would ask about
 //! runs, what its rules deny or its mode refuses does not. Nobody is asked
-//! anything, neither about it nor about the calls it makes. `permission_rules`
+//! anything, neither about it nor about the calls it makes. `HostCallLimits::rules`
 //! hold after the session's own for this call and the calls it makes: a deny
 //! refuses in any mode, an allow answers only what the mode would ask.
 
@@ -24,11 +24,22 @@ pub trait HostToolRunner: Send + Sync {
         &self,
         tool: Arc<dyn Tool>,
         input: Value,
-        permission_rules: Vec<PermissionRule>,
+        limits: HostCallLimits,
         cancel: CancellationToken,
     ) -> HostCallOutcome;
     /// The session's tool `name`, if its tool policy lets it have one.
     fn tool(&self, name: &str) -> Option<Arc<dyn Tool>>;
+}
+
+/// What the host holds one call and every call it makes to, over the
+/// session's rules and sandbox: they only tighten.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct HostCallLimits {
+    /// Held after the session's or the scene's rules.
+    pub rules: Vec<PermissionRule>,
+    /// No sandboxed command reaches the network; a command the sandbox cannot
+    /// hold to that is refused, not run.
+    pub cut_network: bool,
 }
 
 /// `outcome` `Err`: no answer — refused, invalid, failed, the session gone. `by_middleware`: the

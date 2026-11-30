@@ -64,6 +64,8 @@ async fn call(
     let mut request = PluginCall::new(params.function, params.input, target);
     request.writes = params.writes;
     request.permission_rules = params.permission_rules;
+    request.cut_network = params.network == Some(false);
+    request.deny_read = params.deny_read;
     request.timeout = params.timeout_ms.map(std::time::Duration::from_millis);
     request.run_id = params.run_id.clone();
     as_named_run(cx, params.run_id.as_deref(), |cancel| {

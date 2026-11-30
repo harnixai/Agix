@@ -73,6 +73,15 @@ pub struct PluginCallParams {
     /// Held after the session's or the scene's rules, for this call only.
     #[serde(default)]
     pub permission_rules: Vec<base::permission::PermissionRule>,
+    /// `false`: no sandboxed command of the call reaches the network and it
+    /// fetches nothing; a command the sandbox cannot hold to that is refused.
+    /// Omitted or `true`: as the settings say.
+    #[serde(default)]
+    pub network: Option<bool>,
+    /// Absolute paths the call's file tools and sandboxed commands do not
+    /// read, on top of the session's rules.
+    #[serde(default)]
+    pub deny_read: Vec<PathBuf>,
     /// Default 120000, at most 600000.
     #[serde(default)]
     pub timeout_ms: Option<u64>,

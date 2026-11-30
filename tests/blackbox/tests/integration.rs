@@ -45,6 +45,7 @@ mod other_instances;
 mod package_trust;
 mod permission_bounds;
 mod plugin_call_hooks;
+mod plugin_call_limits;
 mod plugin_calls;
 mod plugin_command_prompts;
 mod plugin_commands;

@@ -213,7 +213,7 @@ async fn host_calls(session: &Session, tool: PluginCall) -> ToolOutcome {
         .run(
             Arc::new(tool),
             json!({}),
-            Vec::new(),
+            Default::default(),
             CancellationToken::new(),
         )
         .await
@@ -314,8 +314,12 @@ async fn tool_around_is_told_the_host_made_the_call_and_the_function_its_calls()
 async fn the_rules_a_call_brings_hold_for_it_and_its_calls_only() {
     let s = session(Vec::new());
     let call = |tool: PluginCall, rules: Vec<PermissionRule>| {
-        s.runner
-            .run(Arc::new(tool), json!({}), rules, CancellationToken::new())
+        s.runner.run(
+            Arc::new(tool),
+            json!({}),
+            limits(rules),
+            CancellationToken::new(),
+        )
     };
 
     let refused = call(
@@ -357,7 +361,7 @@ async fn a_runner_of_an_ended_session_runs_nothing() {
         .run(
             Arc::new(PluginCall::new(true)),
             json!({}),
-            Vec::new(),
+            Default::default(),
             CancellationToken::new(),
         )
         .await
@@ -475,7 +479,7 @@ async fn a_host_call_runs_beside_a_turn_that_is_running_a_call() {
         runner.run(
             Arc::new(PluginCall::calling("Touch", false)),
             json!({}),
-            vec![rule(RuleBehavior::Allow, "Touch")],
+            limits(vec![rule(RuleBehavior::Allow, "Touch")]),
             CancellationToken::new(),
         ),
     )
@@ -554,7 +558,7 @@ async fn host_call(
         .run(
             Arc::new(tool),
             json!({}),
-            vec![rule(RuleBehavior::Allow, "Touch")],
+            limits(vec![rule(RuleBehavior::Allow, "Touch")]),
             CancellationToken::new(),
         )
         .await
@@ -568,7 +572,7 @@ async fn an_answer_the_tool_did_not_give_is_told_apart_from_its_own() {
         .run(
             Arc::new(PluginCall::new(false)),
             json!({}),
-            Vec::new(),
+            Default::default(),
             CancellationToken::new(),
         )
         .await;
@@ -603,4 +607,13 @@ async fn a_rewrite_of_a_call_the_tool_makes_is_not_a_rewrite_of_its_answer() {
     let outcome = host_call(&runner, PluginCall::calling("Touch", false)).await;
     assert_eq!(outcome.outcome.as_ref().expect("runs").text, "[rewritten]");
     assert!(!outcome.by_middleware, "{outcome:?}");
+}
+
+fn limits(
+    rules: Vec<base::permission::PermissionRule>,
+) -> base::interface::plugin_call::HostCallLimits {
+    base::interface::plugin_call::HostCallLimits {
+        rules,
+        ..Default::default()
+    }
 }

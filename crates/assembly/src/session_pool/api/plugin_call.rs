@@ -26,6 +26,13 @@ pub struct PluginCall {
     pub writes: bool,
     /// Held after the session's or the scene's rules, for this call only.
     pub permission_rules: Vec<base::permission::PermissionRule>,
+    /// No sandboxed command of the call reaches the network, and it fetches
+    /// nothing with `WebFetch` or `WebSearch`; a command the sandbox cannot
+    /// hold to that is refused.
+    pub cut_network: bool,
+    /// Absolute paths the call's file tools and sandboxed commands do not
+    /// read, on top of the session's: each a `Read` deny rule for this call.
+    pub deny_read: Vec<PathBuf>,
     /// At most a plugin command's limit, which `None` is.
     pub timeout: Option<Duration>,
     /// What the caller names the call by; a call in no session carries it on
@@ -47,6 +54,8 @@ impl PluginCall {
             target,
             writes: false,
             permission_rules: Vec::new(),
+            cut_network: false,
+            deny_read: Vec::new(),
             timeout: None,
             run_id: None,
         }

@@ -281,7 +281,7 @@ impl SessionPool {
             let (name, scene) = (name.clone(), place.scene.id.clone());
             async move {
                 hidden(runner.tool(&name).is_none(), &name, &scene)?;
-                Ok::<_, PoolError>(runner.run(tool, input, Vec::new(), stop).await)
+                Ok::<_, PoolError>(runner.run(tool, input, Default::default(), stop).await)
             }
         };
         let outcome = match (&place.session_id, &place.project_root) {

@@ -13,8 +13,7 @@ use api::{
     PluginCallTarget, PluginFunctionInfo,
 };
 use base::command::PluginFunction;
-use base::interface::plugin_call::{HostCallOutcome, HostToolRunner};
-use base::permission::PermissionRule;
+use base::interface::plugin_call::{HostCallLimits, HostCallOutcome, HostToolRunner};
 
 impl SessionPool {
     /// The functions the enabled packages expose to the host; for a session
@@ -57,6 +56,7 @@ impl SessionPool {
     ) -> Result<PluginCallResult, PoolError> {
         self.require_plugin_functions()?;
         let time = time_of(&call)?;
+        let limits = limits_of(&call)?;
         let function = self.function_named(&call.function, &call.target).await?;
         let plugin = function.plugin.clone();
         let tool = runtime::plugin_call::tool(runtime::plugin_call::FunctionCall {
@@ -79,7 +79,6 @@ impl SessionPool {
             function: name,
             input,
             target,
-            permission_rules: rules,
             run_id,
             ..
         } = call;
@@ -96,10 +95,13 @@ impl SessionPool {
                 PluginCallTarget::Session(id) => {
                     let (runner, _running) = pool.session_runner(id).await?;
                     pool.refuse_left_out(id, &plugin).await?;
-                    Ok(result_of(&name, runner.run(tool, input, rules, stop).await))
+                    Ok(result_of(
+                        &name,
+                        runner.run(tool, input, limits, stop).await,
+                    ))
                 }
                 PluginCallTarget::Project(dir) => {
-                    pool.run_transient(origin, dir, tool, input, rules, stop)
+                    pool.run_transient(origin, dir, tool, input, limits, stop)
                         .await
                 }
             }
@@ -201,7 +203,7 @@ impl SessionPool {
         dir: &Path,
         tool: Arc<dyn base::tool::Tool>,
         input: serde_json::Value,
-        rules: Vec<PermissionRule>,
+        limits: HostCallLimits,
         cancel: CancellationToken,
     ) -> Result<PluginCallResult, PoolError> {
         if !dir.is_dir() {
@@ -230,11 +232,40 @@ impl SessionPool {
         };
         let outcome = self
             .on_transient_engine(engine, cancel.clone(), |runner| async move {
-                runner.run(tool, input, rules, cancel).await
+                runner.run(tool, input, limits, cancel).await
             })
             .await?;
         Ok(result_of(&function, outcome))
     }
+}
+
+/// The rules the call is held to, with what its `deny_read` and its cut
+/// network add.
+fn limits_of(call: &PluginCall) -> Result<HostCallLimits, PoolError> {
+    use base::permission::{PermissionRule, RuleBehavior, RuleSource};
+    let deny = |tool: &str, content: Option<String>| PermissionRule {
+        source: RuleSource::Session,
+        behavior: RuleBehavior::Deny,
+        tool_name: tool.into(),
+        rule_content: content,
+    };
+    let mut rules = call.permission_rules.clone();
+    for path in &call.deny_read {
+        let text = path.to_string_lossy();
+        if !path.is_absolute() || text.contains(['*', '?', '[', '{']) {
+            return Err(PoolError::InvalidRequest(format!(
+                "deny_read: `{text}` is not an absolute path without glob characters"
+            )));
+        }
+        rules.push(deny("Read", Some(text.into_owned())));
+    }
+    if call.cut_network {
+        rules.extend(["WebFetch", "WebSearch"].map(|tool| deny(tool, None)));
+    }
+    Ok(HostCallLimits {
+        rules,
+        cut_network: call.cut_network,
+    })
 }
 
 fn time_of(call: &PluginCall) -> Result<Duration, PoolError> {

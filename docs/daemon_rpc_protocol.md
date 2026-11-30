@@ -4318,6 +4318,8 @@ server 的包 → `INVALID_PARAMS`(`session … does not get MCP server …`);�
   "session_id": "…",                     // 在这个会话的环境里跑;不带会话时换成 "cwd": "/abs/project"(绝对路径),两者只给一个
   "writes": false,                       // 缺省 false
   "permission_rules": [ ],               // 写法见 §4.6
+  "network": false,                      // 可选:false 时这次调用里沙箱命令断网、WebFetch / WebSearch 被拒;省略或 true 照设置
+  "deny_read": ["/abs/path"],            // 可选:绝对路径,这次调用的文件工具与沙箱命令都读不到
   "timeout_ms": 30000,                   // 缺省 120000,至多 600000(能力位 `plugin_call_long`)
   "run_id": "gate-7" }                   // 可选:plugin.cancel 用它指这次调用,同一连接内唯一
 // ← result
@@ -4341,6 +4343,14 @@ server 的包 → `INVALID_PARAMS`(`session … does not get MCP server …`);�
 失败**,错误说明是哪次调用、为什么(没人能替宿主调的函数答应,用这次调用的 `permission_rules`
 放行)。`permission_rules` 追加在会话或场景的规则之后,只管这次调用和它的子调用:deny 任何模式
 都拒,allow 只回答模式本来要问的。
+
+**收紧**:`network` 与 `deny_read` 只收紧、不放宽,作用于这次调用和它的全部子调用。`network:false` 时子调用里
+沙箱命令的出网同 `sandbox.network.mode = "deny_all"`(`egress_proxy` 也不用),`WebFetch`、`WebSearch` 加 deny;
+沙箱关着(`sandbox.enabled:false`)或这个平台的沙箱托不住断网时,要跑命令的子调用被拒(阶段 `confinement`,
+说明原因),不会悄悄放开。MCP 工具不在其中:server 是另一个进程,要断它用 `permission_rules` 拒 `mcp__…`。
+`deny_read` 的每个路径成为这次调用的一条 `Read(<路径>)` deny 规则:文件工具读不到它与它下面的东西,沙箱命令按
+`sandbox.deny_read` 同样的方式拒读(命令起步必需的目录——工作目录、项目、系统目录——除外,沙箱留给权限层,
+文件工具照样拒);不是绝对路径、或含 glob 字符(`* ? [ {`)时这次调用以 `INVALID_PARAMS` 失败。
 
 **带 `session_id`**:用那个会话的工具表、MCP 连接、规则、工作目录与信任;不在内存里的会话先
 带回来。不开新一轮、不进对话、不排进输入队列,可以和正在跑的一轮同时进行。调用登记为会话的一件

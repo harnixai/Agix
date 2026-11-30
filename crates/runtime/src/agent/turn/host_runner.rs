@@ -11,7 +11,7 @@ use base::interface::permission::{
     Delegate, PathDenial, PathDenials, PermissionOutcome, PermissionPolicy, PermissionRequest,
     PermissionSet,
 };
-use base::interface::plugin_call::{HostCallOutcome, HostToolRunner};
+use base::interface::plugin_call::{HostCallLimits, HostCallOutcome, HostToolRunner};
 use base::permission::PermissionRule;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -41,7 +41,7 @@ impl HostToolRunner for SessionToolRunner {
         &self,
         tool: Arc<dyn base::tool::Tool>,
         input: serde_json::Value,
-        rules: Vec<PermissionRule>,
+        limits: HostCallLimits,
         cancel: CancellationToken,
     ) -> HostCallOutcome {
         if self.session_ended.is_cancelled() {
@@ -52,13 +52,18 @@ impl HostToolRunner for SessionToolRunner {
             };
         }
         let stop = self.session_ended.child_token();
-        let permission = match rules.is_empty() {
-            true => self.outside_a_turn.permission.clone(),
-            false => with_rules(&self.outside_a_turn.permission, rules),
+        let mut template = self.outside_a_turn.clone();
+        let commands_refused = limits
+            .cut_network
+            .then(|| cut_network(&mut template))
+            .flatten();
+        let permission = match limits.rules.is_empty() && commands_refused.is_none() {
+            true => template.permission.clone(),
+            false => with_rules(&template.permission, limits.rules, commands_refused),
         };
         let id = format!("host-{}", self.environment.new_id());
         let trail = Arc::new(AnswerTrail::new(&id));
-        let mut call = host_call_ctx(&self.outside_a_turn, id, stop.clone(), permission);
+        let mut call = host_call_ctx(&template, id, stop.clone(), permission);
         call.answer_trail = Some(trail.clone());
         let run = execute_given_tool(&call, tool, input);
         tokio::pin!(run);
@@ -83,12 +88,47 @@ impl HostToolRunner for SessionToolRunner {
     }
 }
 
+/// Hold every command of the call to no network, and why none may run when
+/// the sandbox cannot hold one to that.
+fn cut_network(ctx: &mut ToolExecCtx) -> Option<String> {
+    let sandbox = Arc::make_mut(&mut Arc::make_mut(&mut ctx.config).sandbox);
+    sandbox.network_mode = base::interface::exec::NetworkMode::DenyAll;
+    sandbox.egress_proxy = None;
+    if sandbox.disabled {
+        return Some(
+            "this call cuts the network, and the session runs commands outside the sandbox \
+             (sandbox.enabled is false): the command was not run"
+                .into(),
+        );
+    }
+    let report = base::interface::exec::ConfinementReport::probe(
+        ctx.exec.sandbox.as_ref(),
+        base::interface::exec::ProcessSpec::new("true", &ctx.cwd),
+        &sandbox.policy(),
+        sandbox.require_enforcement,
+        sandbox.unattended_allows_open_network,
+    );
+    (report.session != base::interface::exec::Enforcement::Full).then(|| {
+        format!(
+            "this call cuts the network, and the sandbox on this platform cannot hold a command \
+             to that ({}): the command was not run",
+            report.session_unmet.join("; ")
+        )
+    })
+}
+
 /// `permission`, holding every call it judges to `rules` as well, the way a
-/// delegation's rules are held: after the session's own.
-fn with_rules(permission: &PermissionSet, rules: Vec<PermissionRule>) -> PermissionSet {
+/// delegation's rules are held: after the session's own; with
+/// `commands_refused`, no command runs.
+fn with_rules(
+    permission: &PermissionSet,
+    rules: Vec<PermissionRule>,
+    commands_refused: Option<String>,
+) -> PermissionSet {
     let held = Arc::new(WithRules {
         inner: permission.clone(),
         rules,
+        commands_refused,
     });
     PermissionSet {
         policy: held.clone(),
@@ -100,11 +140,15 @@ fn with_rules(permission: &PermissionSet, rules: Vec<PermissionRule>) -> Permiss
 struct WithRules {
     inner: PermissionSet,
     rules: Vec<PermissionRule>,
+    commands_refused: Option<String>,
 }
 
 #[async_trait::async_trait]
 impl PermissionPolicy for WithRules {
     async fn decide(&self, req: &PermissionRequest<'_>) -> PermissionOutcome {
+        if let (Some(why), Some(_)) = (&self.commands_refused, &req.facts.runs) {
+            return PermissionOutcome::deny(base::interface::permission::Stage::Confinement, why);
+        }
         let (session, mode, inner, tightens_only) = match req.delegate {
             Some(d) => (d.session, d.mode, d.rules, d.tightens_only),
             None => (req.session, req.session.permission_mode(), &[][..], false),
