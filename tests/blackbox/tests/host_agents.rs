@@ -829,3 +829,112 @@ async fn a_host_agents_sidechain_outlives_its_parents_close() -> anyhow::Result<
     daemon.stop().await;
     Ok(())
 }
+
+/// What an agent started with `writes` left in `project` after trying
+/// `calls`, each a tool call; the files named in `paths` that exist.
+async fn writes_left(
+    name: &str,
+    writes: Value,
+    calls: Vec<(&str, Value)>,
+    paths: &[&str],
+) -> anyhow::Result<Vec<String>> {
+    let world = World::new()?;
+    let project = world.project(name)?;
+    world.write_project_settings(name, &json!({ "memory": { "enabled": false } }))?;
+    world.write_global_settings(
+        &json!({ "permissions": { "mode": "acceptEdits", "allow": ["Bash(touch:*)"] } }),
+    )?;
+    let provider = ProviderStub::start().await?;
+    let _daemon = Daemon::start(&world, &provider, DaemonOptions::new(project.clone())).await?;
+    let mut client = _daemon.connect().await?;
+    let session = client
+        .session_create(json!({ "project_root": project.to_string_lossy() }))
+        .await?;
+    for dir in ["out", "src"] {
+        std::fs::create_dir_all(project.join(dir))?;
+    }
+    let needle = format!("WRITES-AGENT-{name}");
+    let mut replies: Vec<Reply> = calls
+        .into_iter()
+        .enumerate()
+        .map(|(n, (tool, mut input))| {
+            for key in ["file_path", "command"] {
+                if let Some(v) = input.get_mut(key) {
+                    let text = v
+                        .as_str()
+                        .unwrap_or_default()
+                        .replace("{p}", &project.to_string_lossy());
+                    *v = text.into();
+                }
+            }
+            Reply::calls(&format!("w{n}"), tool, input)
+        })
+        .collect();
+    replies.push(Reply::text("done"));
+    provider.script_when(&needle, replies);
+    let mut params = json!({ "session_id": session, "prompt": needle, "description": "w" });
+    if !writes.is_null() {
+        params["writes"] = writes;
+    }
+    let started = start_agent(&mut client, params).await?;
+    let task = settled(&mut client, &session, &started).await?;
+    anyhow::ensure!(task["status"] == "done", "{task}");
+    Ok(paths
+        .iter()
+        .filter(|p| project.join(p).exists())
+        .map(|p| p.to_string())
+        .collect())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_started_with_writes_writes_only_there() -> anyhow::Result<()> {
+    let write = |path: &str| {
+        (
+            "Write",
+            json!({ "file_path": format!("{{p}}/{path}"), "content": "x" }),
+        )
+    };
+    let left = writes_left(
+        "writes-out",
+        json!(["out/**"]),
+        vec![write("out/a.txt"), write("src/a.rs")],
+        &["out/a.txt", "src/a.rs"],
+    )
+    .await?;
+    assert_eq!(left, ["out/a.txt"]);
+
+    let left = writes_left(
+        "writes-none",
+        json!([]),
+        vec![write("out/a.txt")],
+        &["out/a.txt"],
+    )
+    .await?;
+    assert!(left.is_empty(), "{left:?}");
+
+    let left = writes_left(
+        "writes-free",
+        Value::Null,
+        vec![write("out/a.txt"), write("src/a.rs")],
+        &["out/a.txt", "src/a.rs"],
+    )
+    .await?;
+    assert_eq!(left, ["out/a.txt", "src/a.rs"]);
+    Ok(())
+}
+
+/// macOS only: `sandbox-exec` is always there to hold the command.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_started_with_writes_runs_commands_that_write_only_there() -> anyhow::Result<()> {
+    let bash = |command: &str| ("Bash", json!({ "command": command }));
+    let left = writes_left(
+        "writes-shell",
+        json!(["out/**"]),
+        vec![bash("touch {p}/out/x"), bash("touch {p}/src/x")],
+        &["out/x", "src/x"],
+    )
+    .await?;
+    assert_eq!(left, ["out/x"]);
+    Ok(())
+}

@@ -79,6 +79,12 @@ pub struct StartAgentParams {
     #[serde(default)]
     #[schemars(range(min = 1))]
     pub token_budget: Option<u64>,
+    /// The only places the sub-agent's file tools write: globs from its
+    /// working directory, or absolute; `[]` writes nothing. Its sandboxed
+    /// commands write only under each glob's fixed prefix and their
+    /// `TMPDIR`. Held by every sub-agent it starts. Omitted: as the session.
+    #[serde(default)]
+    pub writes: Option<Vec<String>>,
 }
 
 fn notify_parent_by_default() -> bool {
@@ -100,6 +106,7 @@ impl StartAgentParams {
         req.provider = self.provider;
         req.tools = ToolSelector::from_lists(&self.allowed_tools, &self.disallowed_tools);
         req.deny_rules = self.permission_rules;
+        req.writes = self.writes;
         req.output_schema = self.output_schema;
         req.tag = self.tag;
         req

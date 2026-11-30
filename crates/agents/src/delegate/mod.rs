@@ -172,6 +172,7 @@ impl Delegator {
             tools,
             deny_rules,
             grants,
+            writes,
             output_schema,
             workdir,
             stops_with,
@@ -183,6 +184,8 @@ impl Delegator {
             ..
         } = req;
         let (cwd, git) = self.workdir(workdir)?;
+        let writes = writes
+            .map(|globs| std::sync::Arc::new(crate::agent_tool::HeldWrites::new(globs, &cwd)));
         let spec = Spec {
             session_id: base::id::Id::new().to_string(),
             agent_type,
@@ -196,6 +199,7 @@ impl Delegator {
             git,
             called_from,
             spend,
+            writes,
         };
         let stop = match stops_with {
             StopsWith::Call(token) => token.child_token(),

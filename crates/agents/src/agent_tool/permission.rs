@@ -36,6 +36,45 @@ pub(crate) struct DelegateRelay {
     pub(crate) turn_grants: Arc<TurnGrants>,
     /// See `Delegate::tightens_only`.
     pub(crate) tightens_only: bool,
+    pub(crate) writes: Option<Arc<HeldWrites>>,
+}
+
+/// Where a delegate the host started with `writes` may write through its
+/// file tools: nowhere else, whatever the parent's rules would allow.
+#[derive(Debug)]
+pub(crate) struct HeldWrites {
+    pub(crate) scope: permissions::write_scope::WriteScope,
+    /// The globs as the host gave them, for what a refusal says.
+    pub(crate) declared: Vec<String>,
+}
+
+impl HeldWrites {
+    pub(crate) fn new(globs: Vec<String>, cwd: &std::path::Path) -> Self {
+        Self {
+            scope: permissions::write_scope::WriteScope::of_host(&globs, cwd),
+            declared: globs,
+        }
+    }
+
+    /// Why the call is refused, when it writes a file outside.
+    fn refusal(&self, req: &PermissionRequest<'_>) -> Option<PermissionOutcome> {
+        let base::interface::permission::Subject::WritePath(path) = &req.facts.subject else {
+            return None;
+        };
+        if self.scope.covers(path, &req.ctx.cwd) {
+            return None;
+        }
+        let scope = match self.declared.is_empty() {
+            true => "writes no files".to_string(),
+            false => format!("may write only {}", self.declared.join(", ")),
+        };
+        Some(PermissionOutcome::deny(
+            base::interface::permission::Stage::ToolRefusal,
+            format!(
+                "this sub-agent was started with `writes`: it {scope}, and {path} is outside that"
+            ),
+        ))
+    }
 }
 
 pub(crate) const PROGRAM_HAS_NO_ONE_TO_ASK: &str =
@@ -49,6 +88,9 @@ pub(crate) const HOOK_JUDGE_HAS_NO_ONE_TO_ASK: &str =
 #[async_trait]
 impl PermissionPolicy for DelegateRelay {
     async fn decide(&self, req: &PermissionRequest<'_>) -> PermissionOutcome {
+        if let Some(refused) = self.writes.as_ref().and_then(|w| w.refusal(req)) {
+            return refused;
+        }
         let own = req.session.permission_mode();
         let (session, mode, inner, tightens_only) = match req.delegate {
             Some(delegate) => (

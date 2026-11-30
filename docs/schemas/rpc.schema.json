@@ -9830,6 +9830,17 @@
             "integer",
             "null"
           ]
+        },
+        "writes": {
+          "default": null,
+          "description": "The only places the sub-agent's file tools write: globs from its\nworking directory, or absolute; `[]` writes nothing. Its sandboxed\ncommands write only under each glob's fixed prefix and their\n`TMPDIR`. Held by every sub-agent it starts. Omitted: as the session.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [

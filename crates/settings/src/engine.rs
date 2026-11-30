@@ -151,6 +151,7 @@ pub fn sandbox_settings(settings: &Settings, paths: &base::paths::ConfigPaths) -
         unattended_allows_open_network: !*unattended_needs_network_policy,
         disabled: !*enabled,
         worktree_git: None,
+        writable_only: None,
     }
 }
 

@@ -3161,6 +3161,7 @@ Shell 命令、监视器没有收件箱。会话不在内存里 → `SESSION_NOT
   "provider": "anthropic",           // 可选,providers 里的 id,压过 agent 类型的 provider:子 Agent 的调用先发给它,其余照 model.order 回退
   "allowed_tools": [ ], "disallowed_tools": [ ],  // 可选,在 agent 类型之上再收窄,只会更少
   "permission_rules": [ ],           // 可选,写法见 §4.6;只有 deny 生效
+  "writes": ["out/**"],              // 可选,写入白名单:相对子 Agent 工作目录的 glob 或绝对路径;[] 表示文件工具什么都不能写
   "output_schema": { },              // 可选,同 session.create;交上来的进任务的 structured_output
   "notify_parent": true,             // 可选,默认 true:结束时给父会话投 <task-notification>
   "tag": "…",                        // 可选,宿主的关联串,原样出现在 task.detail.tag
@@ -3192,6 +3193,11 @@ Shell 命令、监视器没有收件箱。会话不在内存里 → `SESSION_NOT
 - 计入 `agents.max_concurrent`,也受委派深度限制;超了 → `TASK_LIMIT`,不排队。
 - 权限:子 Agent 的工具调用照父会话的权限判;`permission_rules` 里的 deny 规则先判,命中
   就拒。allow / ask 规则不生效 —— 宿主起的子 Agent 只能比父会话更严。询问怎么答见 §10。
+- `writes`:给了就只收紧。经文件工具(`Write`、`Edit`、`MultiEdit`、`NotebookEdit`)的写只许落在这些 glob 里
+  (不带 glob 的路径连同它下面的),之外的直接拒、不问(阶段 `tool_refusal`,说明里点出 `writes`);`[]` 时一律拒,工具表
+  不变。配置路径照样不让写,deny 规则照拦,子 Agent 再起的子 Agent 照样受它约束。子 Agent 的沙箱命令只写得了各 glob
+  通配符之前的那一段目录(`out/**` 是 `out/`,不带 glob 的文件是它所在的目录)与命令自己的 `TMPDIR`,其余都不可写;
+  沙箱关着时(`sandbox.enabled:false`)命令不受这一条约束。省略 `writes` 即与父会话相同。
 - `output_schema`:子 Agent 交的不满足 schema 时被退回重交;结束时在 `task_finished.task`
   与 `session.tasks` 的 `structured_output` 上。
 - 预算:子 Agent 的每次调用(连同它的旁路调用与再起的子 Agent)照常计入父会话的 `usage` 与

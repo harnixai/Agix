@@ -135,7 +135,15 @@ impl Delegator {
         rules: Vec<base::permission::PermissionRule>,
     ) -> Relay {
         let agent_type = spec.agent_type.as_deref();
-        self.relay(&spec.session_id, agent_type, task, no_one_to_ask, rules)
+        let writes = spec.writes.clone();
+        self.relay(
+            &spec.session_id,
+            agent_type,
+            task,
+            no_one_to_ask,
+            rules,
+            writes,
+        )
     }
 
     /// [`Self::relay_of`] the delegate `delegate_id`, of `agent_type`.
@@ -146,6 +154,7 @@ impl Delegator {
         task: Option<Arc<base::context::RunningTask>>,
         no_one_to_ask: Option<&'static str>,
         rules: Vec<base::permission::PermissionRule>,
+        writes: Option<Arc<HeldWrites>>,
     ) -> Relay {
         let env = &self.env;
         let turn_grants = Arc::new(TurnGrants::default());
@@ -160,6 +169,7 @@ impl Delegator {
             rules,
             turn_grants: turn_grants.clone(),
             tightens_only,
+            writes,
         });
         Relay {
             permission: PermissionSet {

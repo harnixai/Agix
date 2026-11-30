@@ -37,6 +37,46 @@ impl WriteScope {
         (scope, dropped)
     }
 
+    /// `globs` a host gave, from `root` or absolute, all of them kept.
+    pub fn of_host(globs: &[String], root: &Path) -> Self {
+        let physical_root = base::path::resolve_physically(root);
+        let (lexical, physical) = globs
+            .iter()
+            .map(|glob| {
+                let glob = glob.trim();
+                (
+                    resolve_pattern(glob, root),
+                    resolve_pattern(glob, &physical_root),
+                )
+            })
+            .unzip();
+        Self { lexical, physical }
+    }
+
+    /// The directory each glob lies under before its first wildcard.
+    pub fn fixed_prefixes(&self) -> Vec<std::path::PathBuf> {
+        let mut dirs: Vec<std::path::PathBuf> = Vec::new();
+        for pattern in &self.lexical {
+            let fixed: std::path::PathBuf = Path::new(pattern)
+                .components()
+                .take_while(|c| {
+                    !c.as_os_str()
+                        .to_string_lossy()
+                        .contains(['*', '?', '[', '{'])
+                })
+                .collect();
+            let dir = if fixed.as_os_str() == pattern.as_str() && !fixed.is_dir() {
+                fixed.parent().map(Path::to_path_buf).unwrap_or(fixed)
+            } else {
+                fixed
+            };
+            if !dirs.contains(&dir) {
+                dirs.push(dir);
+            }
+        }
+        dirs
+    }
+
     pub fn is_empty(&self) -> bool {
         self.lexical.is_empty()
     }
@@ -85,6 +125,32 @@ impl WriteScope {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hosts_globs_are_all_kept_and_their_fixed_prefixes_found() {
+        let root = Path::new("/p");
+        let scope = WriteScope::of_host(
+            &[
+                "out/**".into(),
+                "/abs/logs/*.txt".into(),
+                "notes/a.md".into(),
+            ],
+            root,
+        );
+        assert!(scope.covers("out/x/y.rs", root));
+        assert!(scope.covers("/abs/logs/a.txt", root));
+        assert!(scope.covers("notes/a.md", root));
+        assert!(!scope.covers("src/main.rs", root));
+        assert_eq!(
+            scope.fixed_prefixes(),
+            [
+                std::path::PathBuf::from("/p/out"),
+                "/abs/logs".into(),
+                "/p/notes".into()
+            ]
+        );
+        assert!(WriteScope::of_host(&[], root).fixed_prefixes().is_empty());
+    }
 
     fn globs(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()

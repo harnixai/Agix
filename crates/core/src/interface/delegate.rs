@@ -36,6 +36,10 @@ pub struct DelegateRequest {
     /// Turn grants that hold in the delegate's own session and are not
     /// handed back to the parent.
     pub grants: Vec<Grant>,
+    /// The only places its file tools write, as globs from its working
+    /// directory or absolute; its sandboxed commands write only under their
+    /// fixed prefixes. Held by every delegate it starts in turn.
+    pub writes: Option<Vec<String>>,
     pub output_schema: Option<Value>,
     pub workdir: Workdir,
     pub stops_with: StopsWith,
@@ -63,6 +67,7 @@ impl DelegateRequest {
             tools: ToolSelector::all(),
             deny_rules: Vec::new(),
             grants: Vec::new(),
+            writes: None,
             output_schema: None,
             workdir: Workdir::Inherit,
             stops_with,

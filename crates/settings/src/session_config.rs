@@ -33,6 +33,7 @@ pub struct SessionConfig {
     model_name: String,
     workspace: Workspace,
     worktree: Option<LinkedWorktree>,
+    writable_only: Option<Vec<std::path::PathBuf>>,
 }
 
 /// What a delegate's agent type sets over the settings it inherits, already
@@ -81,6 +82,7 @@ impl SessionConfig {
             model_name: effective.main_model.clone(),
             workspace: effective.paths.workspace.clone(),
             worktree: None,
+            writable_only: None,
             shared,
             layer,
             held: held.into(),
@@ -109,6 +111,12 @@ impl SessionConfig {
 
     pub fn with_worktree(mut self, worktree: Option<LinkedWorktree>) -> Self {
         self.worktree = worktree;
+        self
+    }
+
+    /// Sandboxed commands write nothing but `dirs` and their `TMPDIR`.
+    pub fn with_writable_only(mut self, dirs: Vec<std::path::PathBuf>) -> Self {
+        self.writable_only = Some(dirs);
         self
     }
 
@@ -221,11 +229,15 @@ impl SessionConfig {
     /// [`LoadedSettings::engine_config`] of the effective settings, on the
     /// session's model, in its mode, with its worktree's git directory.
     pub fn engine_config(&self) -> EngineConfig {
-        self.effective.engine_config_for(
+        let mut config = self.effective.engine_config_for(
             &self.model_name,
             self.permission_mode,
             self.worktree_git(),
-        )
+        );
+        if let Some(dirs) = &self.writable_only {
+            std::sync::Arc::make_mut(&mut config.sandbox).writable_only = Some(dirs.clone());
+        }
+        config
     }
 }
 

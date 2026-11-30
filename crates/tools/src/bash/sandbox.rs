@@ -7,10 +7,14 @@ use std::path::{Path, PathBuf};
 
 pub(super) fn sandbox_policy(ctx: &ToolContext) -> sandbox::SandboxPolicy {
     let mut policy = session_policy(ctx);
-    policy.additional_writable = writable_dirs(
-        &ctx.session.env(),
-        ctx.config.sandbox.session_tmp_dir(&ctx.session_id),
-    );
+    let tmp = ctx.config.sandbox.session_tmp_dir(&ctx.session_id);
+    policy.additional_writable = match &ctx.config.sandbox.writable_only {
+        Some(dirs) => {
+            policy.only_additional_writable = true;
+            dirs.iter().cloned().chain([tmp]).collect()
+        }
+        None => writable_dirs(&ctx.session.env(), tmp),
+    };
     policy
 }
 

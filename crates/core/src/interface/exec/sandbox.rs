@@ -244,6 +244,9 @@ pub struct SandboxSettings {
     /// [`SandboxPolicy::worktree_git`], for a session working in a linked
     /// worktree.
     pub worktree_git: Option<crate::paths::WorktreeGit>,
+    /// A sandboxed command writes nothing but these and its `TMPDIR`: a
+    /// sub-agent the host started with `writes`.
+    pub writable_only: Option<Vec<PathBuf>>,
 }
 
 impl SandboxSettings {

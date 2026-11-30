@@ -174,7 +174,8 @@ impl AgentTool {
     }
 
     pub(super) fn sub_relay(&self, task: Option<Arc<base::context::RunningTask>>) -> Relay {
-        self.delegator.relay("sub", None, task, None, Vec::new())
+        self.delegator
+            .relay("sub", None, task, None, Vec::new(), None)
     }
 
     pub(super) fn sub_settings(&self, model_name: Option<&str>) -> SessionConfig {
@@ -323,13 +324,14 @@ impl AgentTool {
             git: None,
             called_from: None,
             spend: None,
+            writes: None,
         };
         let built = d
             .build_delegate(
                 &spec,
                 depth,
                 Vec::new(),
-                d.relay(&spec.session_id, None, None, None, Vec::new()),
+                d.relay(&spec.session_id, None, None, None, Vec::new(), None),
                 true,
             )
             .await?;
