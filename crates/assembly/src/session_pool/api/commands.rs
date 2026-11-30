@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 pub struct CommandInfo {
     pub name: String,
     pub description: String,
+    /// A built-in command's or skill's description in each language the
+    /// host ships.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descriptions: Option<super::Descriptions>,
     pub kind: CommandKind,
     pub source: CommandSource,
     /// Only for a `user` skill read from a user-level directory.
@@ -72,8 +76,11 @@ impl From<runtime::commands::CommandInfo> for CommandInfo {
             "host" => CommandSource::Host,
             _ => CommandSource::Mcp,
         };
+        let built_in = source == CommandSource::Builtin
+            || (source == CommandSource::User && info.dir.is_none() && info.tier.is_none());
         Self {
             name: info.name,
+            descriptions: super::descriptions_of(&info.description).filter(|_| built_in),
             description: info.description,
             kind,
             source,

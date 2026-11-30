@@ -4,6 +4,7 @@
 mod calls;
 mod commands;
 mod daemon;
+mod descriptions;
 mod error;
 mod events;
 mod history;
@@ -30,6 +31,8 @@ pub use calls::{
 };
 pub use commands::{CommandInfo, CommandKind, CommandSource, CommandTier, NewSchedule};
 pub use daemon::{CloseReason, DaemonEvent, EvictReason, ImportSource};
+pub(crate) use descriptions::of as descriptions_of;
+pub use descriptions::Descriptions;
 pub use error::{Busy, BusyReason, InvalidOption, PoolError};
 pub use events::{
     emitted_outside_turns, AskKind, PendingAsk, SessionEvent, SessionFrame, SessionWatcher,

@@ -7,6 +7,9 @@ pub struct SceneSummary {
     pub scene: String,
     pub name: String,
     pub description: String,
+    /// A built-in scene's description in each language the host ships.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub descriptions: Option<super::Descriptions>,
     pub active: bool,
     /// Sessions in memory running in this scene.
     pub sessions: usize,

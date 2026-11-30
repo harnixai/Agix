@@ -1198,6 +1198,16 @@
         "description": {
           "type": "string"
         },
+        "descriptions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A built-in command's or skill's description in each language the\nhost ships.",
+          "type": [
+            "object",
+            "null"
+          ]
+        },
         "dir": {
           "description": "Absolute path of the directory a file-based skill lives in.",
           "type": [
@@ -8169,6 +8179,16 @@
         },
         "description": {
           "type": "string"
+        },
+        "descriptions": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "A built-in scene's description in each language the host ships.",
+          "type": [
+            "object",
+            "null"
+          ]
         },
         "name": {
           "type": "string"

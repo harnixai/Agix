@@ -130,6 +130,7 @@ impl SceneCatalog {
                 sessions: sessions.get(&info.id).copied().unwrap_or(0),
                 scene: info.id,
                 name: info.name,
+                descriptions: crate::session_pool::api::descriptions_of(&info.description),
                 description: info.description,
                 requires_project: info.requires_project,
                 supports_team: info.supports_team,

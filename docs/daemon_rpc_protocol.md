@@ -1289,9 +1289,13 @@ SIGINT / SIGTERM 走同一条路。
 // ← result
 { "scenes": [
     { "scene":"code", "name":"Agix Code", "description":"…",
+      "descriptions": { "en":"…", "zh-CN":"…" },   // 仅内置场景,且说明未被改写时有
       "active":true, "sessions":0,
       "requires_project":true, "supports_team":true } ] }
 ```
+
+`descriptions` 是内置场景说明的中英两版,宿主按界面语言挑;`description` 照旧是代码里写的那一版。宿主、插件、
+声明式场景自己的条目没有这个字段。
 
 `sessions` 是当前内存里在这个场景下跑的会话数,有没有落盘的 transcript 都算。**数组顺序不稳定**(底层是
 HashMap),客户端要按 `scene` 找条目,不要按下标。
@@ -4432,8 +4436,11 @@ server 的包 → `INVALID_PARAMS`(`session … does not get MCP server …`);�
 //        "kind":"prompt|local|mcp-prompt|ext",   prompt = 展开后继续问模型,local = 直接执行,mcp-prompt = MCP server 的 prompt,ext = 插件命令(经 RunExt 跑,不问模型,source 为 plugin)
 //        "source":"builtin|user|project|plugin|host|mcp",
 //        "tier":"global|scene",              仅 source 为 user 且来自磁盘上的用户层目录时有:global = {global}/skills,scene = 场景层的 skills
-//        "dir":"/abs/…" }                    文件来源的 skill 所在目录的绝对路径;builtin、内建 skill、mcp 没有
+//        "dir":"/abs/…",                     文件来源的 skill 所在目录的绝对路径;builtin、内建 skill、mcp 没有
+//        "descriptions":{"en":"…","zh-CN":"…"} } 仅内建命令与内建 skill 有:说明的中英两版,宿主按界面语言挑
 ```
+
+`descriptions` 只给宿主看:模型看到的 skill 列表里的说明不随界面语言变,同一会话的请求前缀不会因此变化。
 
 给了 `session_id`,返回这个会话自己的命令表(它的 skill 视图,含宿主目录里的 skill;场景的 `bundled_skills`
 没列的内建也不在其中;MCP 的 prompt 建会话时登记,之后的走实时的 MCP 回退)。只有内存里的会话:
