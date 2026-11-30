@@ -13,7 +13,8 @@ impl SessionPool {
     }
 
     /// Re-read whatever is currently on disk across all three settings.json
-    /// tiers and apply it — the `config.reload` RPC's backing implementation,
+    /// tiers and the managed settings file, and apply it — the `config.reload`
+    /// RPC's backing implementation,
     /// used when a human (or another process) hand-edited a settings.json
     /// file directly. Routing is re-resolved, the pair's MCP servers
     /// reconnected, and every binding marked stale so already-running
@@ -27,8 +28,9 @@ impl SessionPool {
             .await
     }
 
-    /// [`Self::settings_tier_changed`] of `changed` (every tier when `None`)
-    /// for the pair, every MCP server reconnected.
+    /// [`Self::settings_tier_changed`] of `changed` (every tier, and the
+    /// managed layer read again, when `None`) for the pair, every MCP server
+    /// reconnected.
     pub(in crate::session_pool) async fn reload_settings_from(
         &self,
         project_root: Option<&Path>,
@@ -36,6 +38,9 @@ impl SessionPool {
         changed: Option<&Tier>,
     ) -> api::SettingsReloaded {
         let project_root = project_root.unwrap_or(self.cwd());
+        if changed.is_none() {
+            self.bindings.reread_managed().await;
+        }
         let (reloaded, report) = self
             .settings_tier_changed(
                 changed,

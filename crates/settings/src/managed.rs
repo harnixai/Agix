@@ -50,21 +50,44 @@ pub fn read(path: &Path, required: bool, sections: &Sections) -> Option<ManagedS
 
 pub fn from_value(origin: impl Into<String>, value: Value, sections: &Sections) -> ManagedSettings {
     let origin = origin.into();
+    match parse(value, sections) {
+        Ok(layer) => ManagedSettings { origin, ..layer },
+        Err(error) => broken(origin, error),
+    }
+}
+
+/// Whether `value` can be taken as a managed layer whole, and if not, what
+/// [`ManagedSettings::error`] would say after the file's path. The same
+/// reading [`read`] gives a file, so a host can check a layer before it
+/// writes one.
+pub fn check(value: &Value, sections: &Sections) -> Result<(), String> {
+    parse(value.clone(), sections).map(|_| ())
+}
+
+/// The entries of a `providers` list that a managed layer, or any settings
+/// file, would read, each with its dotted key, and the ones it would not,
+/// with why.
+pub fn check_providers(value: Value) -> (Vec<String>, Vec<(String, String)>) {
+    let (read, unread) = crate::loaded::read_providers(value);
+    (read.into_iter().map(|(key, _)| key).collect(), unread)
+}
+
+fn parse(value: Value, sections: &Sections) -> Result<ManagedSettings, String> {
     let Value::Object(mut fields) = value else {
-        return broken(origin, "is not a JSON object".into());
+        return Err("is not a JSON object".into());
     };
     fields.remove("$schema");
     if let Some(refusal) = unread_keys(&fields, sections) {
-        return broken(origin, refusal);
+        return Err(refusal);
     }
     let mut block = match fields.remove(permissions::KEY) {
         None => Map::new(),
         Some(Value::Object(block)) => block,
         Some(other) => {
-            return broken(
-                origin,
-                format!("{}: must be an object, not {other}", permissions::KEY),
-            )
+            return Err(format!(
+                "{}: must be an object, not {other}",
+                permissions::KEY
+            ))
         }
     };
     let prefix = format!("{}.", permissions::KEY);
@@ -75,7 +98,7 @@ pub fn from_value(origin: impl Into<String>, value: Value, sections: &Sections) 
         };
         let (read, unread) = permissions::read_rule_list(list, value);
         if let Some((at, error)) = unread.into_iter().next() {
-            return broken(origin, format!("{at}: {error}"));
+            return Err(format!("{at}: {error}"));
         }
         rules.extend(read);
     }
@@ -83,25 +106,24 @@ pub fn from_value(origin: impl Into<String>, value: Value, sections: &Sections) 
         None => false,
         Some(Value::Bool(b)) => b,
         Some(other) => {
-            return broken(
-                origin,
-                format!("{prefix}{DISABLE_BYPASS} must be true or false, not {other}"),
-            )
+            return Err(format!(
+                "{prefix}{DISABLE_BYPASS} must be true or false, not {other}"
+            ))
         }
     };
     if !block.is_empty() {
         fields.insert(permissions::KEY.into(), Value::Object(block));
     }
     if let Some((key, error)) = unfitting_value(&fields, sections) {
-        return broken(origin, format!("{key}: {error}"));
+        return Err(format!("{key}: {error}"));
     }
-    ManagedSettings {
-        origin,
+    Ok(ManagedSettings {
+        origin: String::new(),
         error: None,
         rules,
         disable_bypass,
         values: fields,
-    }
+    })
 }
 
 /// Why `fields` cannot stand, when it holds a key no setting reads: an old

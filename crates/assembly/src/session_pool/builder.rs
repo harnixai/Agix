@@ -80,11 +80,7 @@ impl SessionPoolBuilder {
         required: bool,
         managed: Option<base::permission::ManagedSettings>,
     ) -> Self {
-        self.managed = Some(ManagedLayer {
-            path,
-            required,
-            settings: managed,
-        });
+        self.managed = Some(ManagedLayer::new(path, required, managed));
         self
     }
 
@@ -211,16 +207,12 @@ fn managed_layer(
             let settings = Arc::new(
                 (*settings)
                     .clone()
-                    .with_managed(layer.settings.clone(), &crate::settings_sections::all()),
+                    .with_managed(layer.current(), &crate::settings_sections::all()),
             );
             (layer, settings)
         }
         None => (
-            ManagedLayer {
-                path: paths.layout().managed_settings_file(),
-                required: false,
-                settings: None,
-            },
+            ManagedLayer::new(paths.layout().managed_settings_file(), false, None),
             settings,
         ),
     }

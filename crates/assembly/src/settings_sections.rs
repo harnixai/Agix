@@ -37,3 +37,10 @@ pub fn all() -> Sections {
     let sections = sections.with_spec(settings::section::SectionSpec::inert("team"));
     sections
 }
+
+/// Whether `value` can be taken whole as this build's managed settings layer,
+/// read exactly as a managed settings file is; the error is what the layer's
+/// error would say after the file's path.
+pub fn check_managed(value: &serde_json::Value) -> Result<(), String> {
+    settings::managed::check(value, &all())
+}

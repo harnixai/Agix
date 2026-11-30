@@ -151,7 +151,7 @@ pub async fn pool(
     // does is fail startup loudly on a daemon whose own project's providers
     // do not route, rather than letting every session quietly fall back to
     // the built-in provider.
-    validate_task_router_config(config, &client, &credentials)?;
+    validate_task_router_config(&settings.values, &client)?;
     if matches!(
         settings.values.permissions.mode,
         base::permission::PermissionMode::BypassPermissions
@@ -290,25 +290,15 @@ fn managed_settings(
     (path, required, managed)
 }
 
-/// Whether the daemon's own pair's providers route and build.
+/// Whether the daemon's own pair's providers route and build, as its
+/// sessions will see them: with the managed layer on top.
 fn validate_task_router_config(
-    config: &DaemonConfig,
+    settings: &settings::Settings,
     client: &Arc<dyn AnthropicClient>,
-    credentials: &Arc<dyn CredentialSource>,
 ) -> anyhow::Result<()> {
-    let settings = &config.settings;
-    let router = crate::model_router::build_task_router(
-        &settings.values,
-        client,
-        credentials,
-        &config.paths.layout(),
-        settings
-            .paths
-            .global_data_dir
-            .join(base::paths::entry::QUOTA),
-    )
-    .map_err(|e| anyhow::anyhow!("the providers in settings do not route: {e}"))?;
-    info!(order = ?router.order(), "model providers");
+    let order = crate::model_router::check_routing(settings, client)
+        .map_err(|e| anyhow::anyhow!("the providers in settings do not route: {e}"))?;
+    info!(?order, "model providers");
     Ok(())
 }
 

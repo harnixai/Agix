@@ -1661,8 +1661,9 @@ bypass 是用户对自己规则的放弃。部署方——企业 IT、无人值�
   `agixd --managed-settings <路径>`(嵌入方:`DaemonConfig::managed_settings_path`)换成别的
   文件,这个文件**必须存在**。用户数据目录、项目、模型都改不了这条路径:它只来自系统路径
   和启动参数,不从任何设置文件读。嵌入方也可以在 `ConfigSource` 里给一层
-  `Tier::Managed`;装配时有文件就以文件为准。读一次,改了要重启 daemon(`config.reload` 的
-  `restart_required` 会列出 `managed`)。
+  `Tier::Managed`;装配时有文件就以文件为准。启动时读一次,`config.reload` 再读一次:读到的与手上的
+  不同就换上新层、作废全部绑定,新会话与下一轮重建的会话都按新层;新文件读不懂时与启动时一样整层作废、
+  拒绝工具调用。文件不在了而路径不是启动参数点名的,文件来的那层随之撤掉,`Tier::Managed` 给的那层留着。
 - **能写什么。** 任何设置键,和设置文件同一格式,外加 `permissions.disable_bypass`(`true` / `false`)
   与编辑器的 `$schema`。
 - **最高的一层。** 除规则列表外,它写的每个键都是会话拿到的值:压过三层文件、`cli` 层(`agixd --set`)、

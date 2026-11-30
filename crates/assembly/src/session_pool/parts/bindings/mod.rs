@@ -29,30 +29,58 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::{Mutex as AsyncMutex, RwLock as AsyncRwLock};
 
-/// How `restart_required` names the managed settings file.
-const MANAGED: &str = "managed";
-
-/// Where this pool looked for the deployment's managed settings, whether the
-/// file had to be there, and what it found: applied on top of every settings
-/// it loads.
+/// Where this pool looks for the deployment's managed settings, whether the
+/// file has to be there, and what it found last: applied on top of every
+/// settings it loads. Read at start and again on every `config.reload`.
 pub(in crate::session_pool) struct ManagedLayer {
-    pub(in crate::session_pool) path: PathBuf,
-    pub(in crate::session_pool) required: bool,
-    pub(in crate::session_pool) settings: Option<base::permission::ManagedSettings>,
+    path: PathBuf,
+    required: bool,
+    settings: std::sync::RwLock<Option<base::permission::ManagedSettings>>,
 }
 
 impl ManagedLayer {
-    /// Whether the file is not what the pool read at start. A layer that did
-    /// not come from the file — an embedder's `Tier::Managed` source — stays
-    /// while no file appears.
-    fn changed_on_disk(&self) -> bool {
-        match crate::settings_source::read_managed(&self.path, self.required) {
-            Some(now) => self.settings.as_ref() != Some(&now),
-            None => self
-                .settings
-                .as_ref()
-                .is_some_and(|m| m.origin == self.path.display().to_string()),
+    pub(in crate::session_pool) fn new(
+        path: PathBuf,
+        required: bool,
+        settings: Option<base::permission::ManagedSettings>,
+    ) -> Self {
+        Self {
+            path,
+            required,
+            settings: std::sync::RwLock::new(settings),
         }
+    }
+
+    pub(in crate::session_pool) fn current(&self) -> Option<base::permission::ManagedSettings> {
+        self.settings
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Hold `now`, what a read of the file found, and whether that is not
+    /// what was held. A layer that did not come from the file — an
+    /// embedder's `Tier::Managed` source — stays while no file appears.
+    fn hold(&self, now: Option<base::permission::ManagedSettings>) -> bool {
+        let mut held = self
+            .settings
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let next = match now {
+            Some(now) => Some(now),
+            None if held
+                .as_ref()
+                .is_some_and(|m| m.origin == self.path.display().to_string()) =>
+            {
+                None
+            }
+            None => return false,
+        };
+        if *held == next {
+            return false;
+        }
+        *held = next;
+        true
     }
 }
 
@@ -123,10 +151,13 @@ impl Layers {
     }
 
     /// What a read of a pair's files puts above them.
-    fn above_files(&self) -> Above<'_> {
+    fn above_files<'a>(
+        &'a self,
+        managed: &'a Option<base::permission::ManagedSettings>,
+    ) -> Above<'a> {
         Above {
             cli: self.cli.as_ref(),
-            managed: self.managed.settings.as_ref(),
+            managed: managed.as_ref(),
         }
     }
 
@@ -139,10 +170,7 @@ impl Layers {
         } else {
             self.host.apply(loaded)
         };
-        hosted.with_managed(
-            self.managed.settings.clone(),
-            &crate::settings_sections::all(),
-        )
+        hosted.with_managed(self.managed.current(), &crate::settings_sections::all())
     }
 }
 
@@ -237,7 +265,8 @@ pub(in crate::session_pool) fn own_settings_in(
     paths: &dyn crate::config::DaemonPaths,
     layers: &Layers,
 ) -> Arc<LoadedSettings> {
-    if host.paths.workspace.project_root() == Some(cwd) && layers.managed.settings.is_none() {
+    let managed = layers.managed.current();
+    if host.paths.workspace.project_root() == Some(cwd) && managed.is_none() {
         return host;
     }
     let loaded = read_pair(PairRead {
@@ -247,7 +276,7 @@ pub(in crate::session_pool) fn own_settings_in(
         layout: &paths.layout(),
         scene: &host.paths.scope,
         default_model: &host.default_model,
-        above: layers.above_files(),
+        above: layers.above_files(&managed),
     });
     Arc::new(layers.over(loaded, true))
 }
@@ -311,28 +340,30 @@ impl BindingCache {
     }
 
     /// The keys of `settings` read only at start whose value is not what the
-    /// pool was built with, and `managed` when the managed settings file
-    /// changed since.
+    /// pool was built with.
     pub(in crate::session_pool) async fn restart_required(
         &self,
         settings: &settings::Settings,
     ) -> Vec<String> {
-        let mut keys: Vec<String> =
-            settings::keys::read_at_start(settings, &crate::settings_sections::all())
-                .into_iter()
-                .zip(&self.started_with)
-                .filter(|((_, now), (_, then))| now != then)
-                .map(|((key, _), _)| key)
-                .collect();
-        let managed = ManagedLayer {
-            path: self.layers.managed.path.clone(),
-            required: self.layers.managed.required,
-            settings: self.layers.managed.settings.clone(),
-        };
-        if off_the_runtime(move || managed.changed_on_disk()).await {
-            keys.push(MANAGED.into());
-        }
-        keys
+        settings::keys::read_at_start(settings, &crate::settings_sections::all())
+            .into_iter()
+            .zip(&self.started_with)
+            .filter(|((_, now), (_, then))| now != then)
+            .map(|((key, _), _)| key)
+            .collect()
+    }
+
+    /// Read the managed settings file again, and whether the layer changed.
+    /// The caller drops every binding when it did: each was merged with the
+    /// old layer.
+    pub(in crate::session_pool) async fn reread_managed(&self) -> bool {
+        let (path, required) = (
+            self.layers.managed.path.clone(),
+            self.layers.managed.required,
+        );
+        let now =
+            off_the_runtime(move || crate::settings_source::read_managed(&path, required)).await;
+        self.layers.managed.hold(now)
     }
 
     /// The pair's settings read from disk through the one reader, with the
@@ -367,7 +398,7 @@ impl BindingCache {
             scene: scene.to_string(),
             default_model: self.settings.read().await.default_model.clone(),
             cli: self.layers.cli.clone(),
-            managed: self.layers.managed.settings.clone(),
+            managed: self.layers.managed.current(),
         }
     }
 

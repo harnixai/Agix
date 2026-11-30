@@ -3584,8 +3584,8 @@ revision,什么都不写,重读再写即可。锁等满 10 秒 → `SETTINGS_LOC
 ```
 
 `restart_required` 列出只在启动时读的设置(`settings::keys` 表里标了 `read_at_start` 的键:`app.history`、`app.session_cap`、
-`app.session_idle_timeout_secs`、`app.system_proxy`、`app.worker_threads`)里,现在读到的值与这个进程启动时不同的那些;
-managed 设置文件(§10)也只在启动时读,它和启动时读到的不同时列一项 `managed`。这些键在运行中的进程里仍是启动时的值,
+`app.session_idle_timeout_secs`、`app.system_proxy`、`app.worker_threads`)里,现在读到的值与这个进程启动时不同的那些。
+managed 设置文件(§10)不在其中:`config.reload` 会重读它,读到新内容就当即换上、作废全部绑定。这些键在运行中的进程里仍是启动时的值,
 重启之后才生效;改回去之后就不再列出。`config.set` 与 `config.setProvider` 的结果带同一个字段。
 
 `ok` 与 `router_rebuilt` 是**两件事**:配置可以路由得通(`ok: true`)却建不出客户端

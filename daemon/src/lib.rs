@@ -9,7 +9,7 @@ pub use assembly::telemetry_otel;
 pub use assembly::ws;
 pub use assembly::{
     agixd, assemble, config, discovery, doctor, embed, logging, model_router, plugins, rpc, server,
-    session_pool, watch_hub,
+    session_pool, settings_sections, watch_hub,
 };
 
 pub use assembly::{

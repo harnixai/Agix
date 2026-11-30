@@ -53,7 +53,7 @@ impl BindingCache {
             scene.to_string(),
             project.map(Path::to_path_buf),
             self.layers.cli.clone(),
-            self.layers.managed.settings.clone(),
+            self.layers.managed.current(),
         );
         let layout = self.paths.layout();
         off_the_runtime(move || {

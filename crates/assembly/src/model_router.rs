@@ -54,6 +54,18 @@ pub fn build_task_router_with(
     Ok(routed(settings, builtin, factories)?.with_quota(Arc::new(FileQuotaLedger::new(quota_dir))))
 }
 
+/// Whether the providers `settings` describe route and build, in their order.
+/// No key is asked of anyone: every client is built with a placeholder and
+/// thrown away, so a provider's definition is checked without a credential
+/// source ever seeing it.
+pub fn check_routing(
+    settings: &Settings,
+    builtin: &Arc<dyn AnthropicClient>,
+) -> Result<Vec<String>, String> {
+    let factories = model::factory::builtin_registry().with_credentials(Arc::new(Placeholder));
+    Ok(routed(settings, builtin, &factories)?.order().to_vec())
+}
+
 fn routed(
     settings: &Settings,
     builtin: &Arc<dyn AnthropicClient>,
