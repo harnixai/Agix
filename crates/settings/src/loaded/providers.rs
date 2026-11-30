@@ -25,6 +25,7 @@ const PROVIDER_KEYS: &[&str] = &[
     "api",
     "base_url",
     "api_key_env",
+    "auth",
     "models",
     "tiers",
     "quota",

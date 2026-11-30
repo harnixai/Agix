@@ -35,6 +35,7 @@ const CONFIG_FIELDS: &[(&str, &str)] = &[
     ("credentials", "Option<HostCredentials>"),
     ("host_exec", "bool"),
     ("host_secrets", "Vec<String>"),
+    ("model_network", "Option<HostNetwork>"),
 ];
 
 const ERROR_VARIANTS: &[(&str, &str)] = &[

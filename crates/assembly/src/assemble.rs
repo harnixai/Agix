@@ -56,6 +56,10 @@ pub struct Assembly {
     /// the default client when the environment has no key. For a host that
     /// keeps credentials in a vault or keychain rather than on disk.
     pub credentials: Option<Arc<dyn base::interface::credentials::CredentialSource>>,
+    /// The network the `auth: "host"` providers' requests go out through,
+    /// without credentials: the host adds them. Without one, such a provider
+    /// does not route.
+    pub model_network: Option<Arc<dyn base::interface::exec::Network>>,
     /// Where transcripts live.
     pub transcripts: Transcripts,
     /// Over the settings' `app.history` for the store this assembly
@@ -151,7 +155,7 @@ pub async fn pool(
     // does is fail startup loudly on a daemon whose own project's providers
     // do not route, rather than letting every session quietly fall back to
     // the built-in provider.
-    validate_task_router_config(&settings.values, &client)?;
+    validate_task_router_config(&settings.values, &client, assembly.model_network.as_ref())?;
     if matches!(
         settings.values.permissions.mode,
         base::permission::PermissionMode::BypassPermissions
@@ -186,6 +190,7 @@ pub async fn pool(
         config.paths.clone(),
     )
     .credentials(credentials)
+    .model_relay(assembly.model_network.clone())
     .managed_settings(managed_path, required, managed)
     .host_changes(&own_settings_on_disk(config), config)
     .plugins(assembly.plugins)
@@ -295,8 +300,9 @@ fn managed_settings(
 fn validate_task_router_config(
     settings: &settings::Settings,
     client: &Arc<dyn AnthropicClient>,
+    relay: Option<&Arc<dyn base::interface::exec::Network>>,
 ) -> anyhow::Result<()> {
-    let order = crate::model_router::check_routing(settings, client)
+    let order = crate::model_router::check_routing(settings, client, relay)
         .map_err(|e| anyhow::anyhow!("the providers in settings do not route: {e}"))?;
     info!(?order, "model providers");
     Ok(())

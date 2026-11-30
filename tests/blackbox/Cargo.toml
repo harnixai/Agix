@@ -36,6 +36,7 @@ hostile-plugins = { workspace = true }
 # For reading what `session.export` wrote.
 zip = { workspace = true }
 async-trait = { workspace = true }
+futures = { workspace = true }
 
 [features]
 # The live tier: cases that talk to a real model, with the credentials in the

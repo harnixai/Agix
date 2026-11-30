@@ -134,7 +134,7 @@ pub(in crate::session_pool) struct BindingCache {
     watch: Watching,
     /// The host's skill directories of every session in memory.
     host_dirs: HostDirTable,
-    credentials: Arc<dyn base::interface::credentials::CredentialSource>,
+    access: crate::model_router::ProviderAccess,
     /// The client a pair with no provider configured talks through.
     client: Arc<dyn AnthropicClient>,
     paths: Arc<dyn crate::config::DaemonPaths>,
@@ -234,7 +234,7 @@ impl BindingCache {
         settings: Arc<LoadedSettings>,
         layers: Layers,
         watch: Option<WatchHub>,
-        credentials: Arc<dyn base::interface::credentials::CredentialSource>,
+        access: crate::model_router::ProviderAccess,
         client: Arc<dyn AnthropicClient>,
         paths: Arc<dyn crate::config::DaemonPaths>,
         cwd: PathBuf,
@@ -257,7 +257,7 @@ impl BindingCache {
                 own: std::sync::Mutex::new(Vec::new()),
             },
             host_dirs: HostDirTable::default(),
-            credentials,
+            access,
             client,
             paths,
             cwd,
@@ -361,9 +361,9 @@ impl BindingCache {
     ) -> (LoadedSettings, binding::RoutingReport) {
         let own = self.is_own_pair(Some(project), scene).await;
         let loaded = self.layers.over(loaded, own);
-        let (client, credentials) = (self.client.clone(), self.credentials.clone());
+        let (client, access) = (self.client.clone(), self.access.clone());
         off_the_runtime(move || {
-            let (_, routing) = binding::resolve_router(&loaded, None, &client, &credentials);
+            let (_, routing) = binding::resolve_router(&loaded, None, &client, &access);
             (loaded, routing)
         })
         .await
@@ -376,9 +376,12 @@ impl BindingCache {
         provider_id: &str,
         config: &base::provider::ProviderConfig,
     ) -> bool {
-        self.credentials
-            .api_key(provider_id, config)
-            .is_ok_and(|key| !key.is_empty())
+        config.auth == base::provider::ProviderAuth::Host
+            || self
+                .access
+                .credentials
+                .api_key(provider_id, config)
+                .is_ok_and(|key| !key.is_empty())
     }
 
     /// The key the credential source provider clients are built with yields
@@ -388,7 +391,12 @@ impl BindingCache {
         provider_id: &str,
         config: &base::provider::ProviderConfig,
     ) -> Result<base::interface::credentials::Secret, String> {
-        self.credentials.api_key(provider_id, config)
+        if config.auth == base::provider::ProviderAuth::Host {
+            return Err(
+                "the embedder adds this provider's credentials; the engine holds none".into(),
+            );
+        }
+        self.access.credentials.api_key(provider_id, config)
     }
 
     /// Whether `(project_root, scene_id)` is this daemon's own pair.
@@ -440,10 +448,10 @@ impl BindingCache {
 
         let (watch, unwatched_settings) = self.watch_tiers_of(&settings, &key);
         let last_good = self.last_good_router(&key, settings.trust()).await;
-        let (contributions, client, credentials) = (
+        let (contributions, client, access) = (
             self.plugins.contributions(),
             self.client.clone(),
-            self.credentials.clone(),
+            self.access.clone(),
         );
         let built = Arc::new(
             off_the_runtime(move || ProjectBinding {
@@ -455,7 +463,7 @@ impl BindingCache {
                     watch,
                     &client,
                     last_good,
-                    &credentials,
+                    &access,
                 )
             })
             .await,
@@ -758,7 +766,7 @@ impl BindingCache {
             vec![],
             &self.client,
             None,
-            &self.credentials,
+            &self.access,
         )
     }
 

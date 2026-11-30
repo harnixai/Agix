@@ -3,9 +3,14 @@
 pub mod exec {
     //! 工具与引擎碰机器的四个执行层契约；`ExecProviders::in_process()` 是不碰机器的一套。
 
+    pub use ::base::interface::exec::ExecError;
     pub use ::base::interface::exec::ExecProviders;
     pub use ::base::interface::exec::FileSystem;
+    pub use ::base::interface::exec::HttpRequest;
+    pub use ::base::interface::exec::HttpResponse;
+    pub use ::base::interface::exec::HttpStream;
     pub use ::base::interface::exec::Network;
+    pub use ::base::interface::exec::Origin;
     pub use ::base::interface::exec::Process;
     pub use ::base::interface::exec::Sandbox;
 }

@@ -866,6 +866,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "demo-rust-plugin",
+ "futures",
  "hostile-plugins",
  "libc",
  "mcp-oauth-mock",

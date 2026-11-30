@@ -14,6 +14,7 @@ pub(crate) struct SessionPoolBuilder {
     history_store: Option<Arc<dyn history::store::HistoryStore>>,
     paths: Arc<dyn crate::config::DaemonPaths>,
     credentials: Arc<dyn base::interface::credentials::CredentialSource>,
+    model_relay: Option<Arc<dyn base::interface::exec::Network>>,
     managed: Option<ManagedLayer>,
     cli_settings: Option<serde_json::Value>,
     host_overrides: HostOverrides,
@@ -48,6 +49,7 @@ impl SessionPool {
             history_store,
             paths,
             credentials: Arc::new(base::interface::credentials::ConfigCredentials),
+            model_relay: None,
             managed: None,
             cli_settings: None,
             host_overrides: HostOverrides::default(),
@@ -68,6 +70,15 @@ impl SessionPoolBuilder {
         credentials: Arc<dyn base::interface::credentials::CredentialSource>,
     ) -> Self {
         self.credentials = credentials;
+        self
+    }
+
+    /// Send the `auth: "host"` providers' requests through `relay`.
+    pub(crate) fn model_relay(
+        mut self,
+        relay: Option<Arc<dyn base::interface::exec::Network>>,
+    ) -> Self {
+        self.model_relay = relay;
         self
     }
 
@@ -171,7 +182,10 @@ impl SessionPoolBuilder {
             settings,
             layers,
             watch,
-            self.credentials,
+            crate::model_router::ProviderAccess {
+                credentials: self.credentials,
+                relay: self.model_relay,
+            },
             self.client,
             paths,
             self.cwd,

@@ -234,6 +234,11 @@ pub struct ProviderConfig {
     /// settings file names it, unless `sandbox.env.allow` does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key_env: Option<String>,
+    /// `host`: the engine holds no key for it and asks none of anyone; its
+    /// requests go out without credentials through the network the embedder
+    /// gave (`EmbedConfig.model_network`), which adds them. Default `key`.
+    #[serde(default, skip_serializing_if = "ProviderAuth::is_key")]
+    pub auth: ProviderAuth,
     /// The models this provider serves, each an id or an object with what
     /// the engine should know about it. Empty accepts any id. Not fetched
     /// from the provider — `config.listModels` does that, on request.
@@ -252,6 +257,26 @@ pub struct ProviderConfig {
     #[serde(skip)]
     #[schemars(skip)]
     pub builtin: bool,
+}
+
+/// Who puts a provider's credentials on its requests.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "lowercase")]
+#[non_exhaustive]
+pub enum ProviderAuth {
+    /// The engine, with the key its credential source gives.
+    #[default]
+    Key,
+    /// The embedder, on the way out.
+    Host,
+}
+
+impl ProviderAuth {
+    pub fn is_key(&self) -> bool {
+        *self == Self::Key
+    }
 }
 
 /// One entry of a provider's `models`.

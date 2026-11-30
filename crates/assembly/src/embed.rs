@@ -123,6 +123,24 @@ pub struct EmbedConfig {
     /// covers one every command needs (`PATH`, `HOME`, the locale), fails the
     /// start with [`EmbedError::InvalidHostSecret`].
     pub host_secrets: Vec<String>,
+    /// The network the requests of the providers whose entry says
+    /// `"auth": "host"` go out through. The engine asks no credential source
+    /// for them and takes every credential header off their requests; this
+    /// network adds the key on the way out, judging by the request's URL,
+    /// and streams the answer back. A provider like that does not route
+    /// without it.
+    pub model_network: Option<HostNetwork>,
+}
+
+/// The host's network for its relayed providers, as
+/// [`EmbedConfig::model_network`] holds it.
+#[derive(Clone)]
+pub struct HostNetwork(pub Arc<dyn base::interface::exec::Network>);
+
+impl std::fmt::Debug for HostNetwork {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HostNetwork")
+    }
 }
 
 /// The host's credential source, as [`EmbedConfig::credentials`] holds it.
@@ -158,6 +176,7 @@ impl EmbedConfig {
             credentials: None,
             host_exec: false,
             host_secrets: Vec::new(),
+            model_network: None,
         }
     }
 
@@ -337,6 +356,7 @@ impl Embedded {
                 host_plugins: config.plugins.clone(),
                 js_libs: config.js_libs.clone(),
                 credentials: config.credentials.as_ref().map(|c| c.0.clone()),
+                model_network: config.model_network.as_ref().map(|n| n.0.clone()),
                 ..Default::default()
             },
         )

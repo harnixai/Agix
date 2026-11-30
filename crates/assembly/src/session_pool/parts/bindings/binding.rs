@@ -81,10 +81,9 @@ impl ProjectBinding {
         watch: Vec<crate::watch_hub::WatchToken>,
         client: &Arc<dyn AnthropicClient>,
         last_good_router: Option<Arc<model::routing::ProviderSet>>,
-        credentials: &Arc<dyn base::interface::credentials::CredentialSource>,
+        access: &crate::model_router::ProviderAccess,
     ) -> Self {
-        let (task_router, routing) =
-            resolve_router(&settings, last_good_router, client, credentials);
+        let (task_router, routing) = resolve_router(&settings, last_good_router, client, access);
         let modules = crate::modules::ProjectModules::build(&settings, plugins);
         let commands = modules.commands();
         Self {
@@ -248,17 +247,17 @@ pub(in crate::session_pool) fn resolve_router(
     loaded: &LoadedSettings,
     last_good: Option<Arc<model::routing::ProviderSet>>,
     client: &Arc<dyn AnthropicClient>,
-    credentials: &Arc<dyn base::interface::credentials::CredentialSource>,
+    access: &crate::model_router::ProviderAccess,
 ) -> (Arc<model::routing::ProviderSet>, RoutingReport) {
     let mut report = RoutingReport::default();
     if let Err(e) = loaded.values.routing() {
         report.error = Some(e);
     } else {
         let quota_dir = loaded.paths.global_data_dir.join(base::paths::entry::QUOTA);
-        match crate::model_router::build_task_router(
+        match crate::model_router::build_routes(
             &loaded.values,
             client,
-            credentials,
+            access,
             &loaded.paths.layout,
             quota_dir,
         ) {

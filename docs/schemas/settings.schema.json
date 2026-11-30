@@ -639,6 +639,21 @@
       },
       "type": "object"
     },
+    "ProviderAuth": {
+      "description": "Who puts a provider's credentials on its requests.",
+      "oneOf": [
+        {
+          "const": "key",
+          "description": "The engine, with the key its credential source gives.",
+          "type": "string"
+        },
+        {
+          "const": "host",
+          "description": "The embedder, on the way out.",
+          "type": "string"
+        }
+      ]
+    },
     "ProviderConfig": {
       "additionalProperties": false,
       "description": "One entry of `providers`.",
@@ -656,6 +671,10 @@
             "string",
             "null"
           ]
+        },
+        "auth": {
+          "$ref": "#/$defs/ProviderAuth",
+          "description": "`host`: the engine holds no key for it and asks none of anyone; its\nrequests go out without credentials through the network the embedder\ngave (`EmbedConfig.model_network`), which adds them. Default `key`."
         },
         "base_url": {
           "description": "Required for `openai_chat`; `anthropic` without one uses Anthropic's\nown API, `openai_responses` OpenAI's.",
