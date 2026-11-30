@@ -275,6 +275,9 @@ pub const CAPABILITIES: &[&str] = &[
     "config_explain",
     "compact_events",
     "prompt_append_blocks",
+    "host_tool_long",
+    "builtin_descriptions",
+    "managed_reload",
 ];
 
 /// Reported only on a connection the embedder handed over, when it opened
@@ -290,6 +293,7 @@ pub fn capabilities() -> Vec<&'static str> {
         out.push("prompt_task");
         out.push("task_model");
         out.push("agent_token_budget");
+        out.push("agent_writes");
     }
     if crate::session_pool::MCP_COMPILED {
         out.push("mcp_call");
@@ -309,6 +313,7 @@ pub fn capabilities() -> Vec<&'static str> {
         out.push("plugin_functions");
         out.push("plugin_call_long");
         out.push("plugin_call_hooks");
+        out.push("plugin_call_limits");
     }
     out
 }

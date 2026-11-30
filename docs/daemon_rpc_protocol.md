@@ -859,6 +859,7 @@ tab 不能拖住 turn,也不能拖住其他正在看的 tab。被取消的一方
 | `host_agents` | 有 `session.startAgent`,宿主不经模型在会话下起子 Agent;子 Agent 任务带 `usage`、`structured_output`、`detail.tag`(§6.3) |
 | `task_model` | 子 Agent 与团队成员的任务 `detail` 带 `model` / `provider`(登记时是预测,每次调用后按实际改写,经 `task_updated` 推出);`step_end` 带 `served`;侧链的 `session.get` 带 `model` / `provider`(§6.3、§7) |
 | `agent_token_budget` | `session.startAgent` 收 `token_budget`:子 Agent 自己的 token 上限,挂在会话的上限下面;用完时任务以 `failed`、`error: "budget_exceeded: …"` 结束(§4.8、§6.3) |
+| `agent_writes` | `session.startAgent` 收 `writes`:子 Agent 的文件工具只写这些 glob,沙箱命令只写它们的固定前缀(§6.3);没有这一项的引擎会忽略 `writes`,宿主不能当它收紧了 |
 | `subagent_provider` | 子 Agent 可以有自己的 provider:`session.startAgent`、`Agent` 工具与 agent 类型收 `provider`,有确定归属的模型 id 从它的归属起(§6.3) |
 | `plugin_call_long` | `plugin.call` 的 `timeout_ms` 至多 600000(缺省仍 120000),这次运行的时限就是宿主给的值;模型调的插件命令仍是两分钟(§6.3) |
 | `prompt_task` | 子 Agent 发起的 `prompt` 帧(三种 `prompt_type`)带 `task_id` 与 `agent_session_id`;子 Agent 里的权限询问带 `tool_use_id`(§7 `prompt`) |
@@ -887,6 +888,9 @@ tab 不能拖住 turn,也不能拖住其他正在看的 tab。被取消的一方
 | `config_explain` | 有 `config.explain`:一个设置键为什么是现在这个值,逐层列出值与结局(§6.4) |
 | `compact_events` | 每次改写历史的压缩都有首尾两帧:动手前一帧 `compact_started`,压成了以 `compact` 收尾,没压成以 `compact_ended` 收尾;子 Agent 的经 `subagent_progress` 转出(§7.1) |
 | `prompt_append_blocks` | `prompt.append`(`options.settings`、`session.setPrompt`、设置文件)也收 `[{"name","text"}]`:每项一个系统块,`tokens` 各算各的。块名与 origin 按给出这个值的那一层:宿主给的(`options.settings`、`session.setPrompt`、`agixd --set` / 嵌入的 `EmbedConfig.settings`)是 `host.<name>`,`session.inspectContext` 的 `origin` 为 `{"host":"<name>"}`,`session.call` 的为 `host:<name>`;设置文件(global / scene / project,含 managed)给的是 `config.<name>`、`{"config":"<name>"}`、`config:<name>`(§6.3) |
+| `host_tool_long` | `options.host_tools` 与 `daemon.setHostTools` 的 `timeout_ms` 至多 1860000(以前 600000) |
+| `builtin_descriptions` | `scene.list` 与 `commands.list` 里内置的条目带 `descriptions`(`en`、`zh-CN` 两版说明) |
+| `managed_reload` | `config.reload` 重读 managed 设置文件,读到新内容当即换上;`restart_required` 不再列 `managed`(§10) |
 | `mcp_oauth_jwt` | 这个构建能用 `oauth.private_key_jwt`(feature `mcp-oauth-jwt`);没有这一项的构建,配了 `private_key_jwt` 的 MCP server 连接时报明确的错(`docs/mcp_auth.md`) |
 | `mcp_call` | 有 `mcp.tools` / `mcp.callTool` / `mcp.cancel`:宿主不经会话列出并调用一对 (项目, 场景) 或一个会话已连着的 MCP server 的工具,走与会话里同一条工具管线;不带会话的调用问连接登记的 hook 时帧带 `mcp_call:{server,tool,run_id?}`;每次调用发 `daemon.event` `mcp_tool_called`(§6.5、§7.6、§8)。只在编入 `mcp` 模块的构建里有 |
 | `ptc` | 这个构建带 `RunCode`,模型能写程序调本会话的工具(`docs/ptc.md`) |
@@ -895,6 +899,7 @@ tab 不能拖住 turn,也不能拖住其他正在看的 tab。被取消的一方
 | `plugin_functions` | 有 `plugin.functions` / `plugin.call` / `plugin.cancel`:宿主按名字调包的 `[[function]]`,拿回结构化结果(§6.5、`docs/runext.md` §12) |
 | `host_exec` | 有 `exec.run` / `exec.cancel`:宿主自己的命令在引擎的沙箱里跑,不经模型、不问权限、不进会话(§6.9)。**只在嵌入方经 `Embedded::serve_stream` 交来的连接上、且装配时打开了 `EmbedConfig.host_exec` 才报**;别的连接上没有这一项,也没有这两个方法 |
 | `plugin_call_hooks` | 不带会话的 `plugin.call` 也问连接登记的 hook:`hook_call` 帧发给登记者,`session_id` 是这次调用的临时会话,帧带 `plugin_call:{function,run_id?}`,用 `session.respondHook` 回答(§6.1 `daemon.setHooks`、§6.5 `plugin.call`、§7.6) |
+| `plugin_call_limits` | `plugin.call` 收 `network:false` 与 `deny_read`,只收紧这次调用和它的子调用(§6.3);没有这一项的引擎会忽略它们 |
 
 #### `daemon.status`
 

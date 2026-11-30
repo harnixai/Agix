@@ -849,6 +849,15 @@ engine.shutdown().await;
 
 守卫 `tests/guards/tests/embed_surface.rs` 钉着这三个类型的字段、变体和方法签名；这里每条都对应其中的一次变化。
 
+- **0.4.7**（相对 0.4.6；协议版本 5；详见 `upgrading-0.4.md`「0.4.7」）
+  - **managed 层（#118 #119 #120）。** 启动时的路由校验用套了 managed 层的设置、不再向 `CredentialSource` 要钥；`model_router::check_routing(settings, builtin, relay)` 是这一步，只回答「路由得通、建得出」。`config.reload` 重读 managed 文件，`SettingsReloaded.restart_required` 不再有 `managed`。新增 `agix::settings::{check_managed, check_providers}`（即 `settings::managed::{check, check_providers}`，按本构建的设置段，与读 managed 文件同一套检查）；`daemon` 多导出 `settings_sections`。
+  - **嵌入方的密钥变量（#117）。** `EmbedConfig.host_secrets: Vec<String>`（名字或 `PREFIX*`），`EmbedError::InvalidHostSecret { pattern, reason }`；库式用法 `base::interface::exec::env::hold_back_host_secrets(pattern) -> Result<(), String>`。`hold_back_credential` 不再收带 `*` 的名字。
+  - **插件调用的收紧（#122）。** `HostToolRunner::run` 的第三个参数由 `Vec<PermissionRule>` 改为 `HostCallLimits { rules, cut_network }`（`base::interface::plugin_call`），实现或调用它的要改；`PluginCall` 多 `cut_network: bool` 与 `deny_read: Vec<PathBuf>`（`PluginCall::new` 给缺省）。
+  - **子 Agent 的写入白名单（#123）。** `DelegateRequest.writes: Option<Vec<String>>`（`DelegateRequest::new` 给 `None`）；`SandboxSettings.writable_only: Option<Vec<PathBuf>>`，按字段构造 `SandboxSettings` 的要补；`SessionConfig::with_writable_only`；`permissions::write_scope::WriteScope::{of_host, fixed_prefixes}`。
+  - **宿主工具时限（#126）。** `HostToolDecl::MAX_TIMEOUT` 由 600 秒改为 1860 秒。
+  - **内置说明两版（#124）。** `SceneSummary.descriptions` 与 `CommandInfo.descriptions`（`Option<Descriptions>`，`Descriptions` 是 locale 到文本的 `BTreeMap`），按字段构造的要补。
+  - **模型请求经嵌入方中继（#121）。** `ProviderConfig.auth: ProviderAuth`（`Key` 缺省 / `Host`，非穷举；`agix::settings::ProviderAuth`），按字段构造 `ProviderConfig` 的要补；`EmbedConfig.model_network: Option<HostNetwork>`（`agix::embed::HostNetwork`）与 `Assembly::model_network`；`model_router::{ProviderAccess, build_routes}`，`build_task_router` 不变、不带中继。`agix::contracts::exec` 补齐实现 `Network` 要的 `ExecError`、`HttpRequest`、`HttpResponse`、`HttpStream`、`Origin`。
+  - **依赖（#127）。** `zip` 升到 9，MSRV 升到 1.89。
 - **0.4.5**（相对 0.4.4；协议版本 5）
   - **嵌入方的沙箱执行（#112）。** 新增 `EmbedConfig.host_exec: bool`（缺省 `false`）；打开后 `serve_stream` 的连接上有 `exec.run` / `exec.cancel` 与能力位 `host_exec`（协议 §6.9、错误码 `EXEC_REFUSED`）。库式用法：`SessionPool::host_exec(HostExec, CancellationToken) -> Result<HostExecResult, PoolError>`，`PoolError::ExecRefused`。`base::interface::exec::ExitStatus` 多公有字段 `signal: Option<i32>`，按字段构造的要补；新增 `platform::{capture_bounded, drain_bounded, BoundedCapture}`。
   - **沙箱包装程序按绝对路径启动。** `Bash`、监视器、引擎自己的 git 与 `exec.run` 一样：macOS 是 `/usr/bin/sandbox-exec`，Linux 的外层 `sh` 取系统目录里的那个、`bwrap` 取本进程 `PATH` 上找到的绝对路径，命令自己的环境里的 `PATH` 不再决定跑哪个包装程序；比对 `Confined::spec.program` 的要改。

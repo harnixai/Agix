@@ -1,7 +1,7 @@
 # 升级到 0.4
 
 给建在 Agix 上的应用(经 JSON-RPC 连 `agixd` 的,或经 `agix` crate 嵌入的)看的:从 0.3.20 及更早升到 0.4.0
-要改什么,末尾有 0.4.2、0.4.3 的新增。0.3.21 重排了设置文件,0.4.0 改了会话选项、协议与预算;两版都不做兼容,旧写法不再生效。
+要改什么,末尾有 0.4.2、0.4.3、0.4.4、0.4.7 的新增。0.3.21 重排了设置文件,0.4.0 改了会话选项、协议与预算;两版都不做兼容,旧写法不再生效。
 
 逐个类型、逐个函数的变化在 [`agix-sdk.md`](agix-sdk.md)「迁移说明」的 0.3.21、0.4.0 两条;协议的完整说明
 在 [`daemon_rpc_protocol.md`](daemon_rpc_protocol.md)。
@@ -488,3 +488,41 @@ server 不可调用时是新错误码 `MCP_SERVER_UNAVAILABLE`(-32029),`data: {s
   `McpToolHints.open_world`、`McpCallResult.raw_content` 是新字段(按字段构造的要补),`McpManager::tool_adapters()` 返回
   `Vec<Arc<dyn Tool>>`;新增 `SessionPool::mcp_tools` / `call_mcp_tool`、`PoolError::McpServerUnavailable`、
   `DaemonEvent::McpToolCalled`。
+
+## 0.4.7
+
+协议版本不变(仍是 5)。新增能力位 `agent_writes`、`plugin_call_limits`、`host_tool_long`、`builtin_descriptions`、
+`managed_reload`;用到的应用先查 `daemon.ping` 的 `capabilities`——**没有这一项的引擎会悄悄忽略对应的新参数**,
+收紧类的参数(`writes`、`network`、`deny_read`)尤其不能想当然。Rust 侧的类型变化见 `agix-sdk.md`「迁移说明」0.4.7。
+
+### managed 层(#118 #119 #120,`managed_reload`)
+
+- 启动校验看的是套了 managed 层的设置,和会话用的是同一份;启动期间不再向 `CredentialSource` 要任何钥。设置文件里
+  某个 provider 写坏了、managed 层用同 id 给了正确定义时,引擎照常起来。
+- `config.reload` 重读 managed 文件(路径仍只来自 `--managed-settings` / `EmbedConfig.managed_settings`):内容变了就换上并
+  作废全部绑定,新会话与下一轮重建的会话都按新层;新文件读不懂照旧整层作废、拒绝工具调用。`restart_required` 不再列
+  `managed`。**行为变化**:以前改了 managed 文件要重启才生效。
+- 写 managed 层之前可以先用 `agix::settings::check_managed(&value)` 验,与读文件同一套检查。
+
+### 嵌入方的密钥变量(#117)
+
+`EmbedConfig.host_secrets` 列出本进程里存着宿主密钥的环境变量(名字或 `PREFIX*`):引擎起的命令(`Bash`、`Monitor`、
+命令 hook、MCP stdio server)不继承,`sandbox.env.allow` 点名了才给。盖住 `PATH`、`HOME`、locale 等变量的写法让 `start` 失败。
+
+### 插件调用与子 Agent 的收紧(#122 #123,`plugin_call_limits`、`agent_writes`)
+
+- `plugin.call` 收 `network:false`(子调用里沙箱命令断网,`WebFetch` / `WebSearch` 被拒;沙箱托不住时要跑命令的子调用
+  被拒)与 `deny_read`(绝对路径,文件工具与沙箱命令都读不到)。
+- `session.startAgent` 收 `writes`(glob 白名单):文件工具只写这些地方、之外的直接拒;沙箱命令只写各 glob 的固定前缀与
+  自己的 `TMPDIR`。沙箱关着时命令不受这一条约束。
+
+### 其他
+
+- 宿主工具的 `timeout_ms` 上限 600000 → 1860000(`host_tool_long`,#126)。
+- `scene.list`、`commands.list` 里内置条目多 `descriptions: {en, zh-CN}`(`builtin_descriptions`,#124)。
+- 会话自动命名不再写死中文:用会话的 `prompt.language`,没设时随对话的语言(#125)。**行为变化**:英文会话不再得到中文标题;
+  录下的命名请求文本变了,依赖它的回放要重录。
+- provider 可以写 `"auth": "host"`,配合 `EmbedConfig.model_network`:引擎不为它持钥,请求去掉凭据头后经嵌入方的网络发出,
+  由嵌入方按 URL 补钥(#121)。没给网络时这样的 provider 让启动失败。
+- `zip` 升到 9,构建要 Rust 1.89(#127);插件包里的符号链接条目整包拒绝,与会话导入一致。
+
