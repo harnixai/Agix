@@ -557,7 +557,7 @@ impl SeenRequest {
             Purpose::MemoryExtract
         } else if marked("You are an information-extraction assistant") {
             Purpose::WebFetch
-        } else if marked("标题生成器") {
+        } else if marked("concise title generator") {
             Purpose::Title
         } else {
             Purpose::Other

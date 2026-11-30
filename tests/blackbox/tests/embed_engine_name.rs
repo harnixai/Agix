@@ -93,7 +93,10 @@ async fn a_named_engine_is_the_global_the_errors_and_the_project_directory() -> 
     let embedded = Embedded::start(config).await?;
     let mut client = connect(&embedded);
 
-    stub.script_when("标题生成器", (0..4).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..4).map(|_| Reply::text("a title")),
+    );
     stub.script_when(
         MAIN,
         [

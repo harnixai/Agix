@@ -165,7 +165,10 @@ async fn a_command_that_uses_the_hosts_library_calls_it_and_others_do_not_have_i
     .await?;
     assert_eq!(plain["result"]["success"], true, "{plain}");
 
-    stub.script_when("标题生成器", (0..8).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..8).map(|_| Reply::text("a title")),
+    );
     stub.script_when(
         MAIN,
         [

@@ -64,7 +64,7 @@ async fn cursor_rules_import_into_agents_md_and_reach_the_model() -> anyhow::Res
         .expect("the rule file");
     assert!(rule.contains("CURSOR-MDC-RULE"), "{rule}");
 
-    stub.script_when("标题生成器", [Reply::text("title")]);
+    stub.script_when("concise title generator", [Reply::text("title")]);
     let session = run.session().await?;
     stub.script([Reply::text("noted")]);
     run.turn(&session, "hello").await?;

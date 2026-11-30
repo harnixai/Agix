@@ -25,7 +25,10 @@ async fn a_responses_provider_runs_a_tool_round_and_reports_usage() -> anyhow::R
         }))
         .start()
         .await?;
-    stub.script_when("标题生成器", (0..4).map(|_| Reply::responses_text("title")));
+    stub.script_when(
+        "concise title generator",
+        (0..4).map(|_| Reply::responses_text("title")),
+    );
     let session = run.session().await?;
     run.write_file("note.txt", "RESPONSES-FILE-BODY\n")?;
     let path = run.project.join("note.txt").to_string_lossy().to_string();

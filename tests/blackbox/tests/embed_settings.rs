@@ -100,7 +100,10 @@ async fn session_on(
 #[tokio::test(flavor = "multi_thread")]
 async fn the_embedders_settings_hold_over_every_pairs_files() -> anyhow::Result<()> {
     let stub = ProviderStub::start().await?;
-    stub.script_when("标题生成器", (0..4).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..4).map(|_| Reply::text("a title")),
+    );
     let root = root(&stub)?;
     std::fs::create_dir_all(root.other.join(".agix"))?;
     std::fs::write(
@@ -174,7 +177,10 @@ async fn settings_no_setting_takes_are_refused_at_start() -> anyhow::Result<()> 
 async fn app_session_cap_in_the_embedders_settings_holds_the_engine_to_one_session(
 ) -> anyhow::Result<()> {
     let stub = ProviderStub::start().await?;
-    stub.script_when("标题生成器", (0..2).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..2).map(|_| Reply::text("a title")),
+    );
     let root = root(&stub)?;
     let embedded = Embedded::start(config(&root, json!({"app": {"session_cap": 1}}))).await?;
     let mut client = connect(&embedded);

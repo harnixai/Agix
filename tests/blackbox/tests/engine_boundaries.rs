@@ -55,7 +55,7 @@ fn delegation(sub_answer: &str, parent_answer: &str) -> Vec<Reply> {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_recording_replays_a_turn_and_its_sub_agent_without_the_model() -> anyhow::Result<()> {
     let stub = ProviderStub::start().await?;
-    stub.script_when("标题生成器", [Reply::text("recorded title")]);
+    stub.script_when("concise title generator", [Reply::text("recorded title")]);
     let mut run = stubbed("recorder", &stub).start().await?;
     let dir = run.world.root().join("recordings");
     std::fs::create_dir_all(&dir)?;
@@ -429,7 +429,7 @@ async fn a_chat_stream_closed_without_an_end_marker_marks_the_turn_truncated() -
         .start()
         .await?;
     stub.script_when(
-        "标题生成器",
+        "concise title generator",
         (0..4).map(|_| Reply::chat(vec![chat_text("title", Some("stop"))], true)),
     );
     let session = run.session().await?;

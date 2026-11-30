@@ -154,7 +154,10 @@ async fn run(product: Option<&str>, project_dir: &str) -> anyhow::Result<Seen> {
     let started = call(&mut client, "mcp.auth.start", json!({ "server": "docs" })).await?;
     anyhow::ensure!(started["authorize_url"].is_string(), "{started}");
 
-    stub.script_when("标题生成器", (0..4).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..4).map(|_| Reply::text("a title")),
+    );
     stub.script_when(
         MAIN,
         [

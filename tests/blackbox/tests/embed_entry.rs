@@ -10,7 +10,7 @@ use daemon::embed::{EmbedConfig, EmbedError, Embedded};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
-const TITLE_NEEDLE: &str = "标题生成器";
+const TITLE_NEEDLE: &str = "concise title generator";
 
 /// A process runs at most one named instance: the cases that start one take
 /// turns.

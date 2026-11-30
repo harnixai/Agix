@@ -12,7 +12,7 @@ use blackbox::{LiveConfig, LiveRun, LiveRunBuilder, ProviderStub, Purpose, Reply
 use rpc_client::ToolCallReply;
 use serde_json::{json, Value};
 
-const TITLE_MARK: &str = "标题生成器";
+const TITLE_MARK: &str = "concise title generator";
 const WAIT: Duration = Duration::from_secs(30);
 
 fn stubbed(name: &str, stub: &ProviderStub) -> LiveRunBuilder {

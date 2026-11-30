@@ -113,7 +113,10 @@ async fn no_tool_and_no_sandboxed_command_writes_a_host_package_in_the_project(
             Reply::text("HOST-PACKAGE-DONE"),
         ],
     );
-    stub.script_when("标题生成器", (0..4).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..4).map(|_| Reply::text("a title")),
+    );
     let session = client
         .session_create(json!({ "options": { "attended": false } }))
         .await?;

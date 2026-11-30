@@ -164,7 +164,10 @@ async fn a_project_keeps_its_local_data_in_state_and_the_model_writes_only_its_w
         );
         replies.push(Reply::text("STATE-DONE"));
         stub.script_when(MARK, replies);
-        stub.script_when("标题生成器", (0..4).map(|_| Reply::text("a title")));
+        stub.script_when(
+            "concise title generator",
+            (0..4).map(|_| Reply::text("a title")),
+        );
 
         let session = client
             .session_create(json!({ "options": { "attended": false } }))

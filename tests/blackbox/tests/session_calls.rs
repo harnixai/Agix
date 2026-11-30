@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 fn stubbed(name: &str, stub: &ProviderStub) -> LiveRunBuilder {
     stub.script_when(
-        "标题生成器",
+        "concise title generator",
         (0..8).map(|i| Reply::text(format!("title {i}"))),
     );
     LiveRun::builder(name).config(LiveConfig::for_endpoint(

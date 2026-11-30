@@ -61,7 +61,7 @@ async fn turn_max_model_calls_ends_a_turn_that_keeps_calling_tools() -> anyhow::
     )
     .start()
     .await?;
-    stub.script_when("标题生成器", [Reply::text("title")]);
+    stub.script_when("concise title generator", [Reply::text("title")]);
     let session = run.session().await?;
     stub.script((0..6).map(|i| todo_call(&format!("t{i}"), &format!("step {i}"))));
 
@@ -87,7 +87,7 @@ async fn prompt_override_replaces_the_whole_system_prompt() -> anyhow::Result<()
     )
     .start()
     .await?;
-    stub.script_when("标题生成器", [Reply::text("title")]);
+    stub.script_when("concise title generator", [Reply::text("title")]);
     let session = run.session().await?;
     stub.script([Reply::text("answered")]);
     run.turn(&session, "hello").await?;
@@ -139,7 +139,7 @@ async fn second_overlaps_first_of(
 ) -> anyhow::Result<bool> {
     let stub = ProviderStub::start().await?;
     let mut run = stubbed(name, &stub, settings).start().await?;
-    stub.script_when("标题生成器", [Reply::text("title")]);
+    stub.script_when("concise title generator", [Reply::text("title")]);
     let session = run.session().await?;
     stub.script_when(LEAD, [fan_out, Reply::text("both done")]);
     stub.script_when(

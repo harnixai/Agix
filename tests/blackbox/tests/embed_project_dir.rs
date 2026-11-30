@@ -181,7 +181,10 @@ fn answer_prompts(embedded: &Embedded, session: &str) -> Arc<Mutex<Vec<String>>>
 }
 
 fn routine_replies(stub: &ProviderStub) {
-    stub.script_when("标题生成器", (0..8).map(|_| Reply::text("a title")));
+    stub.script_when(
+        "concise title generator",
+        (0..8).map(|_| Reply::text("a title")),
+    );
     stub.script_when(
         "Return only a JSON array of memories",
         (0..8).map(|_| Reply::text("[]")),

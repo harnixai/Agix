@@ -10,7 +10,7 @@ use blackbox::{
 };
 use serde_json::{json, Value};
 
-const TITLE_NEEDLE: &str = "标题生成器";
+const TITLE_NEEDLE: &str = "concise title generator";
 const SUMMARY_NEEDLE: &str = "You are compacting an AI coding agent's conversation";
 
 /// The stub, serving sessions under a model name of the case's choosing.

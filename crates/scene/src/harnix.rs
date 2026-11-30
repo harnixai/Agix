@@ -58,8 +58,10 @@ pub fn spec() -> SceneSpec {
     s.path_style = PathStyle::Relative;
     s.token_budget = TokenBudget::new(150_000, 15);
     s.reminders = vec![Reminder::GitStatus];
-    s.session_naming =
-        Some("用 3-5 个词概括以下对话的主题，只输出标题不要任何解释：\n{first_message}".into());
+    s.session_naming = Some(
+        "Summarize the topic of this conversation in 3-5 words; output only the title:\n{first_message}"
+            .into(),
+    );
     s
 }
 

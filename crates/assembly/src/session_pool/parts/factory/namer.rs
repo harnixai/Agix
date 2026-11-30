@@ -1,4 +1,4 @@
-//! 会话首轮命名找谁：项目配了 `title` 路由就走它，否则走会话的对话模型。
+//! 会话首轮命名找谁：项目配了 `title` 路由就走它，否则走会话的对话模型；标题用会话的 `prompt.language`，没设时随对话本身的语言。
 
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -14,6 +14,9 @@ pub(in crate::session_pool) struct SessionNamer {
     session_id: String,
     model: Arc<dyn base::interface::model::Model>,
     model_name: String,
+    /// The session's `prompt.language`; the title follows the conversation
+    /// without one.
+    language: Option<String>,
 }
 
 impl SessionNamer {
@@ -23,6 +26,7 @@ impl SessionNamer {
             session_id: session_id.to_string(),
             model,
             model_name,
+            language: agent.settings().values.prompt.language.clone(),
         }
     }
 
@@ -34,7 +38,21 @@ impl SessionNamer {
                 model::mock::MockAnthropicClient::new(),
             ))),
             model_name: "claude-sonnet-4-6".to_string(),
+            language: None,
         }
+    }
+
+    /// What the naming call's system prompt asks for: the title in the
+    /// session's language, else in the conversation's own.
+    fn instruction(&self) -> String {
+        let language = match self.language.as_deref().map(str::trim) {
+            Some(language) if !language.is_empty() => format!("in the language `{language}`"),
+            _ => "in the same language as the conversation itself".to_string(),
+        };
+        format!(
+            "You are a concise title generator. Title the conversation in 3-5 words, written \
+             {language}. Output only the title, with no explanation."
+        )
     }
 
     /// `Ok(None)` when a replay holds no naming call: the session stays
@@ -50,9 +68,7 @@ impl SessionNamer {
         use base::prompt::PromptBlock;
         use futures::StreamExt;
 
-        let system = PromptBlock::system(
-            "你是一个简洁的标题生成器。只输出 3-5 个词的中文标题，不要任何解释。",
-        );
+        let system = PromptBlock::system(self.instruction());
         let messages = vec![ModelMessage {
             role: MessageRole::User,
             content: vec![ModelContentBlock::Text {
