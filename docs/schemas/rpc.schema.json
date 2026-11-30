@@ -3822,7 +3822,7 @@
         },
         "timeout_ms": {
           "default": 120000,
-          "description": "1000..=600000.",
+          "description": "1000..=1860000.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"

@@ -42,7 +42,8 @@ pub struct HostToolDecl {
 impl HostToolDecl {
     pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
     pub const MIN_TIMEOUT: Duration = Duration::from_secs(1);
-    pub const MAX_TIMEOUT: Duration = Duration::from_secs(600);
+    /// `exec.run`'s longest command, with a minute for the host to answer.
+    pub const MAX_TIMEOUT: Duration = Duration::from_secs(1860);
 
     pub fn new(
         name: impl Into<String>,

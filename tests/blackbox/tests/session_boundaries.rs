@@ -1707,3 +1707,45 @@ async fn set_model_refuses_the_old_thinking_mode_by_name() -> anyhow::Result<()>
     run.finish().await;
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_tool_may_take_as_long_as_exec_run_and_a_minute_more() -> anyhow::Result<()> {
+    let stub = ProviderStub::start().await?;
+    let mut run = stubbed("host-long", &stub).start().await?;
+    let decl = |name: &str, timeout_ms: u64| {
+        json!({ "name": name, "description": "d", "input_schema": { "type": "object" },
+                "timeout_ms": timeout_ms })
+    };
+    let set = run
+        .client
+        .daemon_set_host_tools(vec![
+            decl("gate_try", 1_800_000),
+            decl("gate_edge", 1_860_000),
+        ])
+        .await?;
+    assert_eq!(
+        set.result.as_ref().map(|r| &r["refused"]),
+        Some(&json!([])),
+        "{set:?}"
+    );
+    let over = run
+        .client
+        .daemon_set_host_tools(vec![decl("gate_over", 1_860_001)])
+        .await?;
+    assert!(
+        over.result
+            .as_ref()
+            .is_some_and(|r| r["refused"].as_array().is_some_and(|a| a.len() == 1)),
+        "{over:?}"
+    );
+    let session = run
+        .session_with(json!({ "options": { "host_tools": [decl("gate_try", 1_800_000)] } }))
+        .await;
+    assert!(session.is_ok(), "{session:?}");
+    let refused = run
+        .session_with(json!({ "options": { "host_tools": [decl("gate_over", 1_860_001)] } }))
+        .await;
+    assert!(refused.is_err());
+    run.finish().await;
+    Ok(())
+}

@@ -1165,7 +1165,7 @@ bwrap,或 `sandbox.enabled` 为 `false`)时是 `degraded`:通道照常放行,命
 | 情形 | `field` |
 |---|---|
 | 读不出来(未知字段、类型不对) | 无 |
-| 声明本身不合规:名字格式或 `mcp__` 前缀、`input_schema` 不是对象或编译不了、`timeout_ms` 不在 1000..=600000 | 对应字段 |
+| 声明本身不合规:名字格式或 `mcp__` 前缀、`input_schema` 不是对象或编译不了、`timeout_ms` 不在 1000..=1860000 | 对应字段 |
 | 与内建工具或引擎工具同名(`Read`、`Bash`、`Agent`、`Skill`……) | `name` |
 | 同一次调用里同名两次(`declared twice`) | `name` |
 | 超过每条连接 64 个(`at most 64 tools per connection`) | 无 |
@@ -1650,7 +1650,7 @@ hooks、中间件与遥测;模型调用一个,宿主收到 `host_tool_call` 帧(
     "read_only": true,                        // 可选,默认 false;plan 模式只放行 read_only 的
     "destructive": false,                     // 可选,默认 false
     "concurrency_safe": true,                 // 可选,默认同 read_only
-    "timeout_ms": 120000,                     // 可选,默认 120000,范围 1000..=600000
+    "timeout_ms": 120000,                     // 可选,默认 120000,范围 1000..=1860000(至多 31 分钟:`exec.run` 的 30 分钟加一分钟给宿主收尾)
     "deferred": false,                        // 可选,true 时只报名字,schema 经 ToolSearch 取
     "subagents": false,                       // 可选,true 时子 Agent 也拿得到,见 §7.4
     "permit": "ask" } ]                       // 可选,"ask"(默认)或 "allow",见下

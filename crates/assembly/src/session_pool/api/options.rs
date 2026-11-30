@@ -112,7 +112,7 @@ pub struct HostToolOption {
     /// Omitted: `read_only`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub concurrency_safe: Option<bool>,
-    /// 1000..=600000.
+    /// 1000..=1860000.
     #[serde(default = "HostToolOption::default_timeout_ms")]
     pub timeout_ms: u64,
     /// Offered by name only; the schema comes from `ToolSearch`.
