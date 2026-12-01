@@ -1,6 +1,7 @@
 //! An embedder that relays its model requests (`EmbedConfig.model_network`):
 //! a provider written `"auth": "host"` is never asked of the credential
-//! source, its requests reach the embedder's network with no credential on
+//! source, nor is the engine's own `"default"` provider that such settings
+//! leave out of the routing, its requests reach the embedder's network with no credential on
 //! them, the embedder adds one and streams the answer back, an interrupted
 //! turn drops the embedder's stream, and without a network such a provider
 //! does not start.
@@ -150,7 +151,12 @@ async fn a_host_relayed_provider_streams_through_the_embedders_network_keyless(
     assert!(events.text.contains("RELAYED-ANSWER"), "{events:?}");
 
     assert!(
-        !asked.0.lock().unwrap().iter().any(|id| id == "a"),
+        !asked
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|id| id == "a" || id == "default"),
         "{:?}",
         asked.0.lock().unwrap()
     );

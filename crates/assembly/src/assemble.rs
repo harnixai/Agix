@@ -47,9 +47,10 @@ pub struct Assembly {
     /// `extra_scenes` is read, so they can be named there; otherwise they are
     /// available to `scene.activate`.
     pub scenes: Vec<Arc<SceneSpec>>,
-    /// Where model calls go. `None` builds an Anthropic client keyed from
-    /// `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY`, else from `credentials`
-    /// asked for provider `"default"`.
+    /// Where model calls go. `None` builds an Anthropic client keyed, on its
+    /// first call, from `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY`, else from
+    /// `credentials` asked for provider `"default"`; it is called only for a
+    /// pair whose settings define no provider.
     pub model_client: Option<Arc<dyn AnthropicClient>>,
     /// Keys for whatever the configuration leaves unset: a provider entry
     /// with neither `api_key` nor `api_key_env` is answered from here, as is
@@ -148,7 +149,7 @@ pub async fn pool(
     };
     let client = match assembly.model_client {
         Some(client) => client,
-        None => default_anthropic_client(assembly.credentials.as_deref(), &config.paths.layout())?,
+        None => default_anthropic_client(assembly.credentials.clone(), &config.paths.layout())?,
     };
     // Validation, not a value: every session's router is built by its own
     // `(project, scene)` binding from that pair's settings. What this still
@@ -313,17 +314,43 @@ fn validate_task_router_config(
 }
 
 /// The client of the provider the engine supplies when the settings define
-/// none: keyed from the environment, else from the host's source, asked for
-/// provider `"default"`.
-///
-/// With no key anywhere (an empty one counts as none) it is a
-/// [`NoCredentialsClient`]: a daemon that cannot reach the default provider
-/// can still serve sessions routed to a configured one, and a turn that does
-/// reach it fails with `no_credentials` before anything is sent.
+/// none. Its key is looked up on its first call, not here: the built-in
+/// provider routes only for a `(project, scene)` pair whose settings define
+/// no provider, so a daemon whose pairs all define their own never asks for
+/// a key it would not use.
 fn default_anthropic_client(
-    host: Option<&dyn CredentialSource>,
+    host: Option<Arc<dyn CredentialSource>>,
     layout: &base::paths::Layout,
 ) -> anyhow::Result<Arc<dyn AnthropicClient>> {
+    let base = match std::env::var("ANTHROPIC_BASE_URL").ok() {
+        Some(mut url) => {
+            // Ensure trailing slash so Url::join appends instead of replacing
+            if !url.ends_with('/') {
+                url.push('/');
+            }
+            let url = reqwest::Url::parse(&url)
+                .map_err(|e| anyhow::anyhow!("invalid ANTHROPIC_BASE_URL: {e}"))?;
+            model::client::messages_url(&url)
+                .map_err(|e| anyhow::anyhow!("invalid ANTHROPIC_BASE_URL: {e}"))?;
+            Some(url)
+        }
+        None => None,
+    };
+    let user_agent = layout.user_agent();
+    Ok(Arc::new(OnFirstCall::new(move || {
+        keyed_default_client(host.as_deref(), base.clone(), &user_agent)
+    })))
+}
+
+/// Keyed from the environment, else from the host's source, asked for
+/// provider `"default"`. With no key anywhere (an empty one counts as none)
+/// it is a [`NoCredentialsClient`]: a turn that reaches the default provider
+/// fails with `no_credentials` before anything is sent.
+fn keyed_default_client(
+    host: Option<&dyn CredentialSource>,
+    base: Option<reqwest::Url>,
+    user_agent: &str,
+) -> Arc<dyn AnthropicClient> {
     let none = base::provider::ProviderConfig::default();
     let api_key = base::interface::credentials::EnvCredentials::anthropic()
         .api_key("default", &none)
@@ -334,39 +361,78 @@ fn default_anthropic_client(
         .ok()
         .map(|key| key.expose().to_string())
         .filter(|key| !key.is_empty());
-    let base = match std::env::var("ANTHROPIC_BASE_URL").ok() {
-        Some(mut url) => {
-            // Ensure trailing slash so Url::join appends instead of replacing
-            if !url.ends_with('/') {
-                url.push('/');
-            }
-            Some(
-                reqwest::Url::parse(&url)
-                    .map_err(|e| anyhow::anyhow!("invalid ANTHROPIC_BASE_URL: {e}"))?,
-            )
-        }
-        None => None,
-    };
     let Some(api_key) = api_key else {
         warn!(
             "no ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY, and the host supplied no \
              credentials: turns on the default provider will fail with no_credentials"
         );
-        return Ok(Arc::new(NoCredentialsClient::new(
-            "provider `default` has no API key: set ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY \
-             (any non-empty value for an ANTHROPIC_BASE_URL gateway that needs none), configure \
-             a provider with `api_key_env` in settings, or have the host supply one through its \
-             CredentialSource; the request was not sent",
-        )));
+        return Arc::new(NoCredentialsClient::new(NO_DEFAULT_KEY));
     };
     let auth = AuthMode::ApiKey(api_key);
     let client = match base {
-        Some(base) => HttpAnthropicClient::with_base(auth, base)?,
-        None => HttpAnthropicClient::new(auth)?,
+        Some(base) => HttpAnthropicClient::with_base(auth, base),
+        None => HttpAnthropicClient::new(auth),
     };
-    Ok(Arc::new(client.with_network(Arc::new(
-        platform::LocalNetwork::default().with_user_agent(layout.user_agent()),
-    ))))
+    match client {
+        Ok(client) => Arc::new(client.with_network(Arc::new(
+            platform::LocalNetwork::default().with_user_agent(user_agent),
+        ))),
+        Err(e) => Arc::new(NoCredentialsClient::new(format!(
+            "provider `default` cannot be reached: {e}"
+        ))),
+    }
+}
+
+const NO_DEFAULT_KEY: &str = "provider `default` has no API key: set ANTHROPIC_AUTH_TOKEN or \
+    ANTHROPIC_API_KEY (any non-empty value for an ANTHROPIC_BASE_URL gateway that needs none), \
+    configure a provider with `api_key_env` in settings, or have the host supply one through \
+    its CredentialSource; the request was not sent";
+
+/// A client built the first time it is called, then kept.
+struct OnFirstCall(Arc<OnFirstCallInner>);
+
+struct OnFirstCallInner {
+    build: Box<dyn Fn() -> Arc<dyn AnthropicClient> + Send + Sync>,
+    built: std::sync::OnceLock<Arc<dyn AnthropicClient>>,
+}
+
+impl OnFirstCall {
+    fn new(build: impl Fn() -> Arc<dyn AnthropicClient> + Send + Sync + 'static) -> Self {
+        Self(Arc::new(OnFirstCallInner {
+            build: Box::new(build),
+            built: std::sync::OnceLock::new(),
+        }))
+    }
+
+    /// Building asks a credential source, which may block on a keychain or
+    /// its prompt, so it runs off the async workers.
+    async fn client(&self) -> Arc<dyn AnthropicClient> {
+        if let Some(built) = self.0.built.get() {
+            return built.clone();
+        }
+        let inner = self.0.clone();
+        tokio::task::spawn_blocking(move || inner.built.get_or_init(|| (inner.build)()).clone())
+            .await
+            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+    }
+}
+
+impl AnthropicClient for OnFirstCall {
+    fn stream_messages(&self, req: model::types::MessagesRequest) -> model::client::EventStream {
+        use futures::StreamExt;
+        let this = OnFirstCall(self.0.clone());
+        Box::pin(
+            futures::stream::once(async move { this.client().await.stream_messages(req) })
+                .flatten(),
+        )
+    }
+
+    fn count_tokens<'a>(
+        &'a self,
+        req: &'a model::types::MessagesRequest,
+    ) -> model::client::CountFuture<'a> {
+        Box::pin(async move { self.client().await.count_tokens(req).await })
+    }
 }
 
 /// Transcripts under the global root, or in their projects where `location`
@@ -395,5 +461,47 @@ async fn default_history_store(
             warn!(error = %e, "failed to initialize session history store; sessions will be in-memory only for this run");
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures::StreamExt;
+    use model::mock::MockAnthropicClient;
+    use model::types::MessagesRequest;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_default_client_is_built_on_its_first_call_and_only_once() {
+        let builds = Arc::new(AtomicUsize::new(0));
+        let mock = Arc::new(MockAnthropicClient::new());
+        mock.push_text("one");
+        mock.push_text("two");
+        let client = OnFirstCall::new({
+            let (builds, mock) = (builds.clone(), mock.clone());
+            move || {
+                builds.fetch_add(1, Ordering::SeqCst);
+                mock.clone() as Arc<dyn AnthropicClient>
+            }
+        });
+        assert_eq!(builds.load(Ordering::SeqCst), 0);
+
+        let first: Vec<_> = client
+            .stream_messages(MessagesRequest::minimal("m", "u"))
+            .collect()
+            .await;
+        let second: Vec<_> = client
+            .stream_messages(MessagesRequest::minimal("m", "u"))
+            .collect()
+            .await;
+        client
+            .count_tokens(&MessagesRequest::minimal("m", "u"))
+            .await
+            .unwrap();
+
+        assert!(first.iter().chain(&second).all(Result::is_ok));
+        assert_eq!(mock.calls(), 2);
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
     }
 }

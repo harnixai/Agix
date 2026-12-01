@@ -498,7 +498,8 @@ server 不可调用时是新错误码 `MCP_SERVER_UNAVAILABLE`(-32029),`data: {s
 ### managed 层(#118 #119 #120,`managed_reload`)
 
 - 启动校验看的是套了 managed 层的设置,和会话用的是同一份;启动期间不再为设置里的 provider 向 `CredentialSource` 要钥
-  (引擎自带的缺省 provider 在环境里没有 `ANTHROPIC_*` 时仍问一次 `default`,全部经中继的嵌入方对它回 `Err` 即可)。设置文件里
+  (引擎自带的缺省 provider 在环境里没有 `ANTHROPIC_*` 时仍问一次 `default`,全部经中继的嵌入方对它回 `Err` 即可;
+  0.4.8 起只在它真被调用时才问,设置里定义了 provider 就不会问,#129)。设置文件里
   某个 provider 写坏了、managed 层用同 id 给了正确定义时,引擎照常起来。
 - `config.reload` 重读 managed 文件(路径仍只来自 `--managed-settings` / `EmbedConfig.managed_settings`):内容变了就换上并
   作废全部绑定,新会话与下一轮重建的会话都按新层;新文件读不懂照旧整层作废、拒绝工具调用。`restart_required` 不再列
