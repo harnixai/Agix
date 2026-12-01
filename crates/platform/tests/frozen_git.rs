@@ -42,7 +42,18 @@ async fn detects_git_repo_in_a_real_repo() {
     )
     .await;
     assert!(ctx.is_git, "expected agix workspace to be inside git");
-    assert!(ctx.git_branch.is_some());
+    // A pull request's CI checks out its merge commit, on no branch.
+    let on_a_branch = std::process::Command::new("git")
+        .args(["symbolic-ref", "-q", "HEAD"])
+        .current_dir(&pwd)
+        .status()
+        .is_ok_and(|s| s.success());
+    assert_eq!(
+        ctx.git_branch.is_some(),
+        on_a_branch,
+        "{:?}",
+        ctx.git_branch
+    );
 }
 
 /// Runs a `git` command and fails loudly if it did not work.
