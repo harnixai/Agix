@@ -440,6 +440,7 @@ fn gone_from_its_parent(path: &Path) -> bool {
 fn make_own_dir(index: &SessionIndex) -> std::io::Result<()> {
     let history = index.history_dir();
     std::fs::create_dir_all(history)?;
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);

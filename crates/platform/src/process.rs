@@ -25,6 +25,7 @@ use base::interface::exec::{
 #[derive(Debug, Clone, Default)]
 pub struct LocalProcess {
     env: SubprocessEnv,
+    #[cfg_attr(not(unix), allow(dead_code))]
     ledger: Option<Arc<GroupLedger>>,
 }
 
@@ -197,6 +198,7 @@ impl Process for LocalProcess {
             spawned,
             #[cfg(unix)]
             cancel_watch,
+            #[cfg(unix)]
             kept: self.ledger.is_some(),
             output: Some(interleave(stdout, stderr)),
         }))
@@ -290,6 +292,7 @@ struct LocalHandle {
     cancel_watch: Option<tokio_util::sync::DropGuard>,
     /// A ledger keeps the group past this handle and takes it off the
     /// process-wide list when it reaps it.
+    #[cfg(unix)]
     kept: bool,
     output: Option<BoxStream<'static, Result<OutputChunk, ExecError>>>,
 }

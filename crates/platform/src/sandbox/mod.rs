@@ -262,6 +262,7 @@ mod patterns;
 #[cfg(all(feature = "sandbox", any(target_os = "macos", target_os = "linux")))]
 mod read_scope;
 #[cfg(feature = "sandbox")]
+#[cfg_attr(not(any(target_os = "macos", target_os = "linux")), allow(dead_code))]
 mod roots;
 #[cfg(test)]
 mod tests;

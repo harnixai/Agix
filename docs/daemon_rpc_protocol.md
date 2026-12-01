@@ -144,7 +144,8 @@ socket_path}`)。它是单实例锁,不是发现文件,客户端不要读它,用
 否则                        → $HOME/.agix/scenes/<scene>/daemon.sock
 ```
 
-(Windows 上没有 Unix socket,daemon 改用命名管道 `\\.\pipe\agix-daemon`。)
+(Windows 上没有 Unix socket,也没有替代的本地监听:`serve_unix` 以 `Unsupported` 失败。那里经 TCP / WebSocket
+监听(带令牌)连 daemon,或嵌入时用 `Embedded::serve_stream`。)
 
 路径上已经有一个还有人在听的 socket(另一个 daemon,或嵌进别的进程的引擎)时,daemon 不替换它,
 以 `AddrInUse` 拒绝启动;没人听的旧 socket 文件照常换掉。「有人在听」要连续约一秒都连得上才算:

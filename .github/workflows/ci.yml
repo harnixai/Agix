@@ -102,6 +102,25 @@ jobs:
       - name: daemon sandbox cases
         run: cargo test -p agixd --test integration 'daemon_socket_from_a_command::'
 
+  windows:
+    # The embedding crate on a platform without unix sockets: it is served
+    # over `Embedded::serve_stream` there. Checked, not tested — the suites
+    # assume unix sockets, process groups and a sandbox backend.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUSTFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: embed without default features
+        run: cargo check -p agix --no-default-features
+
+      - name: embed with default features
+        run: cargo check -p agix
+
   carriers:
     # Builds with and without the script carrier and the package layer. Each
     # configuration is a build nobody makes by accident, so each is one nobody

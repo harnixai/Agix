@@ -15,6 +15,7 @@ pub(crate) struct Held {
 /// What one command started that is still to be stopped: its group while
 /// the group has members, and its sandbox's tag where it has one.
 #[derive(Debug, Clone)]
+#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) struct Spawned {
     pub(crate) group: Option<i32>,
     pub(crate) tag: Option<String>,
@@ -149,6 +150,7 @@ impl Spawned {
         }
     }
 
+    #[cfg(unix)]
     pub(crate) fn running(&self) -> bool {
         self.group.is_some_and(crate::process::group_alive)
             || self

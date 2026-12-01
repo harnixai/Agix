@@ -5,6 +5,7 @@
 //! recycled by something unrelated.
 
 use std::path::Path;
+#[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// A process, identified precisely enough to answer "is this still the same

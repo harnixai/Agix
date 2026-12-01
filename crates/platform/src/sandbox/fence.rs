@@ -11,7 +11,10 @@ static SERVED: RwLock<Vec<(u64, Served)>> = RwLock::new(Vec::new());
 
 static NEXT_FENCE: AtomicU64 = AtomicU64::new(0);
 
-#[cfg_attr(not(feature = "sandbox"), allow(dead_code))]
+#[cfg_attr(
+    not(all(feature = "sandbox", any(target_os = "macos", target_os = "linux"))),
+    allow(dead_code)
+)]
 enum Served {
     Socket(PathBuf),
     Port(SocketAddr),
@@ -65,7 +68,7 @@ pub fn fence_secret(path: &Path) -> Fence {
     ))
 }
 
-#[cfg(feature = "sandbox")]
+#[cfg(all(feature = "sandbox", any(target_os = "macos", target_os = "linux")))]
 fn fenced<T: Ord>(pick: impl Fn(&Served) -> Option<T>) -> Vec<T> {
     let served = SERVED.read().unwrap_or_else(|e| e.into_inner());
     let mut found: Vec<T> = served.iter().filter_map(|(_, s)| pick(s)).collect();

@@ -48,10 +48,10 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::{TcpListener, UnixListener};
+use tokio::net::TcpListener;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 /// What `session.taskOutput` returns when the caller does not say.
 const DEFAULT_TASK_OUTPUT_TAIL: usize = 8 * 1024;
@@ -68,16 +68,21 @@ mod methods_config;
 #[cfg(any(test, feature = "rpc-schema"))]
 pub mod schema;
 mod transport;
+#[cfg(unix)]
+mod unix_socket;
+#[cfg(not(unix))]
+#[path = "unix_socket_unsupported.rs"]
+mod unix_socket;
 mod watch;
 
 #[cfg(feature = "ws")]
 pub(crate) use connection::refusal_frame;
-pub use listen::UnixBinding;
 pub use table::methods;
 #[cfg(feature = "ws")]
 pub(crate) use transport::MAX_FRAME_BYTES;
 pub(crate) use transport::MAX_IN_FLIGHT_PER_CONNECTION;
 use transport::{ByteWriter, FrameReader, LineSink, Reader};
+pub use unix_socket::UnixBinding;
 
 pub struct DaemonServer {
     pool: Arc<SessionPool>,

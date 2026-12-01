@@ -371,14 +371,7 @@ pub fn crashes_dir_from_root(root: &Path) -> PathBuf {
 }
 
 pub fn socket_path_from_root(root: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        PathBuf::from(r"\\.\pipe\agix-daemon")
-    }
-    #[cfg(not(windows))]
-    {
-        root.join("daemon.sock")
-    }
+    root.join("daemon.sock")
 }
 
 pub fn lock_path_from_root(root: &Path) -> PathBuf {
