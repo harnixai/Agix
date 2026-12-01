@@ -1000,3 +1000,134 @@ fn linux_a_write_into_a_read_denied_directory_fails_and_leaves_the_host_alone() 
         "KEY-7c2\n"
     );
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_an_additional_readable_root_is_bound_back_after_the_tmp_tmpfs() {
+    let mut o = opts("true", Path::new("/tmp/work"));
+    o.policy.only_additional_writable = true;
+    o.policy.additional_readable = vec![PathBuf::from("/tmp/flow")];
+    let cmd = wrap(o);
+    if cmd.mode != SandboxMode::LinuxBwrap {
+        return;
+    }
+    let args = &cmd.spec.args;
+    let tmpfs = args
+        .windows(2)
+        .position(|w| w == ["--tmpfs", "/tmp"])
+        .unwrap();
+    let bound = args
+        .windows(3)
+        .position(|w| w == ["--ro-bind-try", "/tmp/flow", "/tmp/flow"])
+        .unwrap_or_else(|| panic!("not bound back: {args:?}"));
+    assert!(tmpfs < bound, "{args:?}");
+    assert!(
+        !args
+            .windows(2)
+            .any(|w| (w[0] == "--bind" || w[0] == "--bind-try") && w[1] == "/tmp/flow"),
+        "{args:?}"
+    );
+}
+
+/// What a policy names readable under `/tmp` a command reads and cannot
+/// write, with `deny_read` still in force inside it and the rest of `/tmp`
+/// still the command's own.
+#[cfg(target_os = "linux")]
+#[test]
+#[allow(clippy::unwrap_used)]
+fn linux_a_command_reads_an_additional_root_under_tmp_and_nothing_beside_it() {
+    if !a_backend_runs() {
+        return;
+    }
+    let tmp = || tempfile::Builder::new().tempdir_in("/tmp").unwrap();
+    let (work, flow, beside) = (tmp(), tmp(), tmp());
+    let context = flow.path().join("ctx.json");
+    let secret = flow.path().join("secret");
+    let sibling = beside.path().join("other");
+    write_file(&context, "CONTEXT");
+    write_file(&secret, "SECRET");
+    write_file(&sibling, "SIBLING");
+    let command = format!(
+        "cat '{c}'; cat '{s}'; cat '{o}'; echo changed > '{c}'",
+        c = context.display(),
+        s = secret.display(),
+        o = sibling.display(),
+    );
+    let without = SandboxPolicy {
+        only_additional_writable: true,
+        deny_read: vec![secret.clone()],
+        ..Default::default()
+    };
+    let with = SandboxPolicy {
+        additional_readable: vec![flow.path().to_path_buf()],
+        ..without.clone()
+    };
+
+    let hidden = run_confined(work.path(), &without, &[], &command);
+    assert!(
+        !String::from_utf8_lossy(&hidden.stdout).contains("CONTEXT"),
+        "{hidden:?}"
+    );
+    let shown = run_confined(work.path(), &with, &[], &command);
+    let stdout = String::from_utf8_lossy(&shown.stdout);
+    assert!(stdout.contains("CONTEXT"), "{shown:?}");
+    assert!(
+        !stdout.contains("SECRET"),
+        "deny_read let it through: {shown:?}"
+    );
+    assert!(
+        !stdout.contains("SIBLING"),
+        "the rest of /tmp showed: {shown:?}"
+    );
+    assert_eq!(std::fs::read_to_string(&context).unwrap(), "CONTEXT");
+}
+
+/// A multiplexer's directory under `/tmp` is hidden by the command's own
+/// tmpfs; bound back into it, it is hidden again for an unattended command.
+#[cfg(target_os = "linux")]
+#[test]
+#[allow(clippy::unwrap_used)]
+fn linux_unattended_a_multiplexer_bound_back_into_tmp_stays_hidden() {
+    if !a_backend_runs() {
+        return;
+    }
+    let uid = unsafe { libc::getuid() };
+    let tmux = PathBuf::from(format!("/tmp/tmux-{uid}"));
+    let made = !tmux.exists();
+    if made {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .mode(0o700)
+            .create(&tmux)
+            .unwrap();
+    }
+    let socket = listening(tmux.join(format!("agix-test-{}", std::process::id())));
+    let work = tempfile::tempdir().unwrap();
+    let attended = SandboxPolicy {
+        only_additional_writable: true,
+        additional_readable: vec![tmux.clone()],
+        ..Default::default()
+    };
+    let unattended = SandboxPolicy {
+        deny_ipc_escapes: true,
+        ..attended.clone()
+    };
+    let sees = |policy: &SandboxPolicy| {
+        run_confined(
+            work.path(),
+            policy,
+            &[],
+            &format!("test -S '{}'", socket.display()),
+        )
+        .status
+        .success()
+    };
+    let attended_sees = sees(&attended);
+    let unattended_sees = sees(&unattended);
+    let _ = std::fs::remove_file(&socket);
+    if made {
+        let _ = std::fs::remove_dir(&tmux);
+    }
+    assert!(attended_sees, "the bound-back socket is not there");
+    assert!(!unattended_sees, "an unattended command sees tmux's socket");
+}

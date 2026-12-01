@@ -227,7 +227,8 @@ fn read_only_dirs(s: &mut String, roots: &Roots) {
 }
 
 fn read_rules(s: &mut String, policy: &SandboxPolicy, dirs: &read_scope::UserDirs) {
-    s.push_str(&read_scope::macos_rules(&policy.read, dirs));
+    let read = read_scope::of(policy);
+    s.push_str(&read_scope::macos_rules(&read, dirs));
     for p in policy.deny_read.iter().flat_map(|p| spellings(p)) {
         s.push_str(&format!("(deny file-read* (subpath \"{}\"))\n", quoted(&p)));
     }
@@ -241,7 +242,7 @@ fn read_rules(s: &mut String, policy: &SandboxPolicy, dirs: &read_scope::UserDir
     for p in policy
         .allow_read
         .iter()
-        .filter(|p| policy.read.names(p))
+        .filter(|p| read.names(p))
         .flat_map(|p| spellings(p))
         .filter(|p| denied.contains(p))
     {

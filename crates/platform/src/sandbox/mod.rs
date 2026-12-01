@@ -430,6 +430,7 @@ fn non_utf8_path<'a>(
         ReadScope::Everything => &[][..],
         ReadScope::Only(roots) => roots,
     };
+    let roots = roots.iter().chain(&policy.additional_readable);
     std::iter::once(cwd)
         .chain(additional_writable.iter().map(PathBuf::as_path))
         .chain(policy.additional_writable.iter().map(PathBuf::as_path))
@@ -437,7 +438,7 @@ fn non_utf8_path<'a>(
         .chain(policy.deny_read_exact.iter().map(PathBuf::as_path))
         .chain(policy.allow_read.iter().map(PathBuf::as_path))
         .chain(policy.state_root.iter().map(PathBuf::as_path))
-        .chain(roots.iter().map(PathBuf::as_path))
+        .chain(roots.map(PathBuf::as_path))
         .find(|p| p.to_str().is_none())
 }
 
@@ -491,7 +492,11 @@ fn multiplexer_paths() -> Vec<PathBuf> {
             "/private/tmp/screens".into(),
         ]
     } else {
-        vec!["/run/screen".into(), "/var/run/screen".into()]
+        vec![
+            Path::new("/tmp").join(&tmux_dir),
+            "/run/screen".into(),
+            "/var/run/screen".into(),
+        ]
     };
     paths.extend(var("TMUX_TMPDIR").map(|d| d.join(&tmux_dir)));
     paths.extend(var("SCREENDIR"));
@@ -553,7 +558,7 @@ impl Sandbox for PlatformSandbox {
             SandboxMode::MacOSSandboxExec | SandboxMode::LinuxBwrap
         ) {
             let unmet = read_scope::unmet(
-                &policy.read,
+                &read_scope::of(policy),
                 &read_scope::UserDirs::of(seen),
                 read_scope::var(seen, "PATH").as_deref(),
             );

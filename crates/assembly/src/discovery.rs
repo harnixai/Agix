@@ -281,8 +281,9 @@ pub const CAPABILITIES: &[&str] = &[
 ];
 
 /// Reported only on a connection the embedder handed over, when it opened
-/// them: `host_exec` is `exec.*` (`EmbedConfig::host_exec`).
-pub const EMBEDDER_CAPABILITIES: &[&str] = &["host_exec"];
+/// them: `host_exec` is `exec.*` (`EmbedConfig::host_exec`), `exec_readable`
+/// its `readable`.
+pub const EMBEDDER_CAPABILITIES: &[&str] = &["host_exec", "exec_readable"];
 
 /// [`CAPABILITIES`], plus those of the modules this build carries.
 pub fn capabilities() -> Vec<&'static str> {

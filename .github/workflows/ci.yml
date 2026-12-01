@@ -102,6 +102,9 @@ jobs:
       - name: daemon sandbox cases
         run: cargo test -p agixd --test integration 'daemon_socket_from_a_command::'
 
+      - name: host exec cases
+        run: cargo test -p blackbox --test integration 'embed_host_exec::'
+
   windows:
     # The embedding crate on a platform without unix sockets: it is served
     # over `Embedded::serve_stream` there. Checked, not tested — the suites

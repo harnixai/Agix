@@ -9,6 +9,9 @@
 //!
 //! 沙箱护着的项目配置（`.git` 的控制文件、引擎的配置目录）是按 `cwd` 算的，所以可写根
 //! 只能在 `cwd` 里，或在 `cwd` 之外而根上不是项目。
+//!
+//! `readable` 只补回沙箱遮住的读（Linux 上命令的 `/tmp` 是自己的），凭据与各层拒读照旧；
+//! 整个 `/tmp` 不给补，免得连同里面的 socket 一起露出来。
 
 use crate::session_pool::*;
 use api::{
@@ -31,7 +34,8 @@ impl SessionPool {
     ) -> Result<HostExecResult, PoolError> {
         let time = time_of(&request)?;
         let limit = output_limit_of(&request)?;
-        let (cwd, writable) = places_of(&request)?;
+        let places = places_of(&request)?;
+        let cwd = &places.cwd;
         check_env(&request)?;
         let settings = self.bindings.pool_settings().await;
         let managed = ManagedHold::of(settings.managed.as_ref())?;
@@ -47,17 +51,17 @@ impl SessionPool {
             &values,
             &base::paths::ConfigPaths::from_settings(&settings.paths),
         );
-        check_writable(&cwd, &writable, &sandbox.paths)?;
+        check_writable(cwd, &places.writable, &sandbox.paths)?;
         let tmp = CallTmp::create(sandbox.session_tmp_dir(&format!("exec-{}", Id::new())))?;
-        let mut policy = policy_of(&sandbox.policy(), &request, &managed, tmp.path(), &writable);
+        let mut policy = policy_of(&sandbox.policy(), &request, &managed, tmp.path(), &places);
         policy.read_only_dirs = self.bindings.host_dirs().0.protected().get();
-        policy.deny_read_exact = managed.read_denied(&cwd, &policy);
+        policy.deny_read_exact = managed.read_denied(cwd, &policy);
         let require = managed.requires_sandbox(&values);
 
         let exec = platform::local_providers();
         let mut confined = exec
             .sandbox
-            .confine(spec_of(&request, &cwd, tmp.path()), &policy);
+            .confine(spec_of(&request, cwd, tmp.path()), &policy);
         if confined.enforcement == Enforcement::None && (require || !request.allow_unconfined) {
             return Err(refusal(&request.argv[0], &confined.unmet, require));
         }
@@ -142,13 +146,14 @@ fn policy_of(
     request: &HostExec,
     managed: &ManagedHold,
     tmp: &Path,
-    writable: &[PathBuf],
+    places: &Places,
 ) -> SandboxPolicy {
     let mut policy = base.clone();
     policy.only_additional_writable = true;
     policy.additional_writable = std::iter::once(tmp.to_path_buf())
-        .chain(writable.iter().cloned())
+        .chain(places.writable.iter().cloned())
         .collect();
+    policy.additional_readable = places.readable.clone();
     policy.deny_ipc_escapes = true;
     policy.env = EnvScope::Minimal;
     if !request.network {
@@ -191,8 +196,14 @@ fn output_limit_of(request: &HostExec) -> Result<usize, PoolError> {
     }
 }
 
-/// The working directory and the writable roots, as they are on disk.
-fn places_of(request: &HostExec) -> Result<(PathBuf, Vec<PathBuf>), PoolError> {
+/// The working directory and the roots the request names, as they are on disk.
+struct Places {
+    cwd: PathBuf,
+    writable: Vec<PathBuf>,
+    readable: Vec<PathBuf>,
+}
+
+fn places_of(request: &HostExec) -> Result<Places, PoolError> {
     let invalid = |m: String| Err(PoolError::InvalidRequest(m));
     match request.argv.first() {
         None => return invalid("`argv` names the program to run".into()),
@@ -211,18 +222,17 @@ fn places_of(request: &HostExec) -> Result<(PathBuf, Vec<PathBuf>), PoolError> {
     if request.profile == HostExecProfile::Read && !request.writable.is_empty() {
         return invalid("`writable` is for `profile: \"write\"`".into());
     }
-    let mut writable = Vec::new();
-    for path in &request.writable {
-        if !path.is_absolute() {
-            return invalid(format!(
-                "`writable` holds absolute paths: {}",
-                path.display()
-            ));
-        }
-        match path.canonicalize() {
-            Ok(real) => writable.push(real),
-            Err(e) => return invalid(format!("`writable` {}: {e}", path.display())),
-        }
+    let writable = existing("writable", &request.writable)?;
+    let readable = existing("readable", &request.readable)?;
+    let tmp = Path::new("/tmp")
+        .canonicalize()
+        .unwrap_or_else(|_| PathBuf::from("/tmp"));
+    if let Some(path) = readable.iter().find(|p| tmp.starts_with(p)) {
+        return invalid(format!(
+            "`readable` {} would show all of {}, the sockets in it too; name what the command reads",
+            path.display(),
+            tmp.display()
+        ));
     }
     if let Some(path) = request.deny_read.iter().find(|p| !p.is_absolute()) {
         return invalid(format!(
@@ -234,7 +244,29 @@ fn places_of(request: &HostExec) -> Result<(PathBuf, Vec<PathBuf>), PoolError> {
         .cwd
         .canonicalize()
         .map_err(|e| PoolError::InvalidRequest(format!("`cwd`: {e}")))?;
-    Ok((cwd, writable))
+    Ok(Places {
+        cwd,
+        writable,
+        readable,
+    })
+}
+
+/// `paths`, each absolute and there, as they are on disk.
+fn existing(field: &str, paths: &[PathBuf]) -> Result<Vec<PathBuf>, PoolError> {
+    paths
+        .iter()
+        .map(|path| {
+            if !path.is_absolute() {
+                return Err(PoolError::InvalidRequest(format!(
+                    "`{field}` holds absolute paths: {}",
+                    path.display()
+                )));
+            }
+            path.canonicalize().map_err(|e| {
+                PoolError::InvalidRequest(format!("`{field}` {}: {e}", path.display()))
+            })
+        })
+        .collect()
 }
 
 /// A writable root outside `cwd` that is itself a project would leave its

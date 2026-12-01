@@ -489,6 +489,16 @@ server 不可调用时是新错误码 `MCP_SERVER_UNAVAILABLE`(-32029),`data: {s
   `Vec<Arc<dyn Tool>>`;新增 `SessionPool::mcp_tools` / `call_mcp_tool`、`PoolError::McpServerUnavailable`、
   `DaemonEvent::McpToolCalled`。
 
+## 0.4.9
+
+协议版本不变(仍是 5)。新增嵌入方连接上的能力位 `exec_readable`。Rust 侧的类型变化见 `agix-sdk.md`「迁移说明」0.4.9。
+
+### `exec.run` 读得到沙箱遮住的路径(#130,`exec_readable`)
+
+Linux 上命令的 `/tmp` 是它自己的空 tmpfs,项目放在 `/tmp` 下时 `cwd` 以外的文件(比如主仓库里给 worktree 里的命令看的
+运行上下文)读不到,macOS 上读得到。`exec.run` 收 `readable`(绝对路径、必须存在),Linux 上只读地绑回去,凭据与各层拒读照旧;
+`/tmp` 本身与它上面的目录不收。参数是严格校验的,先看 `capabilities` 里有没有 `exec_readable` 再传。
+
 ## 0.4.7
 
 协议版本不变(仍是 5)。新增能力位 `agent_writes`、`plugin_call_limits`、`host_tool_long`、`builtin_descriptions`、

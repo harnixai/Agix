@@ -1931,7 +1931,8 @@ strict policy 兑现不了时(没有后端,Windows,Linux 上没有 bubblewrap):`
 `/tmp`、`/var/tmp` 这类共享的临时目录写不到;macOS 上另外放开当前用户的
 `DARWIN_USER_TEMP_DIR`,因为系统的 `mktemp` 不看 `TMPDIR`、只往那里建文件——同一用户的
 会话在这里彼此可写,所以会话的 `TMPDIR` 不放在这里。Linux 上
-`/tmp` 是每条命令私有、用完即弃的 tmpfs。写规则之前每个路径都先解析符号链接(macOS 的
+`/tmp` 是每条命令私有、用完即弃的 tmpfs,工作目录、可写根、worktree 的 git 目录、读范围的根、
+策略的 `additional_readable`(`exec.run` 的 `readable`)与出口代理的中继落在其中的,各自绑回去。写规则之前每个路径都先解析符号链接(macOS 的
 `/tmp` 实为 `/private/tmp`),否则规则落不到内核检查的那个路径上。
 
 可写范围之内,引擎或 git 之后会在沙箱外照着执行的东西不可写(工作目录是 worktree 时,下面
@@ -2042,8 +2043,8 @@ macOS profile 加 `(deny lsopen)`、`(deny user-preference-write)`、`(deny appl
 并拒绝连 tmux(`/private/tmp/tmux-<uid>`、`$TMUX_TMPDIR`、`$TMUX` 指的 socket)与 screen
 (`/private/tmp/screens`、`$SCREENDIR`)的 socket——往一个 tmux 会话里敲命令就是在沙箱外跑;
 Linux 上 bwrap 加 `--unshare-ipc` 并遮住 `$XDG_RUNTIME_DIR/bus`、`$XDG_RUNTIME_DIR/systemd`、
-`DBUS_SESSION_BUS_ADDRESS` 指向的路径与 screen 的 socket 目录(`/run/screen`;tmux 的在 `/tmp`,
-本来就是命令私有的;抽象 socket 的总线只有断网才断得掉;Linux 这一半已在 Debian 12 aarch64 的真机
+`DBUS_SESSION_BUS_ADDRESS` 指向的路径、screen 的 socket 目录(`/run/screen`)与 tmux 的
+(`/tmp/tmux-<uid>` 等;`/tmp` 本是命令私有的,只在有根把它们绑回来时才再遮一次);抽象 socket 的总线只有断网才断得掉;Linux 这一半已在 Debian 12 aarch64 的真机
 bubblewrap 上跑过,CI 的 `sandbox-linux` job 也在真 bubblewrap 上跑)。`tmux -S` 自己选的 socket 找不到。有人值守的会话不加:命令经人确认,`open` 打开浏览器
 之类照常可用;钥匙串也照常可用——`git push` 走 osxkeychain 凭据助手、`codesign`、
 `xcrun notarytool` 都要它,而钥匙串对不在 ACL 里的程序还会弹窗再问一次。

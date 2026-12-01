@@ -29,6 +29,9 @@ pub struct HostExec {
     /// Kept from being read on top of the built-in credential list and the
     /// settings' `sandbox.deny_read`.
     pub deny_read: Vec<PathBuf>,
+    /// Readable though the sandbox would hide them — on Linux, `/tmp` is
+    /// the command's own — and still under `deny_read`.
+    pub readable: Vec<PathBuf>,
     pub stdin: Option<Vec<u8>>,
     /// `None` is [`HOST_EXEC_DEFAULT_TIME`].
     pub timeout: Option<Duration>,

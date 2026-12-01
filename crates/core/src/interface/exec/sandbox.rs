@@ -96,6 +96,9 @@ pub struct SandboxPolicy {
     /// What may be read at all; `deny_read` and the engine's credentials
     /// stay unreadable inside it.
     pub read: ReadScope,
+    /// Readable though `read` or the backend would hide them (Linux's
+    /// private `/tmp`); `deny_read` and the credentials still hold inside.
+    pub additional_readable: Vec<PathBuf>,
     /// The environment the command starts from. The backend marks the
     /// confined spec with it ([`ProcessSpec::env_scope`]); the process
     /// provider applies it.
@@ -158,6 +161,7 @@ impl SandboxPolicy {
             foreign_state_roots: self.foreign_state_roots.clone(),
             layout: self.layout.clone(),
             deny_ipc_escapes: true,
+            additional_readable: Vec::new(),
             env: EnvScope::Minimal,
         }
     }
@@ -275,6 +279,7 @@ impl SandboxSettings {
             worktree_git: self.worktree_git.clone(),
             deny_ipc_escapes: false,
             read: ReadScope::Everything,
+            additional_readable: Vec::new(),
             env: EnvScope::Session,
         }
     }

@@ -29,6 +29,10 @@ pub struct ExecRunParams {
     /// Absolute paths kept from being read, on top of the credential list.
     #[serde(default)]
     pub deny_read: Vec<PathBuf>,
+    /// Absolute paths that exist, readable though the sandbox would hide
+    /// them; neither `/tmp` nor a directory above it.
+    #[serde(default)]
+    pub readable: Vec<PathBuf>,
     #[serde(default)]
     pub stdin: Option<String>,
     /// Default 60000, at most 1800000.
@@ -55,6 +59,7 @@ impl ExecRunParams {
             network: self.network,
             env: self.env,
             deny_read: self.deny_read,
+            readable: self.readable,
             stdin: self.stdin.map(String::into_bytes),
             timeout: self.timeout_ms.map(std::time::Duration::from_millis),
             max_output_bytes: self

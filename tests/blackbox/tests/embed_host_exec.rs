@@ -309,6 +309,65 @@ async fn no_settings_file_lets_a_host_command_read_what_is_denied() -> anyhow::R
     Ok(())
 }
 
+/// On Linux the command's `/tmp` is its own, and the temporary directory
+/// these cases work in is under it: `readable` is what shows the command a
+/// file beside its `cwd` there, read-only and under `deny_read`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_command_reads_what_readable_names_beside_its_cwd() -> anyhow::Result<()> {
+    let r = root()?;
+    let flow = r.base.join("flow");
+    let context = flow.join("ctx.json");
+    let secret = flow.join("secret");
+    std::fs::create_dir_all(&flow)?;
+    std::fs::write(&context, "CONTEXT")?;
+    std::fs::write(&secret, "SECRET")?;
+    let embedded = Embedded::start(config(&r, true)).await?;
+    let mut wire = duplex_wire(&embedded);
+    let pong = wire.call("daemon.ping", json!({})).await?;
+    assert!(
+        capabilities(&pong).contains(&"exec_readable".to_string()),
+        "{pong}"
+    );
+
+    let mut params = sh(
+        &format!(
+            "cat '{c}'; cat '{s}'; echo changed > '{c}'",
+            c = context.display(),
+            s = secret.display()
+        ),
+        &r.project,
+    );
+    params["readable"] = json!([flow]);
+    params["deny_read"] = json!([secret]);
+    if let Some(result) = run_confined(&mut wire, params).await? {
+        let stdout = result["stdout"].as_str().unwrap_or_default();
+        assert!(stdout.contains("CONTEXT"), "{result}");
+        assert!(
+            !stdout.contains("SECRET"),
+            "deny_read let it through: {result}"
+        );
+        assert_eq!(std::fs::read_to_string(&context)?, "CONTEXT");
+    }
+
+    for readable in [
+        json!(["/tmp"]),
+        json!(["/"]),
+        json!(["flow"]),
+        json!([r.base.join("absent")]),
+    ] {
+        let mut params = sh("true", &r.project);
+        params["readable"] = readable.clone();
+        let reply = wire.call("exec.run", params).await?;
+        assert_eq!(
+            error_code(&reply),
+            Some(INVALID_PARAMS),
+            "{readable}: {reply}"
+        );
+    }
+    embedded.shutdown().await;
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_environment_is_the_minimal_one_and_what_the_request_adds() -> anyhow::Result<()> {
     let r = root()?;

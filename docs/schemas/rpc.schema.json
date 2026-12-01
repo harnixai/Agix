@@ -2911,6 +2911,14 @@
           "$ref": "#/$defs/HostExecProfile",
           "description": "`read` writes only the call's own `TMPDIR`; `write` also `writable`."
         },
+        "readable": {
+          "default": [],
+          "description": "Absolute paths that exist, readable though the sandbox would hide\nthem; neither `/tmp` nor a directory above it.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "run_id": {
           "default": null,
           "description": "What `exec.cancel` names this call by, on this connection.",

@@ -208,7 +208,7 @@ fn outside(program: &str, args: &[&str]) -> bool {
 
 #[cfg(feature = "sandbox")]
 /// A unix socket that answers every connection and hangs up.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 #[allow(clippy::unwrap_used)]
 fn listening(path: PathBuf) -> PathBuf {
     let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();

@@ -11,7 +11,7 @@
 //! through the xcrun shim; the Linux one is the design's, not yet measured.
 
 use super::CommandEnv;
-use base::interface::exec::{EnvScope, ReadScope};
+use base::interface::exec::{EnvScope, ReadScope, SandboxPolicy};
 use base::path::resolve_physically;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -77,6 +77,20 @@ pub(super) fn var(env: CommandEnv<'_>, name: &str) -> Option<OsString> {
                 env.scope == EnvScope::Session || EnvScope::keeps_under_minimal(OsStr::new(name));
             inherited.then(|| std::env::var_os(name)).flatten()
         })
+}
+
+/// The policy's `read` with its `additional_readable` among the roots.
+pub(super) fn of(policy: &SandboxPolicy) -> ReadScope {
+    match &policy.read {
+        ReadScope::Only(roots) => ReadScope::Only(
+            roots
+                .iter()
+                .chain(&policy.additional_readable)
+                .cloned()
+                .collect(),
+        ),
+        everything => everything.clone(),
+    }
 }
 
 /// Everything `ReadScope::Only(scope)` lets a command read, resolved.
@@ -246,19 +260,22 @@ pub(super) fn macos_rules(read: &ReadScope, dirs: &UserDirs) -> String {
 #[cfg(target_os = "linux")]
 pub(super) struct LinuxReadScope<'a> {
     scope: Option<&'a [PathBuf]>,
+    additional: &'a [PathBuf],
     dirs: UserDirs,
     readable: Option<Vec<PathBuf>>,
 }
 
 #[cfg(target_os = "linux")]
 impl<'a> LinuxReadScope<'a> {
-    pub(super) fn new(read: &'a ReadScope, dirs: UserDirs) -> Self {
+    /// `read` is the policy's with its `additional` among the roots ([`of`]).
+    pub(super) fn new(read: &'a ReadScope, additional: &'a [PathBuf], dirs: UserDirs) -> Self {
         let scope = match read {
             ReadScope::Everything => None,
             ReadScope::Only(scope) => Some(scope.as_slice()),
         };
         Self {
             scope,
+            additional,
             readable: scope.map(|scope| strict_read_roots(scope, &dirs)),
             dirs,
         }
@@ -276,11 +293,19 @@ impl<'a> LinuxReadScope<'a> {
         }
     }
 
-    /// The scope's own roots, after the `/tmp` tmpfs so that one under
-    /// `/tmp` is not hidden by it.
+    /// The scope's own roots, or with no scope the policy's additional
+    /// ones, after the `/tmp` tmpfs so that one under `/tmp` is not hidden
+    /// by it.
     pub(super) fn scope_mounts(&self, args: &mut Vec<String>) {
-        let roots = self.scope.map(|scope| scope_read_roots(scope, &self.dirs));
-        for root in roots.iter().flatten() {
+        let roots = match self.scope {
+            Some(scope) => scope_read_roots(scope, &self.dirs),
+            None => self
+                .additional
+                .iter()
+                .map(|p| resolve_physically(p))
+                .collect(),
+        };
+        for root in &roots {
             super::linux::bind(args, "--ro-bind-try", root);
         }
     }

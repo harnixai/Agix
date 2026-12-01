@@ -507,3 +507,44 @@ fn the_strict_profile_ignores_a_daemon_xdg_config_home_its_command_does_not_inhe
         "{ran:?}"
     );
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+#[allow(clippy::unwrap_used)]
+fn the_strict_profile_reads_the_additional_roots_with_its_own() {
+    if !a_backend_runs() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let project = root.join("project");
+    let flow = root.join("flow");
+    std::fs::create_dir_all(&project).unwrap();
+    write_file(&flow.join("ctx.json"), "CONTEXT");
+    write_file(&flow.join("secret"), "SECRET");
+    write_file(&root.join("other"), "OTHER");
+    let strict = SandboxPolicy {
+        deny_read: vec![flow.join("secret")],
+        ..Default::default()
+    }
+    .strict([project.clone()], None);
+    let with = SandboxPolicy {
+        additional_readable: vec![flow.clone()],
+        ..strict.clone()
+    };
+    let command = format!(
+        "cat '{f}/ctx.json'; cat '{f}/secret'; cat '{o}'",
+        f = flow.display(),
+        o = root.join("other").display()
+    );
+    let without = run_confined(&project, &strict, &[], &command);
+    assert!(
+        !String::from_utf8_lossy(&without.stdout).contains("CONTEXT"),
+        "{without:?}"
+    );
+    let out = run_confined(&project, &with, &[], &command);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("CONTEXT"), "{out:?}");
+    assert!(!stdout.contains("SECRET"), "{out:?}");
+    assert!(!stdout.contains("OTHER"), "{out:?}");
+}

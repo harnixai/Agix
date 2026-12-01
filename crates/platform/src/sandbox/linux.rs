@@ -8,8 +8,8 @@ use super::roots::{
     write_denial_names, Roots,
 };
 use super::{
-    egress, mask, multiplexer_paths, plain, read_scope, CommandEnv, Confined, Enforcement,
-    NetworkMode, ProcessSpec, SandboxMode, SandboxPolicy,
+    egress, mask, plain, read_scope, CommandEnv, Confined, Enforcement, NetworkMode, ProcessSpec,
+    SandboxMode, SandboxPolicy,
 };
 use base::paths::{
     GIT_CONTROL_FILES, GIT_HOOKS_DIR, PROJECT_ENGINE_CONFIG_DIRS, REPOSITORY_CONFIG_DIR,
@@ -18,9 +18,13 @@ use base::paths::{
 use std::path::{Path, PathBuf};
 
 mod held;
+mod ipc;
 mod stdio;
 mod worktrees;
 
+#[cfg(test)]
+pub(super) use ipc::bus_paths;
+use ipc::isolate_ipc;
 use stdio::BWRAP_STDIO_INSIDE;
 pub(super) use stdio::{
     bwrap_program, bwrap_stdio_outside, find_trusted_bin, trusted_bin, Cleanup,
@@ -510,36 +514,6 @@ pub(super) fn bind_over(args: &mut Vec<String>, source: &Path, target: &Path) {
     ]);
 }
 
-/// Where this user's session D-Bus and systemd user manager listen. An
-/// abstract socket (`unix:abstract=`) has no path to hide; only
-/// `--unshare-net` reaches it.
-pub(super) fn session_bus_paths() -> Vec<PathBuf> {
-    bus_paths(
-        std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
-        std::env::var("DBUS_SESSION_BUS_ADDRESS").ok().as_deref(),
-    )
-}
-
-pub(super) fn bus_paths(runtime_dir: Option<PathBuf>, bus_address: Option<&str>) -> Vec<PathBuf> {
-    let mut paths = Vec::new();
-    if let Some(runtime) = runtime_dir {
-        paths.push(runtime.join("bus"));
-        paths.push(runtime.join("systemd"));
-    }
-    if let Some(address) = bus_address {
-        paths.extend(
-            address
-                .split(';')
-                .flat_map(|a| a.split(','))
-                .filter_map(|kv| kv.strip_prefix("unix:path=").or(kv.strip_prefix("path=")))
-                .map(PathBuf::from),
-        );
-    }
-    paths.sort();
-    paths.dedup();
-    paths
-}
-
 /// The unix sockets a command must not reach: those this process serves, and
 /// any in a state root — the instance's own or another's — or one of its
 /// scene directories, where daemons put theirs. bwrap cannot refuse a
@@ -574,7 +548,12 @@ pub(super) fn linux_wrap(
     let roots = Roots::resolve(cwd, additional_writable, policy);
     // bwrap applies mounts in argument order, so each one below lands on top
     // of the ones before it.
-    let read = read_scope::LinuxReadScope::new(&policy.read, read_scope::UserDirs::of(env));
+    let scope = read_scope::of(policy);
+    let read = read_scope::LinuxReadScope::new(
+        &scope,
+        &policy.additional_readable,
+        read_scope::UserDirs::of(env),
+    );
     let mut args: Vec<String> = Vec::new();
     read.base_mounts(&mut args);
     namespace_args(&mut args);
@@ -784,20 +763,6 @@ fn hide_denied_reads(args: &mut Vec<String>, policy: &SandboxPolicy) {
     }
     for p in &policy.deny_read_exact {
         shut(args, p);
-    }
-}
-
-fn isolate_ipc(args: &mut Vec<String>, policy: &SandboxPolicy) {
-    if !policy.deny_ipc_escapes {
-        return;
-    }
-    args.push("--unshare-ipc".into());
-    // `/tmp` is the command's own tmpfs already.
-    let multiplexers = multiplexer_paths()
-        .into_iter()
-        .filter(|p| !p.starts_with("/tmp"));
-    for p in session_bus_paths().into_iter().chain(multiplexers) {
-        hide(args, &p);
     }
 }
 

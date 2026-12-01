@@ -849,6 +849,8 @@ engine.shutdown().await;
 
 守卫 `tests/guards/tests/embed_surface.rs` 钉着这三个类型的字段、变体和方法签名；这里每条都对应其中的一次变化。
 
+- **0.4.9**（相对 0.4.8；协议版本 5；详见 `upgrading-0.4.md`「0.4.9」）
+  - **`exec.run` 的 `readable`（#130）。** `HostExec.readable: Vec<PathBuf>`，按字段构造的要补；`base::interface::exec::SandboxPolicy.additional_readable: Vec<PathBuf>`，按字段构造 `SandboxPolicy` 而不用 `..Default::default()` 的要补。
 - **0.4.7**（相对 0.4.6；协议版本 5；详见 `upgrading-0.4.md`「0.4.7」）
   - **managed 层（#118 #119 #120）。** 启动时的路由校验用套了 managed 层的设置、不再为设置里的 provider 向 `CredentialSource` 要钥（缺省 provider 在环境里没有钥时仍问一次 `default`）；`model_router::check_routing(settings, builtin, relay)` 是这一步，只回答「路由得通、建得出」。`config.reload` 重读 managed 文件，`SettingsReloaded.restart_required` 不再有 `managed`。新增 `agix::settings::{check_managed, check_providers}`（即 `settings::managed::{check, check_providers}`，按本构建的设置段，与读 managed 文件同一套检查）；`daemon` 多导出 `settings_sections`。
   - **嵌入方的密钥变量（#117）。** `EmbedConfig.host_secrets: Vec<String>`（名字或 `PREFIX*`），`EmbedError::InvalidHostSecret { pattern, reason }`；库式用法 `base::interface::exec::env::hold_back_host_secrets(pattern) -> Result<(), String>`。`hold_back_credential` 不再收带 `*` 的名字。

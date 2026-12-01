@@ -899,6 +899,7 @@ tab 不能拖住 turn,也不能拖住其他正在看的 tab。被取消的一方
 | `runext_subcall_prompt` | 有人值守的会话里,模型或用户跑的插件命令的子调用要问时照常发 `permission` 提问,帧上带 `origin`(`docs/runext.md` §6);没有这一位的引擎上这类子调用直接失败 |
 | `plugin_functions` | 有 `plugin.functions` / `plugin.call` / `plugin.cancel`:宿主按名字调包的 `[[function]]`,拿回结构化结果(§6.5、`docs/runext.md` §12) |
 | `host_exec` | 有 `exec.run` / `exec.cancel`:宿主自己的命令在引擎的沙箱里跑,不经模型、不问权限、不进会话(§6.9)。**只在嵌入方经 `Embedded::serve_stream` 交来的连接上、且装配时打开了 `EmbedConfig.host_exec` 才报**;别的连接上没有这一项,也没有这两个方法 |
+| `exec_readable` | `exec.run` 收 `readable`(§6.9),与 `host_exec` 一起报;没有这一项的引擎因为不认识的字段整个请求以 `INVALID_PARAMS` 失败 |
 | `plugin_call_hooks` | 不带会话的 `plugin.call` 也问连接登记的 hook:`hook_call` 帧发给登记者,`session_id` 是这次调用的临时会话,帧带 `plugin_call:{function,run_id?}`,用 `session.respondHook` 回答(§6.1 `daemon.setHooks`、§6.5 `plugin.call`、§7.6) |
 | `plugin_call_limits` | `plugin.call` 收 `network:false` 与 `deny_read`,只收紧这次调用和它的子调用(§6.3);没有这一项的引擎会忽略它们 |
 
@@ -4632,6 +4633,7 @@ WebSocket 上的连接,以及没打开它的嵌入方的连接,调它们(参数�
   "network": false,                // 缺省 false
   "env": { "LC_ALL": "C" },        // 叠在最小环境上;不收会作用到沙箱包装程序本身的变量(见下)
   "deny_read": ["/abs/repo/.wkts/other"],  // 可选,追加在凭据拒读名单之后;绝对路径
+  "readable": ["/abs/repo/.harnix/run/ctx.json"],  // 可选,沙箱遮住的也读得到(见下);绝对路径,必须存在
   "stdin": null,                   // 可选,字符串
   "timeout_ms": 60000,             // 缺省 60000,至多 1800000
   "max_output_bytes": 1048576,     // stdout、stderr 各自的上限;缺省 1048576,至多 4194304
@@ -4654,7 +4656,7 @@ WebSocket 上的连接,以及没打开它的嵌入方的连接,调它们(参数�
 
 | | 怎么定 |
 |---|---|
-| 读 | 什么都读得到,除了内建的凭据名单(`~/.ssh`、`~/.aws`、`~/.npmrc`……)、各层设置的 `sandbox.deny_read`(含 managed)、managed 层 `Read(...)` deny 规则点名的路径与请求的 `deny_read`。**任何一层的 `sandbox.allow_read` 都不读**:项目或用户的设置放不开宿主命令的拒读 |
+| 读 | 什么都读得到,除了内建的凭据名单(`~/.ssh`、`~/.aws`、`~/.npmrc`……)、各层设置的 `sandbox.deny_read`(含 managed)、managed 层 `Read(...)` deny 规则点名的路径与请求的 `deny_read`。**任何一层的 `sandbox.allow_read` 都不读**:项目或用户的设置放不开宿主命令的拒读。Linux 上命令的 `/tmp` 是它自己的空 tmpfs,`cwd` 与 `writable` 之外 `/tmp` 下的东西看不到;要读的写进 `readable`(能力位 `exec_readable`),只读地绑回,上面这些拒读照旧。目录整个绑回,其中的 socket 也看得见,所以只写要读的那几项:`/tmp` 本身与它上面的目录 → `INVALID_PARAMS`;无人值守 `Bash` 遮住的终端复用器 socket 绑回来了照样遮住。macOS 上这些本来就读得到,`readable` 不改变什么 |
 | 写 | `read`:只有这次调用自己的临时目录(在状态根下,0700,`TMPDIR` 指着它,调用结束删掉)与 `/dev`;`cwd` 也不可写。`write`:另加 `writable`。`cwd` 里 `.git` 的控制文件与钩子、引擎的配置与状态目录照样不可写,宿主的 skill 与包目录在哪里都不可写,同 `Bash`。这份保护是按 `cwd` 算的,所以 `writable` 的每一项要么在 `cwd` 里,要么在 `cwd` 之外且它本身不是项目(根上没有 `.git` 与引擎的配置目录);装着 `cwd` 的目录、别的项目的根 → `INVALID_PARAMS`,要写它就把它设为 `cwd` |
 | 网络 | `false`:断网(macOS 上连名字解析一起)。`true`:不限;managed 层定了 `sandbox.network` 时按它的来 |
 | 环境 | 不继承宿主进程的环境,只有 `PATH`、`HOME`、`USER`、`LOGNAME`、`SHELL`、`TERM`、`LANG`、`LC_*`、`TZ`,加 `env` 给的,`TMPDIR` 是这次调用的。`env` 也落在沙箱的包装程序上(Linux 上外层是一个 shell),所以动态链接器的 `LD_*` / `DYLD_*` 与 shell 自己读的 `BASH_FUNC_*`、`BASH_ENV`、`ENV`、`IFS`、`SHELLOPTS`、`BASHOPTS` → `INVALID_PARAMS`;包装程序(`sandbox-exec`、外层 `sh`、`bwrap`)按绝对路径启动,`env` 里的 `PATH` 只决定沙箱里找哪个程序 |
@@ -4683,7 +4685,8 @@ shell 引用规则拼成的命令行去匹配,命中就 `EXEC_REFUSED`(`Bash(cur
 一个名字空间。程序起不来(不在 `PATH`
 上)时在沙箱里是沙箱包装程序的非零退出码与它的 stderr,在沙箱外是 `INVALID_PARAMS`;起来之后读它
 的输出失败是 `INTERNAL_ERROR`。其余参数不成立(`argv` 为空、
-`cwd` 不是绝对路径的目录、`profile` 为 `read` 却给了 `writable`、`writable` 不存在、`timeout_ms`
+`cwd` 不是绝对路径的目录、`profile` 为 `read` 却给了 `writable`、`writable` 或 `readable` 不存在、`readable` 是 `/tmp`
+或它上面的目录、`timeout_ms`
 或 `max_output_bytes` 为 0 或超上限)→ `INVALID_PARAMS`,什么都没跑。
 
 #### `exec.cancel`
