@@ -337,7 +337,7 @@ fn default_anthropic_client(
         None => None,
     };
     let user_agent = layout.user_agent();
-    Ok(Arc::new(OnFirstCall::new(move || {
+    Ok(Arc::new(KeyedOnUse::new(move || {
         keyed_default_client(host.as_deref(), base.clone(), &user_agent)
     })))
 }
@@ -350,7 +350,7 @@ fn keyed_default_client(
     host: Option<&dyn CredentialSource>,
     base: Option<reqwest::Url>,
     user_agent: &str,
-) -> Arc<dyn AnthropicClient> {
+) -> Built {
     let none = base::provider::ProviderConfig::default();
     let api_key = base::interface::credentials::EnvCredentials::anthropic()
         .api_key("default", &none)
@@ -366,7 +366,7 @@ fn keyed_default_client(
             "no ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY, and the host supplied no \
              credentials: turns on the default provider will fail with no_credentials"
         );
-        return Arc::new(NoCredentialsClient::new(NO_DEFAULT_KEY));
+        return Built::Keyless(Arc::new(NoCredentialsClient::new(NO_DEFAULT_KEY)));
     };
     let auth = AuthMode::ApiKey(api_key);
     let client = match base {
@@ -374,12 +374,12 @@ fn keyed_default_client(
         None => HttpAnthropicClient::new(auth),
     };
     match client {
-        Ok(client) => Arc::new(client.with_network(Arc::new(
+        Ok(client) => Built::Keyed(Arc::new(client.with_network(Arc::new(
             platform::LocalNetwork::default().with_user_agent(user_agent),
-        ))),
-        Err(e) => Arc::new(NoCredentialsClient::new(format!(
+        )))),
+        Err(e) => Built::Keyless(Arc::new(NoCredentialsClient::new(format!(
             "provider `default` cannot be reached: {e}"
-        ))),
+        )))),
     }
 }
 
@@ -388,39 +388,72 @@ const NO_DEFAULT_KEY: &str = "provider `default` has no API key: set ANTHROPIC_A
     configure a provider with `api_key_env` in settings, or have the host supply one through \
     its CredentialSource; the request was not sent";
 
-/// A client built the first time it is called, then kept.
-struct OnFirstCall(Arc<OnFirstCallInner>);
-
-struct OnFirstCallInner {
-    build: Box<dyn Fn() -> Arc<dyn AnthropicClient> + Send + Sync>,
-    built: std::sync::OnceLock<Arc<dyn AnthropicClient>>,
+enum Built {
+    Keyed(Arc<dyn AnthropicClient>),
+    Keyless(Arc<dyn AnthropicClient>),
 }
 
-impl OnFirstCall {
-    fn new(build: impl Fn() -> Arc<dyn AnthropicClient> + Send + Sync + 'static) -> Self {
-        Self(Arc::new(OnFirstCallInner {
+/// A client built when it is first called. A keyed one is kept; a key-less
+/// one serves only that call, so a key the host supplies later is picked up
+/// without a restart.
+struct KeyedOnUse(Arc<KeyedOnUseInner>);
+
+struct KeyedOnUseInner {
+    build: Box<dyn Fn() -> Built + Send + Sync>,
+    keyed: std::sync::Mutex<Option<Arc<dyn AnthropicClient>>>,
+}
+
+impl KeyedOnUseInner {
+    fn kept(&self) -> Option<Arc<dyn AnthropicClient>> {
+        self.keyed.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Holds the lock while building, so calls that arrive together ask the
+    /// credential source once.
+    fn kept_or_built(&self) -> Arc<dyn AnthropicClient> {
+        let mut keyed = self.keyed.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(client) = &*keyed {
+            return client.clone();
+        }
+        match (self.build)() {
+            Built::Keyed(client) => {
+                *keyed = Some(client.clone());
+                client
+            }
+            Built::Keyless(client) => client,
+        }
+    }
+}
+
+impl KeyedOnUse {
+    fn new(build: impl Fn() -> Built + Send + Sync + 'static) -> Self {
+        Self(Arc::new(KeyedOnUseInner {
             build: Box::new(build),
-            built: std::sync::OnceLock::new(),
+            keyed: std::sync::Mutex::new(None),
         }))
     }
 
     /// Building asks a credential source, which may block on a keychain or
     /// its prompt, so it runs off the async workers.
     async fn client(&self) -> Arc<dyn AnthropicClient> {
-        if let Some(built) = self.0.built.get() {
-            return built.clone();
+        if let Some(client) = self.0.kept() {
+            return client;
         }
         let inner = self.0.clone();
-        tokio::task::spawn_blocking(move || inner.built.get_or_init(|| (inner.build)()).clone())
-            .await
-            .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+        match tokio::task::spawn_blocking(move || inner.kept_or_built()).await {
+            Ok(client) => client,
+            Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+            Err(_) => Arc::new(NoCredentialsClient::new(
+                "the engine is shutting down; the request was not sent",
+            )),
+        }
     }
 }
 
-impl AnthropicClient for OnFirstCall {
+impl AnthropicClient for KeyedOnUse {
     fn stream_messages(&self, req: model::types::MessagesRequest) -> model::client::EventStream {
         use futures::StreamExt;
-        let this = OnFirstCall(self.0.clone());
+        let this = KeyedOnUse(self.0.clone());
         Box::pin(
             futures::stream::once(async move { this.client().await.stream_messages(req) })
                 .flatten(),
@@ -472,29 +505,31 @@ mod tests {
     use model::types::MessagesRequest;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    async fn call(
+        client: &KeyedOnUse,
+    ) -> Vec<Result<model::stream::StreamEvent, model::error::AnthropicError>> {
+        client
+            .stream_messages(MessagesRequest::minimal("m", "u"))
+            .collect()
+            .await
+    }
+
     #[tokio::test(flavor = "multi_thread")]
-    async fn the_default_client_is_built_on_its_first_call_and_only_once() {
+    async fn a_keyed_client_is_built_on_the_first_call_and_kept() {
         let builds = Arc::new(AtomicUsize::new(0));
         let mock = Arc::new(MockAnthropicClient::new());
         mock.push_text("one");
         mock.push_text("two");
-        let client = OnFirstCall::new({
+        let client = KeyedOnUse::new({
             let (builds, mock) = (builds.clone(), mock.clone());
             move || {
                 builds.fetch_add(1, Ordering::SeqCst);
-                mock.clone() as Arc<dyn AnthropicClient>
+                Built::Keyed(mock.clone())
             }
         });
         assert_eq!(builds.load(Ordering::SeqCst), 0);
 
-        let first: Vec<_> = client
-            .stream_messages(MessagesRequest::minimal("m", "u"))
-            .collect()
-            .await;
-        let second: Vec<_> = client
-            .stream_messages(MessagesRequest::minimal("m", "u"))
-            .collect()
-            .await;
+        let (first, second) = (call(&client).await, call(&client).await);
         client
             .count_tokens(&MessagesRequest::minimal("m", "u"))
             .await
@@ -503,5 +538,31 @@ mod tests {
         assert!(first.iter().chain(&second).all(Result::is_ok));
         assert_eq!(mock.calls(), 2);
         assert_eq!(builds.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_key_that_arrives_after_a_keyless_call_is_picked_up() {
+        let builds = Arc::new(AtomicUsize::new(0));
+        let mock = Arc::new(MockAnthropicClient::new());
+        mock.push_text("keyed");
+        let client = KeyedOnUse::new({
+            let (builds, mock) = (builds.clone(), mock.clone());
+            move || match builds.fetch_add(1, Ordering::SeqCst) {
+                0 => Built::Keyless(Arc::new(NoCredentialsClient::new("no key yet"))),
+                _ => Built::Keyed(mock.clone()),
+            }
+        });
+
+        let keyless = call(&client).await;
+        assert!(matches!(
+            keyless.as_slice(),
+            [Err(model::error::AnthropicError::NoCredentials(_))]
+        ));
+        let keyed = call(&client).await;
+        assert!(keyed.iter().all(Result::is_ok), "{keyed:?}");
+        call(&client).await;
+
+        assert_eq!(builds.load(Ordering::SeqCst), 2);
+        assert_eq!(mock.calls(), 2);
     }
 }
