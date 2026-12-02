@@ -251,6 +251,31 @@ impl ProjectTrust {
     }
 }
 
+/// A system file, or a destructive command line, that the permission engine
+/// refuses in every mode that consults rules, and a build without it refuses
+/// too. A substring match is what is wanted here.
+pub fn is_path_bypass_immune(content: &str) -> bool {
+    let lowered = crate::paths::fold_case(content);
+    if lowered.contains('/') {
+        for sys_path in &["/etc/passwd", "/etc/shadow", "/etc/ssh/"] {
+            if lowered.contains(sys_path) {
+                return true;
+            }
+        }
+    }
+    // On a word boundary, so `echo norm -rf /` in a description is not one.
+    for destructive in &["rm -rf /", "mkfs.", "dd if="] {
+        if let Some(idx) = lowered.find(destructive) {
+            let at_start = idx == 0;
+            let after_space = idx > 0 && lowered.as_bytes().get(idx - 1) == Some(&b' ');
+            if at_start || after_space {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

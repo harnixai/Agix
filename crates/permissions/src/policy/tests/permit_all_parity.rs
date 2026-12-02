@@ -1,7 +1,9 @@
 //! PERMIT-1: `PermitAll`, the policy of a build without this crate, is never
 //! looser than this crate's `Policy` in the default mode with no rules — for
 //! every reach a call can state, whoever attends it, whatever a hook said,
-//! whether it runs a command and how the sandbox holds one. `PermitAll` keeps
+//! whether it runs a command and how the sandbox holds one, and whatever the call
+//! names — the paths and command lines the engine refuses in every mode among
+//! them. `PermitAll` keeps
 //! its own copy of the default mode's table because base cannot depend on an
 //! optional unit; this is what keeps the copy from drifting looser.
 
@@ -99,11 +101,17 @@ fn looseness(outcome: &PermissionOutcome) -> u8 {
 async fn permit_all_is_never_looser_than_the_default_mode_with_no_rules() {
     let project = tempfile::tempdir().unwrap();
     let cwd = std::fs::canonicalize(project.path()).unwrap();
+    let host_skills = cwd.join("host-skills");
     let subjects = [
         Subject::None,
         Subject::Opaque("x".into()),
         Subject::WritePath(".git/config".into()),
         Subject::Shell("touch .agix/settings.json".into()),
+        Subject::Shell("sudo rm -rf /".into()),
+        Subject::Shell(r#"cat /etc/pa"ss"\wd"#.into()),
+        Subject::WritePath("/etc/passwd".into()),
+        Subject::WritePath(host_skills.join("SKILL.md").to_string_lossy().into_owned()),
+        Subject::Shell(format!("touch {}/notes.md", host_skills.display())),
     ];
     let origins = [
         (ToolOrigin::Builtin, false),
@@ -145,6 +153,10 @@ async fn permit_all_is_never_looser_than_the_default_mode_with_no_rules() {
                             );
                             ctx.sandbox_mut().disabled = false;
                             ctx.confinement = confinement;
+                            ctx.session
+                                .env()
+                                .protected_dirs
+                                .extend([host_skills.clone()]);
                             let input = json!({});
                             let gathered = ToolFacts::gather(tool.as_ref(), &input, &ctx).await;
                             for hook in &hooks {

@@ -268,6 +268,63 @@ async fn a_call_naming_a_credential_path_is_refused_in_any_spelling() {
 }
 
 #[tokio::test]
+async fn a_system_file_a_destructive_line_or_a_host_skill_dir_write_is_refused_even_attended() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = std::fs::canonicalize(dir.path()).unwrap();
+    let skills = project.join("host-skills");
+    let refused = [
+        (Subject::Shell("sudo rm -rf /".into()), Stage::BypassImmune),
+        (
+            Subject::Shell(r#"cat /etc/pa"ss"\wd"#.into()),
+            Stage::BypassImmune,
+        ),
+        (
+            Subject::WritePath("/etc/passwd".into()),
+            Stage::BypassImmune,
+        ),
+        (
+            Subject::WritePath(skills.join("SKILL.md").to_string_lossy().into_owned()),
+            Stage::HostSkillDir,
+        ),
+    ];
+    let approved = HookAnswer::Approve {
+        hook: "gate".into(),
+    };
+    for (subject, stage) in refused {
+        let probe = Probe {
+            subject: subject.clone(),
+            ..Probe::reaching(Reach::Outside)
+        };
+        let call = call_of(probe, project.clone()).await;
+        call.ctx
+            .session
+            .env()
+            .protected_dirs
+            .extend([skills.clone()]);
+        let request = call
+            .request()
+            .with_attendance(Attendance::Attended)
+            .with_hook(&approved);
+        let outcome = PermitAll::new(None).decide(&request).await;
+        assert_eq!(denied_at(outcome), stage, "{subject:?}");
+    }
+
+    let read = Probe {
+        subject: Subject::ReadPath(skills.join("SKILL.md").to_string_lossy().into_owned()),
+        read_only: true,
+        ..Probe::reaching(Reach::Inside)
+    };
+    let call = call_of(read, project.clone()).await;
+    call.ctx
+        .session
+        .env()
+        .protected_dirs
+        .extend([skills.clone()]);
+    let outcome = PermitAll::new(None).decide(&call.request()).await;
+    assert!(outcome.is_permit(), "{outcome:?}");
+}
+
+#[tokio::test]
 async fn a_host_tool_declared_ask_is_asked_about_and_refused_where_nobody_can_be_asked() {
     let host_tool = |host_permits| Probe {
         origin: ToolOrigin::Host,

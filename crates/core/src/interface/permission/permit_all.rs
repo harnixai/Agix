@@ -1,16 +1,21 @@
 //! The policy of a build without the permission engine: the engine's default
 //! mode with no rules. What reaches the policy as data still counts: a
-//! credential path the call names, a `PreToolUse` hook's block or approve, the
+//! credential path the call names, a change under a host skill directory, a
+//! system file or destructive command line (`is_path_bypass_immune`), all
+//! refused in every mode, a `PreToolUse` hook's block or approve, the
 //! tool's own refusal, the sandbox `sandbox.require` holds a command to, the
 //! host's own policy, a host tool's declaration, and the deny rules a
 //! delegation adds, which nothing here can read and so refuse the call. A call
 //! that stays where the session works runs; any other is asked about, and
 //! refused where nobody can be asked.
 //!
-//! The default mode's table is kept here rather than taken from the engine,
-//! which is an optional unit base cannot depend on; PERMIT-1
-//! (`crates/permissions/src/policy/tests/permit_all_parity.rs`) holds this
-//! copy to never let through more than the engine does.
+//! The default mode's table, and the reading of a call's words as paths, are
+//! kept here rather than taken from the engine, which is an optional unit base
+//! cannot depend on: the engine reads them through its own shell lexer and
+//! path resolution. What the refusals look for — `SensitivePaths`, the host's
+//! `protected_dirs`, `is_path_bypass_immune` — is base's, shared with it.
+//! PERMIT-1 (`crates/permissions/src/policy/tests/permit_all_parity.rs`)
+//! holds this copy to never let through more than the engine does.
 
 use async_trait::async_trait;
 use std::path::{Path, PathBuf};
@@ -22,7 +27,7 @@ use super::{
 };
 use crate::interface::exec::Enforcement;
 use crate::interface::tool::ToolOrigin;
-use crate::permission::RuleBehavior;
+use crate::permission::{is_path_bypass_immune, RuleBehavior};
 
 pub struct PermitAll {
     host: Option<Arc<dyn PermissionPolicy>>,
@@ -58,49 +63,8 @@ enum Judged {
 
 impl PermitAll {
     async fn judge(&self, req: &PermissionRequest<'_>) -> Judged {
-        let deny =
-            |stage, message: String| Judged::Otherwise(PermissionOutcome::deny(stage, message));
-        if let Some(word) = credential_named(req) {
-            return deny(
-                Stage::Credentials,
-                format!("'{word}' holds credentials; no tool reads or writes it"),
-            );
-        }
-        if let HookAnswer::Block { reason, .. } = req.hook {
-            return deny(Stage::Hook, format!("Blocked by PreToolUse hook: {reason}"));
-        }
-        if req.tool.is_none() {
-            return deny(
-                Stage::UnknownTool,
-                format!("`{}` is not a tool this session has", req.tool_name),
-            );
-        }
-        let held = req.delegate.is_some_and(|d| {
-            d.rules
-                .iter()
-                .any(|rule| rule.behavior != RuleBehavior::Allow)
-        });
-        if held {
-            return deny(
-                Stage::DelegateRule,
-                "this call is held to rules of the delegation it runs in, and this build has no \
-                 permission engine to read them"
-                    .into(),
-            );
-        }
-        let confinement = &req.ctx.confinement;
-        if runs_in_required_sandbox(req) && confinement.session != Enforcement::Full {
-            return deny(
-                Stage::Confinement,
-                format!(
-                    "Refused: {} would run under a sandbox policy this build cannot enforce all \
-                     of, and `sandbox.require` is on",
-                    req.tool_name
-                ),
-            );
-        }
-        if let Reach::Refused(why) = &req.facts.reach {
-            return deny(Stage::ToolRefusal, why.clone());
+        if let Some((stage, message)) = refusal(req) {
+            return Judged::Otherwise(PermissionOutcome::deny(stage, message));
         }
         if let Some(host) = &self.host {
             match host.decide(req).await {
@@ -120,7 +84,7 @@ impl PermitAll {
                     && req.attendance == Attendance::Unattended
                     && req.facts.runs.is_some()
                     && matches!(req.facts.reach, Reach::Unknown | Reach::Inside)
-                    && confinement.holds_unattended() =>
+                    && req.ctx.confinement.holds_unattended() =>
             {
                 Judged::Permit(Basis::UnattendedConfined)
             }
@@ -135,6 +99,74 @@ impl PermitAll {
             }
         }
     }
+}
+
+/// What every mode refuses, whoever attends: a credential, a host skill
+/// directory or a bypass-immune path named, a hook's block, a tool the
+/// session lacks, a delegation's rules nothing here reads, a command the
+/// required sandbox cannot hold, the tool's own refusal.
+fn refusal(req: &PermissionRequest<'_>) -> Option<(Stage, String)> {
+    if let Some(word) = credential_named(req) {
+        return Some((
+            Stage::Credentials,
+            format!("'{word}' holds credentials; no tool reads or writes it"),
+        ));
+    }
+    if let Some(word) = host_skill_dir_named(req) {
+        return Some((
+            Stage::HostSkillDir,
+            format!(
+                "'{word}' is under a directory of the host's: a skill directory it lists for \
+                     a session or one of its own packages; no tool writes under it, in any \
+                     permission mode"
+            ),
+        ));
+    }
+    if let HookAnswer::Block { reason, .. } = req.hook {
+        return Some((Stage::Hook, format!("Blocked by PreToolUse hook: {reason}")));
+    }
+    if req.tool.is_none() {
+        return Some((
+            Stage::UnknownTool,
+            format!("`{}` is not a tool this session has", req.tool_name),
+        ));
+    }
+    let held = req.delegate.is_some_and(|d| {
+        d.rules
+            .iter()
+            .any(|rule| rule.behavior != RuleBehavior::Allow)
+    });
+    if held {
+        return Some((
+            Stage::DelegateRule,
+            "this call is held to rules of the delegation it runs in, and this build has no \
+                 permission engine to read them"
+                .into(),
+        ));
+    }
+    if runs_in_required_sandbox(req) && req.ctx.confinement.session != Enforcement::Full {
+        return Some((
+            Stage::Confinement,
+            format!(
+                "Refused: {} would run under a sandbox policy this build cannot enforce all \
+                     of, and `sandbox.require` is on",
+                req.tool_name
+            ),
+        ));
+    }
+    if let Reach::Refused(why) = &req.facts.reach {
+        return Some((Stage::ToolRefusal, why.clone()));
+    }
+    if let Some(word) = bypass_immune_named(req) {
+        return Some((
+            Stage::BypassImmune,
+            format!(
+                "access to protected path '{word}' is blocked regardless of permission mode \
+                     — this path is bypass-immune"
+            ),
+        ));
+    }
+    None
 }
 
 /// What the engine's default mode asks about the call when no rule matches
@@ -217,12 +249,40 @@ fn asked(
 
 /// The first word of the call that names a credential location, each taken
 /// as a path from the session's cwd, as is the value of a `--flag=value`.
-/// A command line is split on blanks and operators with its quotes dropped:
-/// coarser than the permission engine's reading, and only ever refusing more.
+/// A command line is split on blanks and operators with its quotes and
+/// escapes dropped: coarser than the permission engine's reading, and only
+/// ever refusing more.
 fn credential_named(req: &PermissionRequest<'_>) -> Option<String> {
     let sensitive = &req.ctx.config.sandbox.paths;
     word_naming(req, |_, paths| {
         paths.iter().any(|p| sensitive.is_credential(p))
+    })
+}
+
+/// The first word of a call that changes something naming a path under a
+/// host skill directory, read as `credential_named` reads its words.
+fn host_skill_dir_named(req: &PermissionRequest<'_>) -> Option<String> {
+    if req.facts.traits.read_only || matches!(req.facts.subject, Subject::ReadPath(_)) {
+        return None;
+    }
+    let protected = &req.ctx.session.env().protected_dirs;
+    word_naming(req, |_, paths| {
+        paths.iter().any(|p| protected.holding(p).is_some())
+    })
+}
+
+/// The call's content, or the first of its words, that is bypass-immune: the
+/// whole line for a destructive command, a word or its path for a system file.
+fn bypass_immune_named(req: &PermissionRequest<'_>) -> Option<String> {
+    let content = req.facts.subject.content()?;
+    if is_path_bypass_immune(content) {
+        return Some(content.to_string());
+    }
+    word_naming(req, |word, paths| {
+        is_path_bypass_immune(word)
+            || paths
+                .iter()
+                .any(|p| is_path_bypass_immune(&p.to_string_lossy()))
     })
 }
 
@@ -245,7 +305,7 @@ fn word_naming(
     let words: Vec<String> = match &req.facts.subject {
         Subject::Shell(line) => line
             .split(|c: char| c.is_whitespace() || ";|&<>()`".contains(c))
-            .map(|word| word.replace(['\'', '"'], ""))
+            .map(|word| word.replace(['\'', '"', '\\'], ""))
             .collect(),
         _ => vec![content.to_string()],
     };

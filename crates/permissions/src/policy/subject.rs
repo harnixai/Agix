@@ -6,6 +6,7 @@ use crate::path_rule::ResolvedPath;
 use crate::rule::format_rule_string;
 use crate::ruleset::{path_rule_group, shell_rule_group, RuleHit, RuleSet};
 use base::interface::permission::Subject;
+use base::permission::is_path_bypass_immune;
 use base::permission::PermissionRule;
 use base::tool::ToolContext;
 
@@ -148,30 +149,6 @@ fn candidates(subject: &Subject, resolved: Option<&ResolvedPath>) -> Vec<String>
         .collect()
 }
 
-/// A system file, or a destructive command line, that every mode consulting
-/// rules refuses. A substring match is what is wanted here.
-pub(super) fn is_path_bypass_immune(content: &str) -> bool {
-    let lowered = base::paths::fold_case(content);
-    if lowered.contains('/') {
-        for sys_path in &["/etc/passwd", "/etc/shadow", "/etc/ssh/"] {
-            if lowered.contains(sys_path) {
-                return true;
-            }
-        }
-    }
-    // On a word boundary, so `echo norm -rf /` in a description is not one.
-    for destructive in &["rm -rf /", "mkfs.", "dd if="] {
-        if let Some(idx) = lowered.find(destructive) {
-            let at_start = idx == 0;
-            let after_space = idx > 0 && lowered.as_bytes().get(idx - 1) == Some(&b' ');
-            if at_start || after_space {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 pub(super) fn unclear_message(tool_name: &str, rule: &PermissionRule) -> String {
     format!(
         "{tool_name}: which program a command here runs cannot be told from its text, so it \
@@ -201,7 +178,7 @@ pub(super) fn managed_ask_of(tool_name: &str, hit: RuleHit) -> Option<(Permissio
 
 #[cfg(test)]
 mod bypass_immune_tests {
-    use super::is_path_bypass_immune;
+    use base::permission::is_path_bypass_immune;
 
     /// `.github` / `.gitignore` / `.gitlab-ci.yml` only share a prefix with
     /// `.git`, which would keep the agent from editing CI configuration.
