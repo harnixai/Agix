@@ -1,10 +1,11 @@
-//! 回合后记忆抽取与模型/场景提示的流向。
+//! 回合后记忆抽取的编排：模型与场景提示的流向、何时不问模型、结果怎样报告。落盘本身
+//! （拒收密钥、上限、按类型分目录）是 store 的事，在 memory crate 里测。
 
 use crate::turn::memory_extraction::{extract_memories_after_turn, Report};
 use base::event::{AgentEvent, ExtractionOutcome};
+use base::interface::memory_contracts::{DurableStore, MemoryStorage, NoMemory};
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage};
-use base::memory::{DurableMemory, MemoryType};
-use memory::MemoryStore;
+use base::memory::{DurableMemory, MemoryError, MemoryType};
 use std::sync::Arc;
 
 use std::sync::Mutex;
@@ -94,19 +95,90 @@ fn user_msg(text: &str) -> ModelMessage {
     }
 }
 
-fn tmp_memory_store() -> Arc<MemoryStore> {
-    let base = std::env::temp_dir().join(format!("agix-test-memstore-{}", uuid::Uuid::new_v4()));
-    Arc::new(MemoryStore::new(base.join("user"), base.join("local")))
+/// Keeps what it is handed, with room for `room` more; `answer`, when set,
+/// is what a save returns instead.
+struct Kept {
+    room: usize,
+    answer: Option<fn() -> Result<u32, MemoryError>>,
+    saved: Mutex<Vec<DurableMemory>>,
+}
+
+impl Kept {
+    fn with_room(room: usize) -> Arc<Self> {
+        Arc::new(Self {
+            room,
+            answer: None,
+            saved: Mutex::default(),
+        })
+    }
+
+    fn answering(answer: fn() -> Result<u32, MemoryError>) -> Arc<Self> {
+        Arc::new(Self {
+            room: 10,
+            answer: Some(answer),
+            saved: Mutex::default(),
+        })
+    }
+
+    fn saved(&self) -> Vec<(String, MemoryType)> {
+        self.saved
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|m| (m.name.clone(), m.memory_type))
+            .collect()
+    }
+}
+
+impl MemoryStorage for Kept {
+    fn load_all(&self) -> Vec<DurableMemory> {
+        self.saved.lock().unwrap().clone()
+    }
+    fn search(&self, _query: &str) -> Vec<DurableMemory> {
+        Vec::new()
+    }
+    fn persist_batch(&self, _memories: Vec<DurableMemory>) -> Result<usize, MemoryError> {
+        unreachable!("extraction saves through save_extracted")
+    }
+    fn remove(&self, _name: &str) -> Result<bool, MemoryError> {
+        Ok(false)
+    }
+}
+
+impl DurableStore for Kept {
+    fn record_recalled(&self, _names: &[String]) -> Result<(), MemoryError> {
+        Ok(())
+    }
+    fn room(&self) -> usize {
+        self.room
+    }
+    fn save_extracted(&self, found: Vec<DurableMemory>) -> Result<u32, MemoryError> {
+        if let Some(answer) = self.answer {
+            return answer();
+        }
+        let n = found.len() as u32;
+        self.saved.lock().unwrap().extend(found);
+        Ok(n)
+    }
+    fn system_prompt(&self) -> Option<String> {
+        None
+    }
+    fn index_for_prompt(&self) -> Option<String> {
+        None
+    }
+}
+
+fn store() -> Arc<dyn DurableStore> {
+    Kept::with_room(10)
 }
 
 #[tokio::test]
 async fn model_name_flows_into_stream_params() {
-    let store = tmp_memory_store();
     let messages = vec![user_msg("hello"), user_msg("world")];
     let model = CapturingModel::new();
 
     extract_memories_after_turn(
-        store.clone(),
+        store(),
         &messages,
         (&model, "custom-vendor-model", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
@@ -125,12 +197,11 @@ async fn model_name_flows_into_stream_params() {
 
 #[tokio::test]
 async fn no_prompt_override_uses_default_codebase_intro() {
-    let store = tmp_memory_store();
     let messages = vec![user_msg("hello"), user_msg("world")];
     let model = CapturingModel::new();
 
     extract_memories_after_turn(
-        store.clone(),
+        store(),
         &messages,
         (&model, "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
@@ -149,12 +220,11 @@ async fn no_prompt_override_uses_default_codebase_intro() {
 
 #[tokio::test]
 async fn scene_prompt_override_replaces_default_intro() {
-    let store = tmp_memory_store();
     let messages = vec![user_msg("hello"), user_msg("world")];
     let model = CapturingModel::new();
 
     extract_memories_after_turn(
-        store.clone(),
+        store(),
         &messages,
         (
             &model,
@@ -207,44 +277,26 @@ impl base::interface::model::Model for ExtractingModel {
     }
 }
 
-/// The extraction prompt asks the model to classify each memory, and
-/// `project` means "about this working directory". Persisting the whole
-/// batch through the unscoped write path landed every project memory in the
-/// global directory, where it followed the user into unrelated projects.
+/// What the model classified each memory as reaches the store with it: the
+/// store files `project` with the project.
 #[tokio::test]
-async fn project_memories_are_extracted_into_the_local_scope() {
-    let tmp = tempfile::tempdir().unwrap();
-    let user_dir = tmp.path().join("user");
-    let local_dir = tmp.path().join("local");
-    let store = Arc::new(MemoryStore::new(user_dir.clone(), local_dir.clone()));
-    let messages = vec![user_msg("hello"), user_msg("world")];
-
+async fn what_the_model_found_is_handed_to_the_store_with_its_type() {
+    let kept = Kept::with_room(10);
     extract_memories_after_turn(
-        store.clone(),
-        &messages,
+        kept.clone(),
+        &[user_msg("hello"), user_msg("world")],
         (&ExtractingModel, "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
         &mut quiet(),
     )
     .await;
-
-    assert!(
-        local_dir.join("release-freeze.md").exists(),
-        "type: project must be written to the project-local dir"
+    assert_eq!(
+        kept.saved(),
+        [
+            ("release-freeze".to_string(), MemoryType::Project),
+            ("user-is-a-go-dev".to_string(), MemoryType::User),
+        ]
     );
-    assert!(
-        !user_dir.join("release-freeze.md").exists(),
-        "project memory leaked into the global dir"
-    );
-    assert!(
-        user_dir.join("user-is-a-go-dev.md").exists(),
-        "type: user must be written to the global dir"
-    );
-    assert!(!local_dir.join("user-is-a-go-dev.md").exists());
-    // Both indices reflect their own contents.
-    let local_index = std::fs::read_to_string(local_dir.join(memory::INDEX_FILE)).unwrap();
-    assert!(local_index.contains("release-freeze"));
-    assert!(!local_index.contains("user-is-a-go-dev"));
 }
 
 /// Hands back `self.0` as the extraction call's answer.
@@ -270,91 +322,35 @@ impl base::interface::model::Model for Answering {
     }
 }
 
-async fn extract_with(store: &Arc<MemoryStore>, answer: &'static str) {
+/// What a store with no room, or none at all, sees of an extraction: no
+/// model call and no event.
+async fn asked_with(store: Arc<dyn DurableStore>) -> (bool, Vec<AgentEvent>) {
+    let model = CapturingModel::new();
+    let (mut report, slot) = heard();
     extract_memories_after_turn(
-        store.clone(),
+        store,
         &[user_msg("hello"), user_msg("world")],
-        (&Answering(answer), "m", None, "test-session"),
+        (&model, "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
-        &mut quiet(),
+        &mut report,
     )
     .await;
+    drop(report);
+    let asked = model.captured.lock().unwrap().is_some();
+    let events = slot.lock().unwrap().clone();
+    (asked, events)
 }
 
 #[tokio::test]
-async fn an_extracted_memory_holding_a_key_is_not_saved() {
-    let store = tmp_memory_store();
-    extract_with(
-            &store,
-            r#"[
-              {"name":"deploy-key","description":"how to deploy","content":"use token sk-abcdefghijklmnopqrstuvwx","type":"project"},
-              {"name":"deploy-day","description":"when to deploy","content":"Tuesdays.","type":"project"}
-            ]"#,
-        )
-        .await;
-    let names: Vec<String> = store.load_all().into_iter().map(|m| m.name).collect();
-    assert_eq!(names, vec!["deploy-day".to_string()]);
-}
-
-fn old_memories(count: usize) -> Vec<DurableMemory> {
-    (0..count)
-        .map(|i| DurableMemory {
-            name: format!("m{i}"),
-            description: String::new(),
-            memory_type: MemoryType::User,
-            content: String::new(),
-            source_session_id: String::new(),
-            confidence: 0.9,
-            last_seen: "2020-01-01T00:00:00Z".into(),
-            recall_count: 0,
-        })
-        .collect()
-}
-
-fn names_in(store: &MemoryStore) -> std::collections::BTreeSet<String> {
-    store.load_all().into_iter().map(|m| m.name).collect()
+async fn a_store_without_room_is_not_extracted_for() {
+    let (asked, events) = asked_with(Kept::with_room(0)).await;
+    assert!(!asked && events.is_empty(), "{events:?}");
 }
 
 #[tokio::test]
-async fn a_full_store_stops_extraction_and_loses_nothing() {
-    const CAP: usize = memory::MAX_MEMORIES;
-    let store = tmp_memory_store();
-    store.persist_batch(old_memories(CAP)).unwrap();
-    let before = names_in(&store);
-    extract_with(
-        &store,
-        r#"[{"name":"one-more","description":"d","content":"c","type":"user"}]"#,
-    )
-    .await;
-    assert_eq!(names_in(&store), before);
-}
-
-#[tokio::test]
-async fn extraction_fills_the_store_up_to_its_cap_and_no_further() {
-    const CAP: usize = memory::MAX_MEMORIES;
-    let store = tmp_memory_store();
-    store.persist_batch(old_memories(CAP - 1)).unwrap();
-    extract_with(
-        &store,
-        r#"[
-              {"name":"m0","description":"d","content":"updated","type":"user"},
-              {"name":"first-new","description":"d","content":"c","type":"user"},
-              {"name":"second-new","description":"d","content":"c","type":"user"}
-            ]"#,
-    )
-    .await;
-    let names = names_in(&store);
-    assert_eq!(names.len(), CAP);
-    assert!(names.contains("first-new") && !names.contains("second-new"));
-    let m0 = store
-        .load_all()
-        .into_iter()
-        .find(|m| m.name == "m0")
-        .unwrap();
-    assert_eq!(
-        m0.content, "updated",
-        "a memory already held is still updated"
-    );
+async fn without_memory_nothing_happens_at_all() {
+    let (asked, events) = asked_with(Arc::new(NoMemory)).await;
+    assert!(!asked && events.is_empty(), "{events:?}");
 }
 
 /// Sets its flag when dropped: the task holding it was either finished or
@@ -433,7 +429,13 @@ async fn a_stopped_engine_leaves_no_extraction_running() {
 }
 
 async fn outcome_of(answer: &'static str) -> (ExtractionOutcome, u32) {
-    let store = tmp_memory_store();
+    outcome_with(store(), answer).await
+}
+
+async fn outcome_with(
+    store: Arc<dyn DurableStore>,
+    answer: &'static str,
+) -> (ExtractionOutcome, u32) {
     let (mut report, slot) = heard();
     extract_memories_after_turn(
         store,
@@ -457,13 +459,23 @@ async fn an_extraction_reports_how_it_ended() {
             .await,
         (ExtractionOutcome::Saved, 1)
     );
+    let one = r#"[{"name":"a-key","description":"d","content":"c","type":"user"}]"#;
+    assert_eq!(
+        outcome_with(Kept::answering(|| Ok(0)), one).await,
+        (ExtractionOutcome::Empty, 0),
+        "a store that kept none of it, as it refuses secrets"
+    );
+    assert_eq!(
+        outcome_with(Kept::answering(|| Err(MemoryError::Io("disk".into()))), one).await,
+        (ExtractionOutcome::Failed, 0)
+    );
 }
 
 #[tokio::test]
 async fn an_extraction_that_asks_no_model_reports_nothing() {
     let (mut report, slot) = heard();
     extract_memories_after_turn(
-        tmp_memory_store(),
+        store(),
         &[user_msg("only one")],
         (&Answering("[]"), "m", None, "test-session"),
         &base::interface::environment::SystemEnvironment,
@@ -506,7 +518,7 @@ async fn an_abandoned_extraction_says_so_with_what_it_spent() {
     tasks.spawn(async move {
         let mut report = report;
         extract_memories_after_turn(
-            tmp_memory_store(),
+            store(),
             &[user_msg("hello"), user_msg("world")],
             (&Stalling, "m", None, "test-session"),
             &base::interface::environment::SystemEnvironment,

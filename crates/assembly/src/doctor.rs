@@ -387,14 +387,17 @@ impl HealthCheck for HooksCheck {
 
 /// How full the durable memory store is. At the cap, turn-end extraction
 /// stops adding memories, and only removing some makes room again.
+#[cfg(feature = "memory")]
 pub struct MemoryCheck(Arc<LoadedSettings>);
 
+#[cfg(feature = "memory")]
 impl MemoryCheck {
     pub fn new(settings: Arc<LoadedSettings>) -> Self {
         Self(settings)
     }
 }
 
+#[cfg(feature = "memory")]
 impl HealthCheck for MemoryCheck {
     fn name(&self) -> &str {
         "memory"
@@ -566,15 +569,17 @@ pub fn run_doctor(
     plugin_status: crate::plugins::PluginStatus,
     extra: &HealthChecks,
 ) -> DoctorReport {
-    let mut checks = HealthChecks::new()
+    let checks = HealthChecks::new()
         .with(Arc::new(SettingsTiersCheck::new(
             paths,
             &settings,
             other_scenes,
         )))
         .with(Arc::new(ProviderRoutingCheck::new(settings.clone())))
-        .with(Arc::new(HooksCheck::new(settings.clone())))
-        .with(Arc::new(MemoryCheck::new(settings.clone())))
+        .with(Arc::new(HooksCheck::new(settings.clone())));
+    #[cfg(feature = "memory")]
+    let checks = checks.with(Arc::new(MemoryCheck::new(settings.clone())));
+    let mut checks = checks
         .with(Arc::new(doctor_posture::PermissionModeCheck::new(
             settings.clone(),
         )))
@@ -993,6 +998,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "memory")]
     #[test]
     fn a_full_memory_store_is_reported_degraded() {
         let dir = tempfile::tempdir().unwrap();

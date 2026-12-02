@@ -389,6 +389,7 @@ async fn a_substituted_retriever_and_its_hooks_decide_what_is_recalled() {
 
     let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model: Arc<dyn Model> = Arc::new(PlainReplyModel);
+    let memories = tempfile::tempdir().unwrap();
     let (mut agent, mut event_rx, input_tx) = Builder::new()
         .scene(Arc::new(scene::code::spec(
             scene::code::Interaction::Interactive,
@@ -396,6 +397,10 @@ async fn a_substituted_retriever_and_its_hooks_decide_what_is_recalled() {
         .model(model)
         .settings(Arc::new(test_settings()))
         .tools(Arc::new(InMemoryToolRegistry::new()))
+        .memory_store(Arc::new(memory::MemoryStore::new(
+            memories.path().join("user"),
+            memories.path().join("local"),
+        )))
         .memory_retriever(Arc::new(Records {
             asked: asked.clone(),
         }))

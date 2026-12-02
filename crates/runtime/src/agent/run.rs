@@ -409,13 +409,18 @@ impl Agent {
     async fn warmup(&mut self) {
         let session_memory = self.session.session_memory.clone();
         let engine_git = Arc::clone(&self.engine_git);
+        let memory_index = self.memory.index_for_prompt();
 
         let (frozen, _) = tokio::join!(
-            crate::turn::collect_frozen(
-                &self.session_config,
-                &*self.policies.environment,
-                &engine_git
-            ),
+            async {
+                crate::turn::collect_frozen(
+                    &self.session_config,
+                    &*self.policies.environment,
+                    &engine_git,
+                    memory_index.await,
+                )
+                .await
+            },
             async move {
                 if let Some(sm) = session_memory {
                     if let Err(e) = sm.init_session_memory().await {

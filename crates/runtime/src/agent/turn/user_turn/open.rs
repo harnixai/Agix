@@ -155,11 +155,13 @@ impl Agent {
         let collected_this_turn = self.prompt.frozen().is_none();
         let engine_git = std::sync::Arc::clone(&self.engine_git);
         if collected_this_turn {
+            let memory_index = self.memory.index_for_prompt().await;
             self.prompt.set_frozen(
                 crate::turn::collect_frozen(
                     &self.session_config,
                     self.policies.environment().as_ref(),
                     &engine_git,
+                    memory_index,
                 )
                 .await,
             );

@@ -16,7 +16,7 @@ name = "assembly"
 session-state  = { workspace = true }
 base          = { workspace = true }
 settings          = { workspace = true }
-memory = { workspace = true }
+memory        = { workspace = true, optional = true }
 platform      = { workspace = true }
 runtime       = { workspace = true }
 agents        = { workspace = true, optional = true }
@@ -84,7 +84,7 @@ rpc-schema = []
 #
 #     cargo build -p agixd                                          # QuickJS + packages
 #     cargo build -p agixd --no-default-features --features full    # neither
-default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry"]
+default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "memory"]
 
 # The modules a session can be assembled with; see `modules.rs`.
 mcp = ["dep:mcp"]
@@ -92,7 +92,8 @@ mcp = ["dep:mcp"]
 mcp-oauth-jwt = ["mcp", "mcp/mcp-oauth-jwt"]
 # The WebSocket listener.
 ws = ["dep:tokio-tungstenite"]
-agents = ["dep:agents"]
+# Team memory is the `memory` unit's store.
+agents = ["dep:agents", "memory"]
 skills = ["dep:skills"]
 
 # The script carrier. Off means no JavaScript engine is compiled into the
@@ -128,6 +129,9 @@ history-archive = ["dep:zip"]
 # Telemetry events, session recording and replay, startup timing, and
 # `session.calls` / `call` / `callBlob` / `rerunCall`; see `units/`.
 telemetry = ["dep:telemetry"]
+# File-based durable memory: recall, extraction, the memory prompt and index,
+# and `daemon.doctor`'s memory check; see `units/`.
+memory = ["dep:memory"]
 
 # ── Everything else ─────────────────────────────────────────────────────
 

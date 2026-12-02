@@ -562,7 +562,10 @@ impl Builder {
         self.host.permission = Some(p);
         self
     }
-    pub fn memory_store(mut self, m: Arc<MemoryStore>) -> Self {
+    /// The session's durable memory. Left unset, it has none
+    /// ([`NoMemory`](base::interface::memory_contracts::NoMemory)): nothing
+    /// recalled, extracted or shown in the prompt.
+    pub fn memory_store(mut self, m: Arc<dyn DurableStore>) -> Self {
         self.host.memory_store = Some(m);
         self
     }

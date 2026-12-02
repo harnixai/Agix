@@ -99,7 +99,7 @@ impl Agent {
         self.gate.permission()
     }
 
-    pub fn memory(&self) -> &MemoryStore {
+    pub fn memory(&self) -> &Arc<dyn DurableStore> {
         self.memory.store()
     }
 

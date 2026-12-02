@@ -213,15 +213,17 @@ impl Builder {
 
     pub(super) fn memory(
         &mut self,
-        memory_store: Arc<MemoryStore>,
+        memory_store: Arc<dyn DurableStore>,
         retrieval_hooks: Vec<Arc<dyn base::interface::memory_contracts::RetrievalHook>>,
     ) -> Memory {
+        let retriever = self
+            .host
+            .memory_retriever
+            .take()
+            .unwrap_or_else(|| memory_store.retriever());
         Memory::new(
             memory_store,
-            self.host
-                .memory_retriever
-                .take()
-                .unwrap_or_else(|| Arc::new(memory::LlmRetriever)),
+            retriever,
             retrieval_hooks,
             self.spec.memory_extraction,
         )

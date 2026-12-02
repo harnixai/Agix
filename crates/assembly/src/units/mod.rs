@@ -10,6 +10,10 @@ use settings::LoadedSettings;
 #[cfg_attr(not(feature = "telemetry"), path = "telemetry/off.rs")]
 pub(crate) mod telemetry;
 
+#[cfg_attr(feature = "memory", path = "memory/live.rs")]
+#[cfg_attr(not(feature = "memory"), path = "memory/off.rs")]
+pub(crate) mod memory;
+
 /// A setting or option that only a unit this build does not include can honour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UnitMissing {
@@ -32,16 +36,22 @@ impl std::error::Error for UnitMissing {}
 
 /// The units compiled into this build.
 pub(crate) fn compiled() -> Vec<&'static str> {
-    [(cfg!(feature = "telemetry"), "telemetry")]
-        .into_iter()
-        .filter_map(|(compiled, unit)| compiled.then_some(unit))
-        .collect()
+    [
+        (cfg!(feature = "telemetry"), "telemetry"),
+        (cfg!(feature = "memory"), "memory"),
+    ]
+    .into_iter()
+    .filter_map(|(compiled, unit)| compiled.then_some(unit))
+    .collect()
 }
 
 /// What the settings ask of units this build does not include: `Err` for one
 /// that cannot be ignored, a warning for each section that is.
 pub(crate) fn check(settings: &LoadedSettings) -> Result<(), UnitMissing> {
-    for (unit, ignored) in [("telemetry", telemetry::ignored_settings(settings)?)] {
+    for (unit, ignored) in [
+        ("telemetry", telemetry::ignored_settings(settings)?),
+        ("memory", memory::ignored_settings(settings)?),
+    ] {
         for section in ignored {
             tracing::warn!(
                 section,

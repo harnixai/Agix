@@ -1,6 +1,6 @@
 //! The session's frozen environment: base's git and platform facts, plus what
-//! needs the memory and prompt-files crates (AGENTS.md, memory index, output
-//! style).
+//! needs the prompt-files crate (AGENTS.md, output style) and the memory index
+//! the caller read from the session's store.
 
 use base::engine_exec::EngineExec;
 use base::frozen::{CollectOptions, FrozenContext};
@@ -13,6 +13,7 @@ pub(crate) async fn collect(
     paths: &ConfigPaths,
     environment: &dyn base::interface::environment::Environment,
     engine_git: &EngineExec,
+    memory_index: Option<String>,
 ) -> FrozenContext {
     let mut ctx =
         FrozenContext::collect_environment(cwd, &opts, paths, environment, engine_git).await;
@@ -22,7 +23,7 @@ pub(crate) async fn collect(
         ctx.memory_blocks =
             prompt_files::collect_agents_md(project, opts.walk_up_claude_md, paths, &files).await;
     }
-    ctx.memory_index = memory::index_for_prompt(paths).await;
+    ctx.memory_index = memory_index;
     ctx.output_style = match opts.output_style.as_deref() {
         Some(name) if !name.trim().is_empty() => {
             prompt_files::load_output_style(project.as_deref(), name, paths, &files)
@@ -56,30 +57,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_memory_index_comes_from_the_sessions_store() {
+    async fn the_memory_index_is_the_one_read_from_the_store() {
         let dir = TempDir::new().unwrap();
         let paths = test_paths(dir.path());
-        memory::MemoryStore::for_paths(&paths)
-            .persist_batch_scoped(vec![memory::ScopedMemory {
-                memory: base::memory::DurableMemory {
-                    name: "deploy-day".into(),
-                    description: "deploys go out on Tuesdays".into(),
-                    memory_type: base::memory::MemoryType::Project,
-                    content: String::new(),
-                    source_session_id: String::new(),
-                    confidence: 0.9,
-                    last_seen: String::new(),
-                    recall_count: 0,
-                },
-                scope: memory::MemoryScope::Local,
-            }])
-            .unwrap();
         let ctx = collect(
             dir.path().to_path_buf(),
             CollectOptions::defaults(),
             &paths,
             &base::interface::environment::SystemEnvironment,
             &no_git(),
+            Some("- [deploy-day](deploy-day.md)".into()),
         )
         .await;
         assert_eq!(ctx.memory_dir, paths.global_memory_dir());
@@ -105,6 +92,7 @@ mod tests {
             &test_paths(dir.path()),
             &base::interface::environment::SystemEnvironment,
             &no_git(),
+            None,
         )
         .await;
         assert_eq!(ctx.memory_blocks.len(), 1, "expected one AGENTS.md");
@@ -133,6 +121,7 @@ mod tests {
             &test_paths(dir.path()),
             &base::interface::environment::SystemEnvironment,
             &no_git(),
+            None,
         )
         .await;
         // 应该顺序：parent 在前，child 在后（远到近）

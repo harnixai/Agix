@@ -19,7 +19,7 @@ pub(super) struct Resolved {
     pub(super) claude_md_content: Option<String>,
     pub(super) environment: Arc<dyn base::interface::environment::Environment>,
     pub(super) rules: Arc<dyn base::interface::instruction_provider::RuleProvider>,
-    pub(super) memory_store: Arc<MemoryStore>,
+    pub(super) memory_store: Arc<dyn DurableStore>,
     pub(super) attended: bool,
 }
 

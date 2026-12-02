@@ -601,7 +601,8 @@ impl Agent {
         let memory_prompt: Option<String> = values
             .memory
             .enabled
-            .then(|| memory::memory_prompt(self.memory.store()));
+            .then(|| self.memory.store().system_prompt())
+            .flatten();
         let blocks = self.prompt.prompt_assembler.assemble(
             &base::interface::prompt_assembler::AssemblyRequest {
                 registry: self.prompt.registry().as_ref(),

@@ -9,11 +9,12 @@ use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 /// The session's frozen environment snapshot, taken in its working directory
-/// — looked up in as a project only when it is one.
+/// — looked up in as a project only when it is one — with `memory_index`.
 pub(crate) async fn collect_frozen(
     session_config: &settings::SessionConfig,
     environment: &dyn base::interface::environment::Environment,
     engine_git: &base::engine_exec::EngineExec,
+    memory_index: Option<String>,
 ) -> base::frozen::FrozenContext {
     use base::frozen::CollectOptions;
     let paths = &session_config.settings().paths;
@@ -23,7 +24,15 @@ pub(crate) async fn collect_frozen(
         outside_project: paths.project_root().is_none(),
         ..CollectOptions::defaults()
     };
-    super::frozen::collect(cwd, opts, &config_paths, environment, engine_git).await
+    super::frozen::collect(
+        cwd,
+        opts,
+        &config_paths,
+        environment,
+        engine_git,
+        memory_index,
+    )
+    .await
 }
 
 /// Calls a tool makes on its session's behalf, through the same dispatch as

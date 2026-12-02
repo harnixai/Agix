@@ -6,7 +6,7 @@ use super::*;
 /// What the host answered for this machine and deployment: becomes `HostContracts` and is inherited whole by a delegate.
 pub(super) struct HostSetup {
     pub(super) permission: Option<PermissionSet>,
-    pub(super) memory_store: Option<Arc<MemoryStore>>,
+    pub(super) memory_store: Option<Arc<dyn DurableStore>>,
     pub(super) compactor: Option<Arc<dyn Compactor>>,
     /// Backing store for session transcript persistence (JSONL append/resume).
     /// `None` = in-memory only, matching prior behavior — this is purely
