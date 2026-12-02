@@ -81,7 +81,9 @@ impl Builder {
         });
         tools::register_web_fetch(tools, fetch_extraction);
 
-        tools::register_worktree_tools(tools);
+        if !super::resolve::guarded_tools(tools.as_ref()).is_empty() {
+            tools::register_worktree_tools(tools);
+        }
 
         // Cron tools, and — when no owner handed in a store — the scheduler
         // that drains this session's own. `~/.agix/scenes/<scope>/scheduled_tasks.json`

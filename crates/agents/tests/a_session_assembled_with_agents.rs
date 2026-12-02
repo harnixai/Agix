@@ -60,10 +60,17 @@ fn build(settings: settings::LoadedSettings, depth: u32, with_agents: bool) -> A
             scene::code::Interaction::Interactive,
         )))
         .model(Arc::new(DummyModel))
+        .permission(::permissions::session_set(
+            ::permissions::policy::Policy::from_settings(
+                &settings.permission_settings(),
+                Vec::new(),
+            ),
+        ))
         .settings(Arc::new(settings))
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_coding_tools(&t);
             tools::register_plan_mode_tools(&t);
             t
         })
@@ -299,10 +306,14 @@ async fn delegate_once(
             scene::code::Interaction::Interactive,
         )))
         .model(model.clone())
+        .permission(::permissions::session_set(
+            ::permissions::policy::Policy::from_settings(&s.permission_settings(), Vec::new()),
+        ))
         .settings(Arc::new(s))
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_coding_tools(&t);
             tools::register_plan_mode_tools(&t);
             t
         })

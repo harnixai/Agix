@@ -82,3 +82,21 @@ fn a_permission_without_a_path_guard_admits_no_narrow_only_grant() {
     guarded.admits(&scoped).unwrap();
     assert!(guarded.admits(&grant("Bash", "*", root)).is_err());
 }
+
+/// What an embedder that builds its own permission gets from
+/// `session_set`: a narrow-only grant inside the project is kept, where a
+/// set of the policy alone, with no path guard, refuses it.
+#[test]
+fn the_session_set_admits_a_narrow_grant_the_policy_alone_refuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let narrow = grant("Write", "src/**", dir.path());
+    let whole = crate::session_set(Policy::empty());
+    assert!(whole.paths.is_some() && whole.grants.is_some());
+    whole.admits(&narrow).unwrap();
+
+    let bare = base::interface::permission::PermissionSet::of(std::sync::Arc::new(Policy::empty()));
+    assert!(matches!(
+        bare.admits(&narrow),
+        Err(GrantError::TooBroad { .. })
+    ));
+}

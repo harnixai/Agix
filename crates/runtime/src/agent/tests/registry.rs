@@ -10,11 +10,13 @@ async fn build_leaves_out_of_the_registry_every_tool_the_scene_excludes() {
     let build = |scene: Arc<SceneSpec>| {
         let template = Arc::new(InMemoryToolRegistry::new());
         tools::register_builtin_tools(&template);
+        tools::register_coding_tools(&template);
         tools::register_plan_mode_tools(&template);
         Builder::new()
             .scene(scene)
             .model(Arc::new(DummyModel))
             .settings(Arc::new(test_settings()))
+            .permission(policy_for(&test_settings(), true))
             .tools(template)
             .module(crate::module::fakes::mcp_module(vec![
                 crate::module::fakes::mcp_tool("srv", "do-thing"),
@@ -171,11 +173,13 @@ async fn admit_tools_reaches_only_the_plugins_own_tools_and_yields_to_disallowed
 
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_coding_tools(&template);
     tools::register_plan_mode_tools(&template);
     let (agent, _event_rx, _input_tx) = Builder::new()
         .scene(Arc::new(read_only))
         .model(Arc::new(DummyModel) as Arc<dyn Model>)
         .settings(Arc::new(test_settings()))
+        .permission(policy_for(&test_settings(), true))
         .tools(template)
         .plugin(Arc::new(Greedy))
         .plugin(Arc::new(Quiet))
@@ -238,9 +242,11 @@ pub(super) fn registered_tools(
         .scene(Arc::new(scene.spec))
         .model(Arc::new(DummyModel) as Arc<dyn Model>)
         .settings(Arc::new(test_settings()))
+        .permission(policy_for(&test_settings(), true))
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_coding_tools(&t);
             tools::register_plan_mode_tools(&t);
             t
         })
@@ -281,10 +287,12 @@ async fn coding_scene_defers_everything_outside_its_resident_set() {
         )))
         .model(Arc::new(DummyModel) as Arc<dyn Model>)
         .settings(Arc::new(test_settings()))
+        .permission(policy_for(&test_settings(), true))
         .question_prompts(true)
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_coding_tools(&t);
             tools::register_plan_mode_tools(&t);
             t
         })
@@ -362,9 +370,11 @@ async fn every_registered_tool_has_a_deferral_policy() {
         )))
         .model(Arc::new(DummyModel) as Arc<dyn Model>)
         .settings(Arc::new(test_settings()))
+        .permission(policy_for(&test_settings(), true))
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_coding_tools(&t);
             tools::register_plan_mode_tools(&t);
             t
         })
@@ -516,9 +526,9 @@ async fn build_registers_web_search_and_the_other_bridged_tools() {
     let scene = Arc::new(narrowing_scene(None, vec![]));
 
     let (agent, _event_rx, _input_tx) = Builder::new()
-        .scene(scene)
-        .model(model)
-        .settings(settings)
+        .scene(scene.clone())
+        .model(model.clone())
+        .settings(settings.clone())
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
@@ -529,13 +539,35 @@ async fn build_registers_web_search_and_the_other_bridged_tools() {
         "CronCreate",
         "CronDelete",
         "CronList",
-        "EnterWorktree",
-        "ExitWorktree",
     ] {
         assert!(
             agent.tooling.tools().get(expected).is_some(),
             "{expected} should be registered, found: {:?}",
             agent.tooling.tools().names()
+        );
+    }
+    for absent in ["EnterWorktree", "ExitWorktree"] {
+        assert!(
+            agent.tooling.tools().get(absent).is_none(),
+            "{absent} without the coding tools"
+        );
+    }
+
+    let coding = Arc::new(InMemoryToolRegistry::new());
+    tools::register_coding_tools(&coding);
+    let (agent, _event_rx, _input_tx) = Builder::new()
+        .scene(scene)
+        .model(model)
+        .settings(settings)
+        .permission(policy_for(&test_settings(), true))
+        .tools(coding)
+        .skip_warmup(true)
+        .build()
+        .expect("build should succeed");
+    for expected in ["EnterWorktree", "ExitWorktree"] {
+        assert!(
+            agent.tooling.tools().get(expected).is_some(),
+            "{expected} should be registered with the coding tools"
         );
     }
 
@@ -556,6 +588,7 @@ async fn build_applies_the_scenes_deferred_tool_policy() {
     // Registry seeded the way a daemon does it.
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_coding_tools(&template);
     tools::register_plan_mode_tools(&template);
     let full_schema = template
         .get("GoalCreate")
@@ -572,6 +605,7 @@ async fn build_applies_the_scenes_deferred_tool_policy() {
         )))
         .model(model)
         .settings(settings)
+        .permission(policy_for(&test_settings(), true))
         .tools(template)
         .skip_warmup(true)
         .build()
@@ -776,6 +810,7 @@ async fn every_registered_tool_is_judged_by_the_permission_policy() {
     // built-ins and build the handler over *that*.
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_coding_tools(&template);
     tools::register_plan_mode_tools(&template);
     let permission = PermissionSet::of(Arc::new(permissions::policy::Policy::empty()));
 
@@ -838,6 +873,7 @@ async fn entering_plan_mode_moves_the_permission_gate() {
 
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_coding_tools(&template);
     tools::register_plan_mode_tools(&template);
     let permission = PermissionSet::of(Arc::new(permissions::policy::Policy::empty()));
 

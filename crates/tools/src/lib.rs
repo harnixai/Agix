@@ -59,9 +59,9 @@ use std::sync::Arc;
 
 /// Register the standard set of self-contained built-in tools — no host-specific
 /// wiring (bridges, external providers, registries) required to construct any of
-/// them. Every embedder (daemon, test harness, ...) that wants a working
-/// Bash/Read/Write/Edit/... agent needs to call this on the registry it hands to
-/// `runtime::agent::Builder::tools()` — `Builder::build()` does NOT populate these
+/// them. Every embedder (daemon, test harness, ...) calls this on the registry
+/// it hands to `runtime::agent::Builder::tools()`, and [`register_coding_tools`]
+/// too for Bash/Read/Write/Edit/... — `Builder::build()` does NOT populate these
 /// itself. It only auto-registers a handful of tools that need engine-internal
 /// state to construct (Skill, TaskStop, TaskOutput, Import, the "Agent" spawner,
 /// MCP adapters) — see `crates/runtime/src/agent/builder/build/mod.rs::Builder::build()`.
@@ -73,35 +73,20 @@ use std::sync::Arc;
 /// search backend), the cron tools ([`register_cron_tools`] — need a shared
 /// `CronStore` plus something to drain it), and
 /// `EnterWorktreeTool`/`ExitWorktreeTool` ([`register_worktree_tools`] — need
-/// a worktree registry of the session's own). `EnterPlanMode`/`ExitPlanMode`
+/// a worktree registry of the session's own, and come only with the coding
+/// tools). `EnterPlanMode`/`ExitPlanMode`
 /// ([`register_plan_mode_tools`]) belong to the permission engine and are
 /// registered by whoever assembles one.
 ///
-/// Bash, Read, Write, Edit, Grep, Glob, NotebookEdit and Monitor are there
-/// only in a build with the `coding` tools.
+/// None of [`GUARDED_TOOLS`] is among them: those come from
+/// [`register_coding_tools`] and [`register_worktree_tools`].
 ///
 /// `WebFetchTool` is registered here without page extraction;
 /// [`register_web_fetch`] swaps in the extracting one when a session routes
 /// `model.tasks.web_fetch` to a tier.
 pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegistry>) {
     let simple: Vec<Arc<dyn Tool>> = vec![
-        #[cfg(feature = "coding")]
-        Arc::new(crate::bash::BashTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::file_read::FileReadTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::file_write::FileWriteTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::file_edit::FileEditTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::grep::GrepTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::glob::GlobTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::notebook_edit::NotebookEditTool),
         Arc::new(crate::todo_write::TodoWriteTool),
-        #[cfg(feature = "coding")]
-        Arc::new(crate::monitor::MonitorTool),
         Arc::new(crate::sleep::SleepTool),
         Arc::new(crate::ping::PingTool),
         Arc::new(crate::push_notification::PushNotificationTool),
@@ -126,6 +111,49 @@ pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegis
     reg.register(Arc::new(crate::tool_search::ToolSearchTool::new(
         reg.clone(),
     )));
+}
+
+/// The tools that reach the machine's files and processes: what
+/// [`register_coding_tools`] and [`register_worktree_tools`] register, and
+/// what no session may hold without a permission policy to judge them.
+pub const GUARDED_TOOLS: &[&str] = &[
+    "Bash",
+    "Read",
+    "Write",
+    "Edit",
+    "Grep",
+    "Glob",
+    "NotebookEdit",
+    "Monitor",
+    "EnterWorktree",
+    "ExitWorktree",
+];
+
+/// Register Bash, Read, Write, Edit, Grep, Glob, NotebookEdit and Monitor.
+/// Not part of [`register_builtin_tools`]: `coding` may be switched on by any
+/// crate in the build graph, and these must reach a session only where whoever
+/// assembles it chose them, together with a permission policy.
+///
+/// Registers nothing in a build without the `coding` tools.
+pub fn register_coding_tools(reg: &base::tool::InMemoryToolRegistry) {
+    #[cfg(not(feature = "coding"))]
+    let _ = reg;
+    #[cfg(feature = "coding")]
+    {
+        let coding: [Arc<dyn Tool>; 8] = [
+            Arc::new(crate::bash::BashTool),
+            Arc::new(crate::file_read::FileReadTool),
+            Arc::new(crate::file_write::FileWriteTool),
+            Arc::new(crate::file_edit::FileEditTool),
+            Arc::new(crate::grep::GrepTool),
+            Arc::new(crate::glob::GlobTool),
+            Arc::new(crate::notebook_edit::NotebookEditTool),
+            Arc::new(crate::monitor::MonitorTool),
+        ];
+        for t in coding {
+            reg.register(t);
+        }
+    }
 }
 
 /// Register `EnterPlanMode` / `ExitPlanMode`. Not part of
@@ -265,6 +293,7 @@ mod register_builtin_tools_tests {
     fn registers_the_tools_every_built_in_scene_lists() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
         register_builtin_tools(&reg);
+        register_coding_tools(&reg);
         let names: std::collections::HashSet<String> = reg
             .list()
             .into_iter()
@@ -530,6 +559,7 @@ mod register_builtin_tools_tests {
         // permanently blind.
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
         register_builtin_tools(&reg);
+        register_coding_tools(&reg);
         let names: Vec<String> = reg
             .list()
             .into_iter()
@@ -539,27 +569,31 @@ mod register_builtin_tools_tests {
         assert!(names.contains(&"Bash".to_string()));
     }
 
-    #[cfg(not(feature = "coding"))]
+    /// `coding` can be on through any crate in the build graph, so the
+    /// shared registration must not depend on it for what it leaves out.
     #[test]
-    fn without_the_coding_tools_none_of_them_is_registered() {
+    fn the_builtin_tools_hold_none_of_the_guarded_ones_in_any_build() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
         register_builtin_tools(&reg);
-        register_worktree_tools(&reg);
-        for name in [
-            "Bash",
-            "Read",
-            "Write",
-            "Edit",
-            "Grep",
-            "Glob",
-            "NotebookEdit",
-            "Monitor",
-            "EnterWorktree",
-            "ExitWorktree",
-        ] {
+        for name in GUARDED_TOOLS {
             assert!(reg.get(name).is_none(), "{name} registered");
         }
         assert!(reg.get("AskUserQuestion").is_some());
         assert!(reg.get("TodoWrite").is_some());
+    }
+
+    #[test]
+    fn the_guarded_tools_are_what_the_coding_registrations_register() {
+        let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
+        register_coding_tools(&reg);
+        register_worktree_tools(&reg);
+        let mut registered = reg.names();
+        registered.sort();
+        let mut guarded: Vec<String> = match cfg!(feature = "coding") {
+            true => GUARDED_TOOLS.iter().map(|n| n.to_string()).collect(),
+            false => Vec::new(),
+        };
+        guarded.sort();
+        assert_eq!(registered, guarded);
     }
 }

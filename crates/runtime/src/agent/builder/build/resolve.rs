@@ -57,7 +57,11 @@ impl Builder {
         ));
         let permission = match self.host.permission.take() {
             Some(permission) => permission,
-            None => unjudged(&settings, session_config.permission_mode())?,
+            None => unjudged(
+                &settings,
+                session_config.permission_mode(),
+                template.as_ref(),
+            )?,
         };
         let (instruction_files, instruction_provider, claude_md_content) =
             self.instruction_context(&settings);
@@ -166,24 +170,47 @@ impl Builder {
 }
 
 /// A session the host gave no permission: nothing judges its calls, which
-/// settings that configure permissions cannot stand.
+/// neither settings that configure permissions nor tools that reach the
+/// machine can stand.
 fn unjudged(
     settings: &LoadedSettings,
     mode: base::permission::PermissionMode,
+    tools: &dyn base::tool::ToolRegistry,
 ) -> Result<PermissionSet, EngineError> {
     let configured = settings.permission_setting_in_force().or_else(|| {
         (mode != base::permission::PermissionMode::Default).then_some("permissions.mode")
     });
-    match configured {
-        Some(setting) => Err(EngineError::Internal(format!(
+    if let Some(setting) = configured {
+        return Err(EngineError::Internal(format!(
             "settings configure `{setting}`, but this engine was given no permission \
              implementation (the `permissions` unit is not built): give the builder one with \
              `permission`"
-        ))),
-        None => Ok(PermissionSet::without_grants(Arc::new(
-            base::interface::permission::PermitAll::new(None),
-        ))),
+        )));
     }
+    let guarded = guarded_tools(tools);
+    if !guarded.is_empty() {
+        return Err(EngineError::Internal(format!(
+            "{} reach this machine's files and processes and need a permission policy, but \
+             this engine was given none: give the builder one with `permission` (the \
+             `permissions` unit's `permissions::session_set`), or leave these tools out",
+            guarded.join(", ")
+        )));
+    }
+    Ok(PermissionSet::without_grants(Arc::new(
+        base::interface::permission::PermitAll::new(None),
+    )))
+}
+
+/// The built-in tools in `tools` that touch the machine's files and
+/// processes ([`tools::GUARDED_TOOLS`]).
+pub(super) fn guarded_tools(tools: &dyn base::tool::ToolRegistry) -> Vec<String> {
+    tools
+        .list()
+        .into_iter()
+        .filter(|t| t.spec().origin == base::interface::tool::ToolOrigin::Builtin)
+        .map(|t| t.name().to_string())
+        .filter(|name| tools::GUARDED_TOOLS.contains(&name.as_str()))
+        .collect()
 }
 
 // A fresh copy of the template: in a daemon the template is shared by every

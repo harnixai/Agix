@@ -781,6 +781,7 @@ async fn a_sub_agents_call_is_judged_in_its_own_mode_unless_the_parent_plans() {
     std::fs::write(project.path().join("notes.txt"), "x").unwrap();
     let registry = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&registry);
+    tools::register_coding_tools(&registry);
     tools::register_plan_mode_tools(&registry);
     let parent = PermissionSet::of(Arc::new(permissions::policy::Policy::empty()));
     let parent_session: Arc<dyn base::context::Session> = Arc::new(
@@ -865,6 +866,7 @@ async fn a_team_member_is_judged_by_the_parents_rules() {
     let project = tempfile::tempdir().unwrap();
     let registry = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&registry);
+    tools::register_coding_tools(&registry);
     tools::register_plan_mode_tools(&registry);
     let parent = PermissionSet::of(Arc::new(permissions::policy::Policy::new(
         permissions::ruleset::RuleSet::new(vec![PermissionRule {

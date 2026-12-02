@@ -38,6 +38,7 @@ struct Judged {
 fn permission(rules: Vec<PermissionRule>, mode: PermissionMode) -> Judged {
     let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
     tools::register_builtin_tools(&tools);
+    tools::register_coding_tools(&tools);
     tools::register_plan_mode_tools(&tools);
     Judged {
         rules: Policy::new(RuleSet::new(rules)),

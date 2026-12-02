@@ -28,6 +28,7 @@ impl tools::web_search::SearchProvider for NoSearch {
 fn builtin_tools() -> Vec<Arc<dyn Tool>> {
     let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
     tools::register_builtin_tools(&reg);
+    tools::register_coding_tools(&reg);
     tools::register_plan_mode_tools(&reg);
     tools::register_cron_tools(&reg, Arc::new(tools::cron::CronStore::new()));
     tools::register_worktree_tools(&reg);

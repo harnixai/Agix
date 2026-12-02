@@ -236,13 +236,13 @@ pub enum LockFileError {
 pub const INSTANCE_PROTOCOL_VERSION: u32 = 5;
 
 /// What this daemon can do beyond the protocol version, named so a client can
-/// check for one feature rather than infer it from a version number.
+/// check for one feature rather than infer it from a version number. Every
+/// build has these; [`UNIT_CAPABILITIES`] are reported only with their unit.
 pub const CAPABILITIES: &[&str] = &[
     "on_busy_steer",
     "subscription_dropped_notice",
     "session_lifecycle_events",
     "events_lagged_notice",
-    "schedule",
     "session_tasks",
     "task_output",
     "task_progress",
@@ -253,30 +253,45 @@ pub const CAPABILITIES: &[&str] = &[
     "extension_entries",
     "goals",
     "question_prompts",
-    "mcp_elicitation",
-    "mcp_tasks",
-    "session_export",
-    "session_import",
     "checkpoints",
     "session_attended",
-    "session_calls",
-    "calls_digest",
-    "calls_preview",
-    "session_rerun",
-    "session_search",
-    "session_skill_dirs",
     "session_settings",
     "host_tool_progress",
     "host_tool_provider",
     "host_tool_permit",
-    "provider_tiers",
     "host_call_context",
-    "config_explain",
     "compact_events",
     "prompt_append_blocks",
     "host_tool_long",
     "builtin_descriptions",
-    "managed_reload",
+];
+
+/// Capabilities that name what one module or unit serves, each with that
+/// module as `daemon.ping`'s `modules` names it.
+pub const UNIT_CAPABILITIES: &[(&str, &str)] = &[
+    ("schedule", "schedule"),
+    ("session_export", "history-archive"),
+    ("session_import", "history-archive"),
+    ("session_search", "history-archive"),
+    ("session_calls", "telemetry"),
+    ("calls_digest", "telemetry"),
+    ("calls_preview", "telemetry"),
+    ("session_rerun", "telemetry"),
+    ("config_explain", "admin-rpc"),
+    ("provider_tiers", "admin-rpc"),
+    ("managed_reload", "admin-rpc"),
+    ("host_hooks", "hooks"),
+    ("mcp_elicitation", "mcp"),
+    ("mcp_tasks", "mcp"),
+    ("mcp_call", "mcp"),
+    ("session_skill_dirs", "skills"),
+    ("host_agents", "agents"),
+    ("subagent_provider", "agents"),
+    ("prompt_task", "agents"),
+    ("task_model", "agents"),
+    ("agent_token_budget", "agents"),
+    ("agent_writes", "agents"),
+    ("session_plugins", "plugin-packages"),
 ];
 
 /// Reported only on a connection the embedder handed over, when it opened
@@ -286,26 +301,16 @@ pub const EMBEDDER_CAPABILITIES: &[&str] = &["host_exec", "exec_readable"];
 
 /// [`CAPABILITIES`], plus those of the modules this build carries.
 pub fn capabilities() -> Vec<&'static str> {
+    let modules = crate::modules::compiled();
     let mut out = CAPABILITIES.to_vec();
-    if cfg!(feature = "hooks") {
-        out.push("host_hooks");
-    }
-    if cfg!(feature = "agents") {
-        out.push("host_agents");
-        out.push("subagent_provider");
-        out.push("prompt_task");
-        out.push("task_model");
-        out.push("agent_token_budget");
-        out.push("agent_writes");
-    }
-    if crate::session_pool::MCP_COMPILED {
-        out.push("mcp_call");
-    }
+    out.extend(
+        UNIT_CAPABILITIES
+            .iter()
+            .filter(|(_, unit)| modules.contains(unit))
+            .map(|(capability, _)| *capability),
+    );
     if cfg!(feature = "mcp-oauth-jwt") {
         out.push("mcp_oauth_jwt");
-    }
-    if cfg!(feature = "plugin-packages") {
-        out.push("session_plugins");
     }
     if runtime::PTC_ENABLED {
         out.push("ptc");
@@ -519,6 +524,36 @@ mod tests {
     use super::*;
     use platform::process_identity::process_start_time;
     use tempfile::TempDir;
+
+    /// A capability that announces a unit's methods names the unit those
+    /// methods answer `ModuleNotCompiled` for.
+    #[test]
+    fn a_capability_announcing_methods_names_the_methods_unit() {
+        let announced = [
+            ("schedule", "schedule.create"),
+            ("session_export", "session.export"),
+            ("session_import", "session.import"),
+            ("session_search", "session.search"),
+            ("session_calls", "session.calls"),
+            ("session_rerun", "session.rerunCall"),
+            ("config_explain", "config.explain"),
+            ("provider_tiers", "config.setProvider"),
+            ("managed_reload", "config.reload"),
+            ("host_hooks", "daemon.setHooks"),
+            ("mcp_call", "mcp.callTool"),
+            ("host_agents", "session.startAgent"),
+        ];
+        for (capability, method) in announced {
+            let unit = UNIT_CAPABILITIES
+                .iter()
+                .find(|(c, _)| *c == capability)
+                .map(|(_, unit)| *unit);
+            let info = crate::server::methods()
+                .find(|m| m.name == method)
+                .unwrap_or_else(|| panic!("{method}"));
+            assert_eq!(info.module, unit, "{capability} / {method}");
+        }
+    }
 
     fn read_lock_file(lock_path: &Path) -> Result<Option<DaemonLock>, LockFileError> {
         if !lock_path.exists() {

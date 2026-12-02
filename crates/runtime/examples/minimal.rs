@@ -1,6 +1,7 @@
 //! The smallest agent the current crates can assemble: one Anthropic model,
-//! the code scene, six basic tools, no MCP/skills/plugins/daemon. Reads one
-//! prompt from argv, runs one turn, prints the text and the turn's usage.
+//! the code scene, six basic tools and the permission policy they need, no
+//! MCP/skills/plugins/daemon. Reads one prompt from argv, runs one turn,
+//! prints the text and the turn's usage.
 //!
 //! It exists as the size and composition baseline for the minimal build:
 //! whatever this binary links is what the kernel cannot yet shed.
@@ -23,6 +24,10 @@ use model::adapter::AnthropicModel;
 use model::client::{AuthMode, HttpAnthropicClient};
 use settings::*;
 use tokio_util::sync::CancellationToken;
+
+const NO_ONE_TO_ASK: &str = "this example asks nobody. Allow the call with a \
+                             `permissions.allow` rule in the settings, or choose a \
+                             `permissions.mode`";
 
 fn settings(
     model_name: String,
@@ -81,16 +86,18 @@ async fn main() -> anyhow::Result<()> {
         registry.register(t);
     }
 
+    let settings = settings(model_name, data_dir, std::env::current_dir()?);
+    let policy =
+        ::permissions::policy::Policy::from_settings(&settings.permission_settings(), Vec::new())
+            .with_no_one_to_ask(NO_ONE_TO_ASK);
+
     let (mut agent, mut events, _input) = runtime::agent::Builder::new()
         .scene(Arc::new(scene::code::spec(
             scene::code::Interaction::Interactive,
         )))
         .model(model)
-        .settings(Arc::new(settings(
-            model_name,
-            data_dir,
-            std::env::current_dir()?,
-        )))
+        .settings(Arc::new(settings))
+        .permission(::permissions::session_set(policy))
         .tools(registry)
         .skip_warmup(true)
         .build()?;

@@ -20,7 +20,9 @@ pub struct PermissionSet {
 
 impl PermissionSet {
     /// One value that both decides and keeps grants, so what it is granted
-    /// changes what it decides.
+    /// changes what it decides. It carries no path guard: add one with
+    /// [`Self::with_paths`] (the permission engine's `permissions::session_set`
+    /// does both).
     pub fn of<P: PermissionPolicy + PermissionGrants + PathDenials + 'static>(p: Arc<P>) -> Self {
         Self {
             policy: p.clone(),

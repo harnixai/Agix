@@ -1204,28 +1204,35 @@ async fn a_method_of_a_module_this_build_lacks_names_the_module_in_error_data() 
             .any(|d| keys_of(d) == BTreeSet::from(["module".to_string()])),
         "§9.1's METHOD_NOT_FOUND example is not `{{ \"module\": … }}`"
     );
-    let missing = [("mcp", "mcp.status"), ("agents", "session.startAgent")]
-        .into_iter()
-        .find(|(module, _)| !super::protocol_doc_examples::compiled_in(module));
-    let Some((module, method)) = missing else {
+    let missing = [
+        ("mcp", "mcp.status"),
+        ("agents", "session.startAgent"),
+        ("permissions", "exec.run"),
+    ]
+    .into_iter()
+    .filter(|(module, _)| !super::protocol_doc_examples::compiled_in(module))
+    .collect::<Vec<_>>();
+    if missing.is_empty() {
         eprintln!(
             "every module is compiled in; the data shape is checked against the document only"
         );
         return;
-    };
+    }
     let h = start_code(Arc::new(OneTurnClient)).await;
-    let response = call(&h.sock, method, json!({})).await;
-    assert_eq!(
-        response["error"]["code"],
-        codes::METHOD_NOT_FOUND,
-        "{response}"
-    );
-    assert_eq!(response["error"]["data"]["module"], module, "{response}");
-    assert_data_shape(
-        "METHOD_NOT_FOUND",
-        &documented["METHOD_NOT_FOUND"],
-        &response,
-    );
+    for (module, method) in missing {
+        let response = call(&h.sock, method, json!({})).await;
+        assert_eq!(
+            response["error"]["code"],
+            codes::METHOD_NOT_FOUND,
+            "{response}"
+        );
+        assert_eq!(response["error"]["data"]["module"], module, "{response}");
+        assert_data_shape(
+            "METHOD_NOT_FOUND",
+            &documented["METHOD_NOT_FOUND"],
+            &response,
+        );
+    }
 }
 
 #[derive(Debug, Clone, Default)]

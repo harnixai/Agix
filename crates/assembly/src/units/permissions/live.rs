@@ -16,11 +16,10 @@ pub(crate) fn session_permission(
     host: Option<&Arc<dyn PermissionPolicy>>,
     settings: &LoadedSettings,
 ) -> PermissionSet {
-    PermissionSet::of(Arc::new(
+    permissions::session_set(
         permissions::policy::Policy::from_settings(&settings.permission_settings(), Vec::new())
             .with_host(host.cloned()),
-    ))
-    .with_paths(Arc::new(permissions::path_guard::PathRules))
+    )
 }
 
 pub(crate) fn register_plan_mode_tools(reg: &base::tool::InMemoryToolRegistry) {

@@ -66,6 +66,12 @@ const HOME_READERS: &[(&str, &str)] = &[
          and replaceable by tests because it lives in the snapshot.",
     ),
     (
+        "crates/core/src/interface/permission/permit_all.rs",
+        "a call's `~/.ssh/id_rsa` names a file under this machine's home, \
+         and the build without the permission engine still refuses it as a \
+         credential — a fact about the machine, not a place to store things.",
+    ),
+    (
         "crates/core/src/interface/exec/sandbox.rs",
         "the default deny-read list is ~/.ssh and friends, so building it \
          needs this machine's home. It is policy, which is why it sits with \

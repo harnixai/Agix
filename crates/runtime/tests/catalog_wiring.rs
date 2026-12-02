@@ -176,6 +176,7 @@ const PROBES: &[Probe] = &[
         install: |b, p| {
             let builtins = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&builtins);
+            tools::register_coding_tools(&builtins);
             tools::register_plan_mode_tools(&builtins);
             b.exec(p.exec.clone())
                 .tools(builtins)

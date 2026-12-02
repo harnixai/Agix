@@ -35,8 +35,7 @@ pub(super) fn policy_for(
         true => policy,
         false => policy.with_no_one_to_ask(NO_HOST_TO_ASK),
     };
-    base::interface::permission::PermissionSet::of(Arc::new(policy))
-        .with_paths(Arc::new(permissions::path_guard::PathRules))
+    permissions::session_set(policy)
 }
 
 mod modules_and_session;

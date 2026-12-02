@@ -10,6 +10,7 @@ use base::interface::permission::{
     Attendance, Basis, Delegate, HookAnswer, PermissionFacts, PermissionOutcome, PermissionPolicy,
     PermissionRequest, PermitAll, Reach, Stage, Subject, ToolFacts,
 };
+use base::interface::tool::ToolOrigin;
 use base::permission::{PermissionRule, RuleBehavior, RuleSource};
 use base::tool::{PathStyle, Tool, ToolContext, ToolResult, ToolSpec};
 use serde_json::{json, Value};
@@ -17,6 +18,20 @@ use std::sync::Arc;
 
 struct Probe {
     reach: Reach,
+    subject: Subject,
+    origin: ToolOrigin,
+    host_permits: bool,
+}
+
+impl Probe {
+    fn reaching(reach: Reach) -> Self {
+        Self {
+            reach,
+            subject: Subject::None,
+            origin: ToolOrigin::Builtin,
+            host_permits: false,
+        }
+    }
 }
 
 #[async_trait]
@@ -28,13 +43,17 @@ impl Tool for Probe {
         "probe"
     }
     fn spec(&self) -> ToolSpec {
-        ToolSpec::new()
+        ToolSpec::new().origin(self.origin.clone())
     }
     fn input_schema(&self, _: PathStyle) -> Value {
         json!({"type": "object"})
     }
     async fn permission_facts(&self, _: &Value, _: &ToolContext) -> PermissionFacts {
-        PermissionFacts::new(Subject::None, self.reach.clone())
+        let facts = PermissionFacts::new(self.subject.clone(), self.reach.clone());
+        match self.host_permits {
+            true => facts.permitted_by_host(),
+            false => facts,
+        }
     }
     async fn call(
         &self,
@@ -64,11 +83,12 @@ struct Call {
 }
 
 async fn call(reach: Reach) -> Call {
-    let ctx = session_state::testing::tool_context_for_test(
-        ExecProviders::in_process(),
-        std::env::temp_dir(),
-    );
-    let tool: Arc<dyn Tool> = Arc::new(Probe { reach });
+    call_of(Probe::reaching(reach), std::env::temp_dir()).await
+}
+
+async fn call_of(probe: Probe, cwd: std::path::PathBuf) -> Call {
+    let ctx = session_state::testing::tool_context_for_test(ExecProviders::in_process(), cwd);
+    let tool: Arc<dyn Tool> = Arc::new(probe);
     let input = json!({});
     let facts = ToolFacts::gather(tool.as_ref(), &input, &ctx).await;
     Call {
@@ -179,6 +199,74 @@ async fn a_delegations_deny_rule_it_cannot_read_refuses_the_call() {
             call.session.permission_mode(),
             &allows,
         )))
+        .await;
+    assert!(outcome.is_permit(), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_call_naming_a_credential_path_is_refused_in_any_spelling() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = std::fs::canonicalize(dir.path()).unwrap();
+    std::fs::create_dir_all(project.join(".agix")).unwrap();
+    let subjects = [
+        Subject::ReadPath(".agix/settings.local.json".into()),
+        Subject::WritePath("src/../.agix/settings.local.json".into()),
+        Subject::Shell("cat \".agix\"/settings.local.json | head".into()),
+        Subject::Shell("tool --config=.agix/settings.local.json".into()),
+    ];
+    for subject in subjects {
+        let probe = Probe {
+            subject: subject.clone(),
+            ..Probe::reaching(Reach::Inside)
+        };
+        let call = call_of(probe, project.clone()).await;
+        let outcome = PermitAll::new(None).decide(&call.request()).await;
+        assert_eq!(denied_at(outcome), Stage::Credentials, "{subject:?}");
+    }
+
+    let elsewhere = Probe {
+        subject: Subject::ReadPath("src/main.rs".into()),
+        ..Probe::reaching(Reach::Inside)
+    };
+    let call = call_of(elsewhere, project.clone()).await;
+    let outcome = PermitAll::new(None).decide(&call.request()).await;
+    assert!(outcome.is_permit(), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_host_tool_declared_ask_is_asked_about_and_refused_where_nobody_can_be_asked() {
+    let host_tool = |host_permits| Probe {
+        origin: ToolOrigin::Host,
+        host_permits,
+        ..Probe::reaching(Reach::Unknown)
+    };
+    let call = call_of(host_tool(false), std::env::temp_dir()).await;
+    let asked = PermitAll::new(None).decide(&call.request()).await;
+    assert!(
+        matches!(asked, PermissionOutcome::Prompt { .. }),
+        "{asked:?}"
+    );
+    for attendance in [Attendance::Unattended, Attendance::NoOneToAsk("no host")] {
+        match PermitAll::new(None)
+            .decide(&call.request().with_attendance(attendance))
+            .await
+        {
+            PermissionOutcome::Deny { reason } => {
+                assert_eq!(reason.stage, Stage::Attendance);
+                assert!(
+                    reason.message.contains("permit: \"allow\"")
+                        && reason.message.contains("`permissions` unit"),
+                    "{}",
+                    reason.message
+                );
+            }
+            other => panic!("{attendance:?}: {other:?}"),
+        }
+    }
+
+    let call = call_of(host_tool(true), std::env::temp_dir()).await;
+    let outcome = PermitAll::new(None)
+        .decide(&call.request().with_attendance(Attendance::Unattended))
         .await;
     assert!(outcome.is_permit(), "{outcome:?}");
 }

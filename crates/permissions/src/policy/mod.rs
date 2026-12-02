@@ -154,7 +154,7 @@ impl Policy {
     /// a caller adds on top — with every call held to the managed layer.
     ///
     /// Every embedder that builds its own permission should come through
-    /// here; `runtime::agent::Builder` does when it is given none.
+    /// here, and hand the result to [`crate::session_set`].
     pub fn from_settings(
         settings: &PermissionSettings,
         extra_rules: impl IntoIterator<Item = PermissionRule>,

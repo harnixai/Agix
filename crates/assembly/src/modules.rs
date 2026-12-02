@@ -50,6 +50,20 @@ pub fn compiled() -> Vec<&'static str> {
     out
 }
 
+/// The tools every session of this build starts from, before its scene,
+/// modules and host add theirs. Bash, Read, Write and the rest of
+/// `tools::GUARDED_TOOLS` are among them only with `coding-tools`, not with
+/// `tools`' own `coding`: any crate in the build graph can switch that on, and
+/// only this feature brings the permission engine they are judged by.
+pub fn session_tools() -> Arc<base::tool::InMemoryToolRegistry> {
+    let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
+    tools::register_builtin_tools(&tools);
+    #[cfg(feature = "coding-tools")]
+    tools::register_coding_tools(&tools);
+    crate::units::permissions::register_plan_mode_tools(&tools);
+    tools
+}
+
 /// The settings that configure a module this build does not carry, named
 /// so a section that will be ignored says so instead of doing nothing.
 pub fn unassembled_settings(settings: &Settings) -> Vec<(&'static str, &'static str)> {

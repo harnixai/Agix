@@ -155,9 +155,7 @@ impl SessionPoolBuilder {
             settings.values.section(),
             self.host_libraries,
         ));
-        let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
-        tools::register_builtin_tools(&tools);
-        crate::units::permissions::register_plan_mode_tools(&tools);
+        let tools = crate::modules::session_tools();
 
         let scenes = SceneCatalog::new(self.scene, paths.as_ref());
 

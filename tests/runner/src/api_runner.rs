@@ -518,10 +518,11 @@ async fn describe_agent_exit(join: &mut tokio::task::JoinHandle<()>) -> String {
 }
 
 fn make_tools() -> Arc<InMemoryToolRegistry> {
-    // The same built-in list `daemon` registers (see
-    // `tools::register_builtin_tools`).
+    // The same list the daemon's sessions start from
+    // (`assembly::modules::session_tools`).
     let reg = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&reg);
+    tools::register_coding_tools(&reg);
     tools::register_plan_mode_tools(&reg);
     reg
 }

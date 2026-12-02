@@ -144,14 +144,8 @@ namespaces!(
 impl DaemonServer {
     pub(super) async fn dispatch(&self, req: RpcRequest, client: Arc<Client>) -> RpcResponse {
         let id = req.id.unwrap_or(Value::Null);
-        let offered = |m: &&MethodInfo| {
-            m.name == req.method
-                && (self.host_exec_for(&client)
-                    || !super::methods::exec::METHODS
-                        .iter()
-                        .any(|e| e.name == m.name))
-        };
-        let Some(info) = methods().find(offered) else {
+        let host_exec = self.host_exec_for(&client);
+        let Some(info) = methods().find(|m| m.name == req.method && offered(m, host_exec)) else {
             return RpcResponse::err(
                 id,
                 codes::METHOD_NOT_FOUND,
@@ -195,9 +189,35 @@ impl DaemonServer {
     }
 }
 
+/// Whether `info` is answered on a connection that has `exec.*` or not:
+/// an `exec.*` method only where the embedder opened it, except that a build
+/// without its unit says so on every connection.
+fn offered(info: &MethodInfo, host_exec: bool) -> bool {
+    let exec = super::methods::exec::METHODS
+        .iter()
+        .any(|e| e.name == info.name);
+    !exec || host_exec || !info.compiled
+}
+
 #[cfg(test)]
 mod tests {
-    use super::methods;
+    use super::{methods, offered};
+
+    #[test]
+    fn exec_without_its_unit_names_the_unit_on_every_connection() {
+        for name in ["exec.run", "exec.cancel"] {
+            let info = methods().find(|m| m.name == name).unwrap();
+            assert!(offered(info, true), "{name}");
+            assert_eq!(offered(info, false), !info.compiled, "{name}");
+            let unbuilt = crate::rpc::MethodInfo {
+                compiled: false,
+                ..*info
+            };
+            assert!(offered(&unbuilt, false), "{name}");
+        }
+        let core = methods().find(|m| m.name == "session.create").unwrap();
+        assert!(offered(core, false));
+    }
 
     #[test]
     fn a_method_of_an_optional_unit_names_its_unit_and_follows_its_feature() {

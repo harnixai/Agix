@@ -449,6 +449,7 @@ async fn touch_under_the_engine_policy(
     settings.paths.workspace = base::paths::Workspace::Project(dir.path().to_path_buf());
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_coding_tools(&template);
     tools::register_plan_mode_tools(&template);
     let model: Arc<dyn Model> = Arc::new(OneCallModel {
         calls: Default::default(),
@@ -515,50 +516,21 @@ async fn a_session_with_an_elicitation_handler_asks_it() {
     assert!(told.contains("the test host says no"), "{told}");
 }
 
-/// Given no permission, a session whose settings configure none has nothing
-/// to judge its calls by: the same `touch` runs, nobody asked.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_session_given_no_permission_runs_its_calls_on_permit_all() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut settings = test_settings();
-    settings.paths.workspace = base::paths::Workspace::Project(dir.path().to_path_buf());
-    let template = Arc::new(InMemoryToolRegistry::new());
-    tools::register_builtin_tools(&template);
-    let model: Arc<dyn Model> = Arc::new(OneCallModel {
-        calls: Default::default(),
-        name: "Bash",
-        input: serde_json::json!({"command": "touch ran-unjudged.txt"}),
-    });
-    let (mut agent, mut event_rx, _input_tx) = Builder::new()
-        .scene(Arc::new(scene::code::spec(
-            scene::code::Interaction::Interactive,
-        )))
-        .model(model)
-        .settings(Arc::new(settings))
-        .tools(template)
-        .skip_warmup(true)
-        .build()
-        .expect("build should succeed");
-    assert!(agent.permission().paths.is_none());
-    agent
-        .process_turn(
-            InputMessage::User {
-                content: "go".into(),
-                attachments: vec![],
-                turn_id: "t1".into(),
-            },
-            CancellationToken::new(),
-        )
-        .await
-        .expect("the turn runs");
-    let mut prompts = 0;
-    while let Ok(event) = event_rx.try_recv() {
-        if let AgentEvent::PermissionPrompt { .. } = event {
-            prompts += 1;
+#[cfg(feature = "ptc")]
+struct PermitsEverything;
+#[cfg(feature = "ptc")]
+#[async_trait::async_trait]
+impl base::interface::permission::PermissionPolicy for PermitsEverything {
+    async fn decide(
+        &self,
+        _: &base::interface::permission::PermissionRequest<'_>,
+    ) -> base::interface::permission::PermissionOutcome {
+        base::interface::permission::PermissionOutcome::Permit {
+            basis: base::interface::permission::Basis::Bypass,
+            profile: Default::default(),
+            obligations: Default::default(),
         }
     }
-    assert_eq!(prompts, 0);
-    assert!(dir.path().join("ran-unjudged.txt").exists());
 }
 
 #[cfg(feature = "ptc")]
@@ -599,26 +571,27 @@ pub(super) async fn run_code_result(
 ) -> (String, bool) {
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_coding_tools(&template);
     tools::register_plan_mode_tools(&template);
     let model: Arc<dyn Model> = Arc::new(OneCallModel {
         calls: Default::default(),
         name: "RunCode",
         input: serde_json::json!({"code": code, "args": args}),
     });
-    let mut builder = Builder::new()
+    let permission = permission.unwrap_or_else(|| Arc::new(PermitsEverything));
+    let (mut agent, mut event_rx, _input_tx) = Builder::new()
         .scene(Arc::new(scene::code::spec(
             scene::code::Interaction::Interactive,
         )))
         .model(model)
         .settings(Arc::new(test_settings()))
+        .permission(base::interface::permission::PermissionSet::without_grants(
+            permission,
+        ))
         .tools(template)
-        .skip_warmup(true);
-    if let Some(p) = permission {
-        builder = builder.permission(base::interface::permission::PermissionSet::without_grants(
-            p,
-        ));
-    }
-    let (mut agent, mut event_rx, _input_tx) = builder.build().expect("build should succeed");
+        .skip_warmup(true)
+        .build()
+        .expect("build should succeed");
     assert!(
         agent.tooling.tools().get("RunCode").is_some(),
         "the code scene offers RunCode"

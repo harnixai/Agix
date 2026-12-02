@@ -156,6 +156,7 @@ async fn run(profile: Profile) -> Outcome {
 
     let registry = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&registry);
+    tools::register_coding_tools(&registry);
     tools::register_plan_mode_tools(&registry);
 
     let memory = Arc::new(MemoryStore::new(
@@ -425,6 +426,7 @@ async fn a_delegate_inherits_the_policy_scripts_and_not_the_prompt_ones() {
 
     let registry = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&registry);
+    tools::register_coding_tools(&registry);
     tools::register_plan_mode_tools(&registry);
 
     // The queue is shared, and the sub-agent's calls land inside the parent's

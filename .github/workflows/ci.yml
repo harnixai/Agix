@@ -140,6 +140,14 @@ jobs:
       - name: no carrier
         run: cargo test -p agixd --no-default-features --features full
 
+      # The minimal assembly reports no capability of a unit it lacks, and
+      # with `agix-tools/coding` switched on by another crate (no
+      # `coding-tools`) its sessions still get none of the guarded tools.
+      - name: minimal assembly
+        run: |
+          cargo test -p agix-assembly --no-default-features --test capabilities
+          cargo test -p agix-assembly --no-default-features --features tools/coding --test session_tools
+
       # The middle tier, with the carrier and without.
       - name: coding tier
         run: |

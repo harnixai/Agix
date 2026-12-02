@@ -27,6 +27,7 @@ async fn input_validation_still_refuses_under_bypass() {
     );
     let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
     tools::register_builtin_tools(&tools);
+    tools::register_coding_tools(&tools);
     tools::register_plan_mode_tools(&tools);
     // Input validation is the runtime's, once, before the policy is asked;
     // under bypass it still refuses what the tool rejects.

@@ -315,6 +315,7 @@ pub(crate) fn compiled_in(module: &str) -> bool {
         "skills" => cfg!(feature = "skills"),
         "scripts" => cfg!(feature = "scripts"),
         "plugin-packages" => cfg!(feature = "plugin-packages"),
+        "permissions" => cfg!(feature = "permissions"),
         _ => true,
     }
 }
