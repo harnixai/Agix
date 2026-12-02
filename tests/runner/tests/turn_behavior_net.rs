@@ -679,13 +679,19 @@ async fn stops_at_the_per_turn_call_ceiling() {
 
 /// **The tool-result budget truncates an oversized result.**
 ///
+/// A session saves a long result to a file only when it has `Read` to page
+/// through it.
+fn read_tool() -> Arc<dyn Tool> {
+    Arc::new(tools::file_read::FileReadTool)
+}
+
 /// `GoldenFlood` returns 60_000 characters, past the 50_000-character per-result cap.
 /// The decision is invisible in every other case because every other tool
 /// returns a few bytes, so this is the only thing standing between that cap
 /// and a silent change to it.
 #[tokio::test]
 async fn an_oversized_tool_result_is_truncated_by_the_budget() {
-    check(Case::new(
+    let mut case = Case::new(
         "tool_result_budget",
         vec!["flood me"],
         vec![
@@ -696,8 +702,9 @@ async fn an_oversized_tool_result_is_truncated_by_the_budget() {
             },
             Reply::Text("that was a lot"),
         ],
-    ))
-    .await;
+    );
+    case.extra_tools = vec![read_tool()];
+    check(case).await;
 }
 
 /// **An output-token target keeps the turn going.**
@@ -768,6 +775,7 @@ async fn reactive_compaction_fires_but_clears_nothing() {
     );
     case.reactive_compact = true;
     case.compact_threshold = 20_000;
+    case.extra_tools = vec![read_tool()];
     check(case).await;
 }
 
