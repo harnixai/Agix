@@ -1,5 +1,7 @@
-//! `PermitAll`, the policy of a build without the permission engine: it lets
-//! a call through only when nothing that reaches a policy as data refuses it.
+//! `PermitAll`, the policy of a build without the permission engine: the
+//! engine's default mode with no rules. What reaches a policy as data still
+//! refuses a call; a call that stays where the session works is let through,
+//! and any other is asked about, and refused where nobody can be asked.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -21,6 +23,7 @@ struct Probe {
     subject: Subject,
     origin: ToolOrigin,
     host_permits: bool,
+    read_only: bool,
 }
 
 impl Probe {
@@ -30,6 +33,7 @@ impl Probe {
             subject: Subject::None,
             origin: ToolOrigin::Builtin,
             host_permits: false,
+            read_only: false,
         }
     }
 }
@@ -43,7 +47,9 @@ impl Tool for Probe {
         "probe"
     }
     fn spec(&self) -> ToolSpec {
-        ToolSpec::new().origin(self.origin.clone())
+        ToolSpec::new()
+            .origin(self.origin.clone())
+            .read_only(self.read_only)
     }
     fn input_schema(&self, _: PathStyle) -> Value {
         json!({"type": "object"})
@@ -120,9 +126,36 @@ fn denied_at(outcome: PermissionOutcome) -> Stage {
     }
 }
 
+const UNCONTAINED: [Reach; 7] = [
+    Reach::Outside,
+    Reach::EditsProject,
+    Reach::Host { listed: false },
+    Reach::Host { listed: true },
+    Reach::Server,
+    Reach::Persists("scheduled prompt"),
+    Reach::Unknown,
+];
+
+const NOBODY: [Attendance; 2] = [Attendance::Unattended, Attendance::NoOneToAsk("no host")];
+
+fn refused_for_want_of_a_person(outcome: PermissionOutcome) -> String {
+    match outcome {
+        PermissionOutcome::Deny { reason } => {
+            assert_eq!(reason.stage, Stage::Attendance, "{}", reason.message);
+            assert!(
+                reason.message.contains("`permissions` unit"),
+                "{}",
+                reason.message
+            );
+            reason.message
+        }
+        other => panic!("expected a refusal for want of a person, got {other:?}"),
+    }
+}
+
 #[tokio::test]
 async fn a_call_nothing_refuses_runs_on_no_policy() {
-    let call = call(Reach::Unknown).await;
+    let call = call(Reach::Inside).await;
     match PermitAll::new(None).decide(&call.request()).await {
         PermissionOutcome::Permit { basis, .. } => {
             assert_eq!(basis, Basis::NoPolicy);
@@ -192,6 +225,7 @@ async fn a_delegations_deny_rule_it_cannot_read_refuses_the_call() {
         .await;
     assert_eq!(denied_at(outcome), Stage::DelegateRule);
 
+    let call = crate::call(Reach::Inside).await;
     let allows = [rule(RuleBehavior::Allow)];
     let outcome = PermitAll::new(None)
         .decide(&call.request().for_delegate(Delegate::new(
@@ -265,6 +299,123 @@ async fn a_host_tool_declared_ask_is_asked_about_and_refused_where_nobody_can_be
     }
 
     let call = call_of(host_tool(true), std::env::temp_dir()).await;
+    let outcome = PermitAll::new(None)
+        .decide(&call.request().with_attendance(Attendance::Unattended))
+        .await;
+    assert!(outcome.is_permit(), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_call_that_reaches_beyond_the_session_is_asked_about() {
+    for reach in UNCONTAINED {
+        let call = call(reach.clone()).await;
+        let outcome = PermitAll::new(None).decide(&call.request()).await;
+        match outcome {
+            PermissionOutcome::Prompt { reason, .. } => {
+                assert_eq!(reason.stage, Stage::ModeDefault, "{reach:?}")
+            }
+            other => panic!("{reach:?}: {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_call_that_reaches_beyond_the_session_is_refused_where_nobody_can_be_asked() {
+    for reach in UNCONTAINED {
+        let call = call(reach.clone()).await;
+        for attendance in NOBODY {
+            let outcome = PermitAll::new(None)
+                .decide(&call.request().with_attendance(attendance))
+                .await;
+            refused_for_want_of_a_person(outcome);
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_call_that_stays_where_the_session_works_runs_unattended() {
+    for reach in [
+        Reach::SessionOnly,
+        Reach::Delegates,
+        Reach::Operator,
+        Reach::Inside,
+    ] {
+        for read_only in [true, false] {
+            let probe = Probe {
+                read_only,
+                ..Probe::reaching(reach.clone())
+            };
+            let call = call_of(probe, std::env::temp_dir()).await;
+            for attendance in [Attendance::Attended, NOBODY[0], NOBODY[1]] {
+                let outcome = PermitAll::new(None)
+                    .decide(&call.request().with_attendance(attendance))
+                    .await;
+                assert!(outcome.is_permit(), "{reach:?} {attendance:?}: {outcome:?}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_hooks_approve_answers_the_question() {
+    let call = call(Reach::Host { listed: false }).await;
+    let approved = HookAnswer::Approve {
+        hook: "gate".into(),
+    };
+    let outcome = PermitAll::new(None)
+        .decide(
+            &call
+                .request()
+                .with_hook(&approved)
+                .with_attendance(Attendance::Unattended),
+        )
+        .await;
+    match outcome {
+        PermissionOutcome::Permit { basis, .. } => {
+            assert_eq!(basis, Basis::HookApproved("gate".into()))
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn the_hosts_permit_lets_a_call_through_as_an_allow_rule_would() {
+    let call = call(Reach::Host { listed: false }).await;
+    let host = Arc::new(Host(PermissionOutcome::Permit {
+        basis: Basis::Person,
+        profile: Default::default(),
+        obligations: Default::default(),
+    }));
+    let outcome = PermitAll::new(Some(host))
+        .decide(&call.request().with_attendance(Attendance::Unattended))
+        .await;
+    assert!(outcome.is_permit(), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_write_to_configuration_inside_the_project_is_asked_about() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = std::fs::canonicalize(dir.path()).unwrap();
+    let writes = Probe {
+        subject: Subject::WritePath(".git/config".into()),
+        ..Probe::reaching(Reach::Inside)
+    };
+    let call = call_of(writes, project.clone()).await;
+    match PermitAll::new(None).decide(&call.request()).await {
+        PermissionOutcome::Prompt { reason, .. } => assert_eq!(reason.stage, Stage::Configuration),
+        other => panic!("{other:?}"),
+    }
+    let outcome = PermitAll::new(None)
+        .decide(&call.request().with_attendance(Attendance::Unattended))
+        .await;
+    refused_for_want_of_a_person(outcome);
+
+    let reads = Probe {
+        subject: Subject::ReadPath(".git/config".into()),
+        read_only: true,
+        ..Probe::reaching(Reach::Inside)
+    };
+    let call = call_of(reads, project).await;
     let outcome = PermitAll::new(None)
         .decide(&call.request().with_attendance(Attendance::Unattended))
         .await;

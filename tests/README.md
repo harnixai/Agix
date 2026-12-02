@@ -372,6 +372,7 @@ target 从根文件出发沿 `mod` 声明走模块树，只有编译器会读的
 | WIR-1..5 | hook 接线与 `UNWIRED_EVENTS` 双向比对；每种遥测 kind 有生产方；组合根调用接线函数；任务路由取来的模型都被遥测包住；assembly 只经 `read_pair` 读设置 | `HookEvent::ALL`、`EventPayload::KINDS` 加 syn | `tests/guards/tests/wiring.rs` |
 | DLG-1..9 | 会话只在名单上的地方构造、委派只有一个分派、Builder 字段三分类、无晚绑定、`mcp__` 前缀匹配、`DelegateMode` 穷尽、任务只经租约、不造孤儿令牌、子 Agent 的起止只在 `DelegateRun` 里 | syn | `tests/guards/tests/delegation.rs` |
 | PERM-1..8 | 权限管线：工具只陈述事实、判定只在策略里、放行只来自策略或被问的人、有人值守只读一处、沙箱只在受控处约束进程、权限引擎不碰本机、判定矩阵覆盖每个 `Stage` | syn | `tests/guards/tests/permissions.rs` |
+| PERMIT-1 | 没有权限单元时的 `PermitAll` 在每种 `Reach` × 在场性 × hook × 命令与沙箱的组合下都不比 `Policy` 没有规则的 default 模式宽 | 运行时：两个策略判同一批调用 | `crates/permissions/src/policy/tests/permit_all_parity.rs` |
 | PIPE-1..4 | 一条工具管线：`Tool::call` 只被 `call_tool` 调、权限只经 `authorize`、`ToolContext` 只在一处造且字段都有读写方、沙箱只有三份类型 | syn | `tests/guards/tests/tool_pipeline.rs` |
 | A1..A8 | 接口面：权限 trait 只有判与授、缺省方法不互相递归、工具不持 `dyn Tool`、契约无线程局部状态、公开枚举 `#[non_exhaustive]`、嵌入方构造的结构体、设置类型不带加载结果、不留 `#[deprecated]` | syn | `tests/guards/tests/api_surface.rs` |
 | 无编号 | 嵌入入口 `assembly::embed` 只增不改：`EmbedConfig` 的字段只加不改且 `#[non_exhaustive]`，`EmbedError` 的变体只加不改，`Embedded` 的方法签名、derive 与 trait 实现不变；入口不读进程环境 | syn | `tests/guards/tests/embed_surface.rs` |

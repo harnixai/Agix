@@ -196,7 +196,7 @@ fork 型 skill 要 agents 提供的 delegator。委派出去的子会话用父�
 | `Builder::telemetry(..)` | `base::telemetry::TelemetrySink` | 缺省 `NoTelemetry`;assembly 在 `telemetry` 单元里装 `TelemetryHandle`;子会话经 `HostContracts` 沿用 |
 | `Builder::hooks(..)` / `Builder::hooks_factory(..)` | `base::interface::hooks::Hooks` / `HooksFactory` | 父会话给了 `Hooks` 就共用,否则由工厂建,否则 `NoHooks`;设置里配了 hooks 而没有实现时 `build()` 失败,护栏不悄悄消失 |
 | `Builder::memory_store(..)` | `base::interface::memory_contracts::DurableStore` | 缺省 `NoMemory`;assembly 在 `memory` 单元里按会话设置装 `MemoryStore::for_paths` |
-| `Builder::permission(..)` | `PermissionSet`(`PermissionPolicy` 加写路径守卫 `PathGuard`) | 缺省 `PermitAll`:设置里配了模式、规则或 managed 规则而没有注入策略时 `build()` 失败;会话里有需要护栏的内建工具(`tools::GUARDED_TOOLS`)而没有策略时 `build()` 同样失败;完整权限集用 `permissions::session_set` 构造 |
+| `Builder::permission(..)` | `PermissionSet`(`PermissionPolicy` 加写路径守卫 `PathGuard`) | 缺省 `PermitAll`(没有任何规则的 default 模式):设置里配了模式、规则或 managed 规则而没有注入策略时 `build()` 失败;会话里有需要护栏的内建工具(`tools::GUARDED_TOOLS`)而没有策略时 `build()` 同样失败;完整权限集用 `permissions::session_set` 构造 |
 | `Builder::rule_provider(..)` | `rules.source` | 缺省 `prompt_files::rule_tiers`(全局、场景、项目三层,后来居上);每次组装提示词时取一次 |
 
 ### 1.2 档位
@@ -1536,8 +1536,9 @@ git 已经收口(见 §6.3),剩下的是用户事后在项目里自己跑的 git
 (`ParentElicitation` 用父会话的事件通道),"永久允许"经 `ParentGrants` 记到父会话,`Turn` 档的授权留在
 委派本地、它的回合结束就清掉。宿主给的 `Assembly.host_policy` 是 S8 里的一层规则:它的 deny 在任何
 模式下都生效,它的 allow 只算一条 allow 规则,它的询问是一条 ask 规则。`Builder` 没给权限时,设置里没配
-模式、规则与 managed 规则就用 `PermitAll`(不判,但 `PreToolUse` 的拦截、工具自己的拒绝照样生效,引擎不凭
-自己的判断写文件),配了就 `build()` 失败;装配层的 `permissions` 单元给的是 `Policy::from_settings` 加 `PathRules`。
+模式、规则与 managed 规则就用 `PermitAll`(没有任何规则的 default 模式:不出工作范围的调用放行,其余有人
+值守时询问、无人值守时拒绝;`PreToolUse` 的拦截、工具自己的拒绝照样生效,引擎不凭自己的判断写文件。
+这张表在 `base` 里另有一份,PERMIT-1 保证它不比 `Policy` 宽),配了就 `build()` 失败;装配层的 `permissions` 单元给的是 `Policy::from_settings` 加 `PathRules`。
 
 **两份敏感路径名单。** 它们都登记在 `base::paths`:凭据在 `sensitive` 的 `CREDENTIALS` 表
 (`Scope` × `Secret`),引擎配置在 `layout` 的 `ENGINE_CONFIG_*` 一组常量,配置根由会话的 `Layout` 给出(§8.1);`SensitivePaths` 按会话的状态目录

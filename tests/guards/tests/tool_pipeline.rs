@@ -100,8 +100,9 @@ const PUTS_A_CALL_TO_THE_POLICY: &[(&str, &str)] = &[
         "the engine's policy asking the host's, as one of its rules",
     ),
     (
-        "crates/core/src/interface/permission/permit_all.rs::PermitAll::decide",
-        "a build without the permission engine asking the host's policy, whose refusal stands",
+        "crates/core/src/interface/permission/permit_all.rs::PermitAll::judge",
+        "a build without the permission engine asking the host's policy, as the engine's \
+         default mode weighs it: its refusal stands, its question is asked, its permit allows",
     ),
 ];
 

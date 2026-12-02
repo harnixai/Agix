@@ -1,6 +1,7 @@
 //! `permissions` 单元没编进来时：签名与 `live.rs` 一致。会话的策略是 `PermitAll`——没有
-//! 规则与模式，PreToolUse hook 的拦截、工具自己的拒绝与宿主策略的拒绝照样生效；没有写路径
-//! 判断，引擎不凭自己的判断写任何文件。规则与模式是护栏：任何一层设置或 managed 层配了，
+//! 任何规则的 default 模式：不出会话工作范围的调用放行，其余有人值守时询问、无人值守时拒绝；
+//! PreToolUse hook 的拦截、工具自己的拒绝与宿主策略的拒绝照样生效；没有写路径判断，引擎不凭
+//! 自己的判断写任何文件。规则与模式是护栏：任何一层设置或 managed 层配了，
 //! 启动失败、建会话失败，`config.set` 写 `permissions.*` 与 `session.create` 的
 //! `options.settings.permissions` 被拒，而不是悄悄放行。plan mode 的工具不注册，
 //! `session.setPermissionMode` 答 `METHOD_NOT_FOUND`，`EmbedConfig.host_exec` 启动失败。

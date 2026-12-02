@@ -16,6 +16,7 @@ mod outside_the_project;
 mod path_style;
 #[cfg(feature = "coding")]
 mod permission_rules;
+mod permit_all;
 #[cfg(feature = "coding")]
 mod search_at_scale;
 #[cfg(all(feature = "coding", feature = "web", feature = "structured-output"))]

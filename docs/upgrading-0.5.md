@@ -49,10 +49,13 @@
 - **遥测的回放。** 录制模式 `record` warn 并忽略;`replay` / `rerun` 不忽略:在设置里启动失败,在
   `session.create` 里 `INVALID_PARAMS`,`data` 带 `module` 与 `field`——悄悄忽略回放会把一次确定的重放
   变成真实计费的模型调用。
-- **没有 `permissions` 时的工具权限。** 内核用 `PermitAll`:PreToolUse hook 的拦截、工具自己的拒绝、
-  找不到的工具、读不懂的委派规则、任何写法的凭据路径一律拒绝;宿主策略的 deny 照旧;**声明了
-  `permit: "ask"`(缺省)的宿主工具**,有人值守时照常询问、无人值守时拒绝并说明改声明 `allow` 或编入
-  `permissions`;其余放行。需要护栏的内建工具(Bash、Read 等)在没有策略的会话里注册不了,所以没有
+- **没有 `permissions` 时的工具权限。** 内核用 `PermitAll`,行为等于权限引擎**没有任何规则的 default
+  模式**:PreToolUse hook 的拦截、工具自己的拒绝、找不到的工具、读不懂的委派规则、任何写法的凭据路径一律
+  拒绝;宿主策略的 deny 照旧、ask 照问、allow 放行;不出会话工作范围的调用放行;**其余的调用**——联网的
+  (`Ping`)、留下以后自己动作的(durable 的 `CronCreate`)、声明了 `permit: "ask"`(缺省)的宿主工具、
+  说不清自己够到哪的——有人值守时询问(hook 的 approve 可以代答),无人值守时拒绝并说明改声明
+  `permit: "allow"` 或编入 `permissions`。无人值守跑在最小档上、靠这些调用的宿主,要把自己的工具声明
+  成 `allow`。需要护栏的内建工具(Bash、Read 等)在没有策略的会话里注册不了,所以没有
   `permissions` 就没有 `coding-tools`。
 - **没有 `coding-tools` 时。** 场景里点名 Bash、Read 等的不注册,与未注册的工具名同样处理;内联命令得到
   `Tool not found: Bash`;场景的工作守则只列会话有的工具。**长结果外置成文件要求会话注册了 `Read`**
@@ -72,7 +75,8 @@
 ## 直接用 `Builder` 的应用
 
 - 没给 `Builder::permission` 时缺省 `PermitAll`。会话里有 `tools::GUARDED_TOOLS` 里的工具而没有策略,
-  或设置里配了权限模式、规则而没有策略:`build()` 失败。只有内核工具的会话照常跑。
+  或设置里配了权限模式、规则而没有策略:`build()` 失败。只有内核工具的会话照常跑,按没有规则的 default
+  模式判:自己写的工具不声明 `permission_facts`(缺省 `Reach::Unknown`)的,每次调用都要问,无人值守时被拒。
 - 设置里配了 hooks 而既没给 `Hooks` 也没给 `HooksFactory`:`build()` 失败。
 - `Builder::telemetry`、`hooks_factory`、`memory_store` 取代 `telemetry_handle`、`wake_receiver`、
   `background_hooks`、`host_hooks` 与旧的 `memory_store`;`register_builtin_tools` 不再注册编码工具,

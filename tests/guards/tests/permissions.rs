@@ -119,8 +119,8 @@ const POLICIES: &[(&str, &str)] = &[
     ),
     (
         "crates/core/src/interface/permission/permit_all.rs::PermitAll",
-        "a build without the permission engine: a hook's block, the tool's refusal, the \
-         host's policy and a delegation's rules still refuse the call",
+        "a build without the permission engine: the engine's default mode with no rules, \
+         held to it by PERMIT-1",
     ),
 ];
 
@@ -189,8 +189,8 @@ const PERMITS: &[(&str, &str)] = &[
     ),
     (
         "crates/core/src/interface/permission/permit_all.rs::PermitAll::decide",
-        "a build without the permission engine, once nothing that reaches a policy as data \
-         refused the call",
+        "a build without the permission engine, where the engine's default mode with no rules \
+         would let the call through",
     ),
 ];
 
