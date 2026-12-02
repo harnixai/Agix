@@ -1,5 +1,6 @@
 //! Sandbox policy for shell-running tools: the session's sandbox settings and the paths its `Read` deny rules name, narrowed to what this call's approval allows, and the confined command.
 
+use crate::sandbox_dirs::{cache_directories, writable_dirs};
 use base::tool::ToolContext;
 use permissions::path_rule;
 use platform::sandbox;
@@ -92,21 +93,6 @@ fn session_roots(ctx: &ToolContext, rule_roots: &[&Path]) -> Vec<PathBuf> {
         .collect()
 }
 
-/// What a session's sandboxed commands may write besides its working
-/// directory and [`platform::sandbox::implicit_writable_roots`]: its writable
-/// directories, its package caches, and `session_tmp`, its `TMPDIR`.
-pub fn writable_dirs(
-    env: &base::context::SessionEnv,
-    session_tmp: std::path::PathBuf,
-) -> Vec<std::path::PathBuf> {
-    env.additional_writable_dirs
-        .iter()
-        .cloned()
-        .chain(cache_directories(env))
-        .chain([session_tmp])
-        .collect()
-}
-
 /// The policy the call's approval says its command runs under. A call
 /// nothing judged runs under the session's; a profile this does not know,
 /// under the strictest.
@@ -135,17 +121,6 @@ pub fn strict_sandbox_policy(ctx: &ToolContext) -> sandbox::SandboxPolicy {
         readable,
         Some(ctx.config.sandbox.session_tmp_dir(&ctx.session_id)),
     )
-}
-
-fn cache_directories(env: &base::context::SessionEnv) -> Vec<std::path::PathBuf> {
-    let home = base::paths::home_dir();
-    env.cache_directories
-        .iter()
-        .filter_map(|dir| match dir.strip_prefix("~") {
-            Ok(rest) => home.as_ref().map(|h| h.join(rest)),
-            Err(_) => Some(dir.clone()),
-        })
-        .collect()
 }
 
 /// `command` as the process a shell-running tool spawns: wrapped by the OS

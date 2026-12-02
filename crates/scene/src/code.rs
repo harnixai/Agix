@@ -320,7 +320,10 @@ fn build_section_registry<'a>(
     let system_info = pick(SYSTEM_INFO_BLOCK, SYSTEM_INFO_UNATTENDED);
     sections.push(static_section("system_info", move || system_info));
     sections.push(static_section("working", || {
-        format!("# Working\n\n{}", common::WORKING_RULES)
+        format!(
+            "# Working\n\n{}",
+            common::working_rules(ctx.available_tools.as_deref())
+        )
     }));
     sections.push(static_section("doing_tasks", || {
         DOING_TASKS_BLOCK.to_string()

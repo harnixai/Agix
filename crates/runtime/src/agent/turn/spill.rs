@@ -2,7 +2,9 @@
 //! session's scratchpad, and the model is given its head, its tail and the
 //! path. Runs after the result transformers, so what is saved is what the
 //! model would have seen; the file is the engine's own, written with the
-//! transcript's trust.
+//! transcript's trust. The preview tells the model to read the rest with
+//! `Read`, so a session without it keeps the whole result, and the
+//! per-result budget cuts it instead.
 
 use super::tool_exec::{Caller, ToolExecCtx};
 use base::interface::tool_middleware::ToolOutcome;
@@ -22,6 +24,9 @@ pub(super) async fn spill_oversized(
         return outcome;
     };
     if limits.inline_chars == 0 || pages_itself || ctx.caller != Caller::Model {
+        return outcome;
+    }
+    if ctx.tools.get("Read").is_none() {
         return outcome;
     }
     let text = match &mut outcome {

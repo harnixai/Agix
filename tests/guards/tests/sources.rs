@@ -123,7 +123,7 @@ const HOME_READERS: &[(&str, &str)] = &[
          is not waved through as a read-only command.",
     ),
     (
-        "crates/tools/src/bash/sandbox.rs",
+        "crates/tools/src/sandbox_dirs.rs",
         "the `~/` of `sandbox.cache_dirs`, where pip and npm keep their \
          caches.",
     ),

@@ -81,11 +81,7 @@ impl Builder {
         });
         tools::register_web_fetch(tools, fetch_extraction);
 
-        // One registry per session: it holds at most one active worktree.
-        tools::register_worktree_tools(
-            tools,
-            Arc::new(tools::worktree_tools::WorktreeRegistry::new()),
-        );
+        tools::register_worktree_tools(tools);
 
         // Cron tools, and — when no owner handed in a store — the scheduler
         // that drains this session's own. `~/.agix/scenes/<scope>/scheduled_tasks.json`

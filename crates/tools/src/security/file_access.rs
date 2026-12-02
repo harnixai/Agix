@@ -1,46 +1,12 @@
-//! Tool security helpers — path validation, sandbox detection, safe guards.
+//! What the file tools may read without asking and what they say about a
+//! write: the readable roots, the session's credentials, and the facts a read
+//! or a write hands the permission check.
 
-use base::interface::exec::FileSystem;
 use base::interface::permission::{PermissionFacts, Reach, Subject};
 use permissions::path_rule::is_within_root_resolved;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
-/// A relative path resolved against `cwd`; an absolute one is returned as is.
-pub(crate) fn resolve_path(s: &str, cwd: &Path) -> PathBuf {
-    let p = PathBuf::from(s);
-    if p.is_absolute() {
-        p
-    } else {
-        cwd.join(p)
-    }
-}
-
-/// Detect path traversal attempts via `../` sequences.
-pub fn contains_path_traversal(path: &Path) -> bool {
-    path.components().any(|c| matches!(c, Component::ParentDir))
-}
-
-/// The file a write to `raw` lands on, for the permission check, the
-/// read-before-write check and the write itself alike.
-///
-/// The normalized spelling when it means the same file, which keeps it the
-/// key a `Read` of that spelling recorded. Otherwise — a `..` after a symlink,
-/// which the OS resolves from the link's target, not from the link — the
-/// path as the filesystem resolves it, so the write cannot land anywhere the
-/// check did not look.
-pub async fn resolve_write_target(raw: &str, cwd: &Path, fs: &dyn FileSystem) -> PathBuf {
-    let joined = cwd.join(raw);
-    let lexical = base::path::normalize_lexically(&joined);
-    if !contains_path_traversal(&joined) {
-        return lexical;
-    }
-    let physical = fs.canonicalize_best_effort(&joined).await;
-    if fs.canonicalize_best_effort(&lexical).await == physical {
-        lexical
-    } else {
-        physical
-    }
-}
+use super::resolve_write_target;
 
 /// Where a write to `path` lands: where the permission check judged it to,
 /// or — for a call nothing judged — where it resolves now.
@@ -49,32 +15,6 @@ pub(crate) async fn landing(path: &Path, ctx: &base::tool::ToolContext) -> PathB
         Some(judged) => judged,
         None => ctx.exec.filesystem.canonicalize_best_effort(path).await,
     }
-}
-
-/// The write policy for this call, with every root resolved by the same
-/// filesystem the target is resolved by.
-///
-/// Both sides have to be resolved or neither. `/tmp` is a symlink to
-/// `/private/tmp` on macOS, and a project reached through any symlink has the
-/// same shape: resolve the target only, and it looks like it sits outside a
-/// root it is actually inside, so the write is refused for being somewhere it
-/// is not.
-pub async fn write_policy(ctx: &base::tool::ToolContext) -> permissions::path_safety::WritePolicy {
-    let fs = &*ctx.exec.filesystem;
-    let root = fs.canonicalize_best_effort(&ctx.cwd).await;
-    let env = ctx.session.env();
-    let mut additional = Vec::with_capacity(env.additional_writable_dirs.len());
-    for dir in &env.additional_writable_dirs {
-        additional.push(fs.canonicalize_best_effort(dir).await);
-    }
-    let mut allowed = Vec::with_capacity(ctx.config.sandbox.allow_write.len());
-    for path in &ctx.config.sandbox.allow_write {
-        allowed.push(fs.canonicalize_best_effort(path).await);
-    }
-    permissions::path_safety::WritePolicy::new(root, ctx.config.sandbox.paths.clone())
-        .with_additional_roots(additional)
-        .with_extra_blacklist(ctx.config.sandbox.deny_write.clone())
-        .with_allowed(allowed)
 }
 
 /// What a file-writing tool says about writing `file_path` — `None` when the
@@ -95,7 +35,7 @@ pub async fn write_facts(
     let fs = &*ctx.exec.filesystem;
     let target = resolve_write_target(file_path, &ctx.cwd, fs).await;
     let resolved = fs.canonicalize_best_effort(&target).await;
-    let policy = write_policy(ctx).await;
+    let policy = permissions::path_safety::WritePolicy::for_call(ctx).await;
     let facts = match check_write_for(Path::new(file_path), &resolved, &policy) {
         Ok(()) => PermissionFacts::new(subject, Reach::Inside),
         Err(PathSafetyError::OutsideAllowedRoots { .. }) => {
@@ -125,15 +65,6 @@ pub fn read_facts(
     };
     PermissionFacts::new(subject, reach)
         .with_question(format!("{tool} outside the project requires confirmation"))
-}
-
-/// Whether `web.allowed_domains` names the host `url` reaches. What the
-/// url carries reaches that host, so `acceptEdits` sends a request without
-/// asking only to a host the settings vouch for.
-pub fn allowed_domains_name(url: &str, ctx: &base::tool::ToolContext) -> bool {
-    base::url_rule::NormalizedUrl::parse(url).is_some_and(|url| {
-        base::interface::exec::domains_name_host(&ctx.config.sandbox.allowed_domains, url.host())
-    })
 }
 
 /// Where the file tools may read without asking: the project, every
@@ -242,31 +173,6 @@ mod tests {
     use super::*;
 
     #[cfg(unix)]
-    #[tokio::test]
-    async fn a_write_target_follows_the_os_through_a_symlink_before_a_dotdot() {
-        let fs = platform::LocalFileSystem;
-        let dir = tempfile::tempdir().unwrap();
-        let root = std::fs::canonicalize(dir.path()).unwrap();
-        let (proj, outside) = (root.join("proj"), root.join("outside"));
-        std::fs::create_dir_all(proj.join("src")).unwrap();
-        std::fs::create_dir_all(outside.join("sub")).unwrap();
-        std::os::unix::fs::symlink(outside.join("sub"), proj.join("link")).unwrap();
-
-        assert_eq!(
-            resolve_write_target("link/../x", &proj, &fs).await,
-            outside.join("x")
-        );
-        assert_eq!(
-            resolve_write_target("src/../a.txt", &proj, &fs).await,
-            proj.join("a.txt")
-        );
-        assert_eq!(
-            resolve_write_target("new/../b.txt", &proj, &fs).await,
-            proj.join("b.txt")
-        );
-    }
-
-    #[cfg(unix)]
     #[test]
     fn a_read_through_a_symlink_before_a_dotdot_is_judged_where_it_lands() {
         let dir = tempfile::tempdir().unwrap();
@@ -330,11 +236,5 @@ mod tests {
         assert!(excluded(&state.join("daemon/auth")));
         assert!(!excluded(&state.join("mcp")));
         assert!(!excluded(&state.join("daemon/instances.d")));
-    }
-
-    #[test]
-    fn detects_traversal() {
-        assert!(contains_path_traversal(Path::new("../etc/passwd")));
-        assert!(!contains_path_traversal(Path::new("foo/bar.txt")));
     }
 }

@@ -2143,6 +2143,7 @@ impl base::tool::Tool for LongOutputTool {
 fn spilling_ctx(dir: &std::path::Path, pages_itself: bool) -> ToolExecCtx {
     let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
     tools.register(Arc::new(LongOutputTool { pages_itself }));
+    tools.register(Arc::new(tools::file_read::FileReadTool));
     let mut ctx = test_exec_ctx(
         tools,
         Arc::new(local_hook_runner(std::collections::HashMap::new())),
@@ -2196,6 +2197,26 @@ async fn the_same_tool_use_id_in_two_sessions_saves_two_files() {
         );
     }
     assert_ne!(paths[0], paths[1]);
+}
+
+/// The preview sends the model to `Read` for the rest; a session without
+/// it keeps the result whole, for the per-result budget to cut.
+#[tokio::test]
+async fn nothing_is_saved_in_a_session_without_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ctx = spilling_ctx(dir.path(), false);
+    let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
+    tools.register(Arc::new(LongOutputTool {
+        pages_itself: false,
+    }));
+    ctx.tools = tools;
+    let shown = execute_tool_with_telemetry(&ctx, "LongOutput", serde_json::json!({}))
+        .await
+        .unwrap()
+        .text;
+    assert_eq!(shown.lines().count(), 1_000);
+    assert!(!shown.contains("hunter2"));
+    assert!(!dir.path().join("tool-results").exists());
 }
 
 #[tokio::test]

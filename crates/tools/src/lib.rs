@@ -1,23 +1,33 @@
 //! Built-in tool implementations — all concrete tools the agent can invoke.
 
 pub mod ask_user;
+#[cfg(feature = "coding")]
 pub mod bash;
 pub mod cancel;
 pub mod cron;
 pub mod external_content;
+#[cfg(feature = "coding")]
 pub mod file_change;
+#[cfg(feature = "coding")]
 pub mod file_edit;
+#[cfg(feature = "coding")]
 pub mod file_read;
+#[cfg(feature = "coding")]
 pub mod file_write;
+#[cfg(feature = "coding")]
 pub mod glob;
 pub mod goal;
+#[cfg(feature = "coding")]
 pub mod grep;
+#[cfg(feature = "coding")]
 pub mod monitor;
 pub mod nested_repos;
+#[cfg(feature = "coding")]
 pub mod notebook_edit;
 pub mod ping;
 pub mod plan_mode;
 pub mod push_notification;
+pub mod sandbox_dirs;
 pub mod security;
 pub mod sleep;
 #[cfg(feature = "structured-output")]
@@ -33,6 +43,7 @@ pub mod web_fetch;
 #[cfg(feature = "web")]
 pub mod web_search;
 pub mod worktree;
+#[cfg(feature = "coding")]
 pub mod worktree_tools;
 
 // From anthropic/ — tool-side logic
@@ -62,21 +73,32 @@ use std::sync::Arc;
 /// search backend), the cron tools ([`register_cron_tools`] — need a shared
 /// `CronStore` plus something to drain it), and
 /// `EnterWorktreeTool`/`ExitWorktreeTool` ([`register_worktree_tools`] — need
-/// a session-scoped `WorktreeRegistry`).
+/// a worktree registry of the session's own).
+///
+/// Bash, Read, Write, Edit, Grep, Glob, NotebookEdit and Monitor are there
+/// only in a build with the `coding` tools.
 ///
 /// `WebFetchTool` is registered here without page extraction;
 /// [`register_web_fetch`] swaps in the extracting one when a session routes
 /// `model.tasks.web_fetch` to a tier.
 pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegistry>) {
     let simple: Vec<Arc<dyn Tool>> = vec![
+        #[cfg(feature = "coding")]
         Arc::new(crate::bash::BashTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::file_read::FileReadTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::file_write::FileWriteTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::file_edit::FileEditTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::grep::GrepTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::glob::GlobTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::notebook_edit::NotebookEditTool),
         Arc::new(crate::todo_write::TodoWriteTool),
+        #[cfg(feature = "coding")]
         Arc::new(crate::monitor::MonitorTool),
         Arc::new(crate::sleep::SleepTool),
         Arc::new(crate::ping::PingTool),
@@ -197,21 +219,26 @@ pub fn register_cron_tools(
 /// carry a job table for them can skip it.
 pub const CRON_TOOLS: bool = cfg!(feature = "cron");
 
-/// Register `EnterWorktree` / `ExitWorktree` against a session-scoped registry.
+/// Register `EnterWorktree` / `ExitWorktree` against a registry of their own.
 ///
-/// `WorktreeRegistry` holds at most one active worktree and is deliberately
+/// The registry holds at most one active worktree and is deliberately
 /// per-session, not global: `EnterWorktree` refuses to create a second one and
 /// `ExitWorktree` cleans up whatever the same session created.
-pub fn register_worktree_tools(
-    reg: &std::sync::Arc<base::tool::InMemoryToolRegistry>,
-    registry: Arc<crate::worktree_tools::WorktreeRegistry>,
-) {
-    reg.register(Arc::new(crate::worktree_tools::EnterWorktreeTool::new(
-        registry.clone(),
-    )));
-    reg.register(Arc::new(crate::worktree_tools::ExitWorktreeTool::new(
-        registry,
-    )));
+///
+/// Registers nothing in a build without the `coding` tools.
+pub fn register_worktree_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegistry>) {
+    #[cfg(not(feature = "coding"))]
+    let _ = reg;
+    #[cfg(feature = "coding")]
+    {
+        let registry = Arc::new(crate::worktree_tools::WorktreeRegistry::new());
+        reg.register(Arc::new(crate::worktree_tools::EnterWorktreeTool::new(
+            registry.clone(),
+        )));
+        reg.register(Arc::new(crate::worktree_tools::ExitWorktreeTool::new(
+            registry,
+        )));
+    }
 }
 
 pub fn input_schema<T: schemars::JsonSchema>() -> serde_json::Value {
@@ -225,6 +252,7 @@ mod register_builtin_tools_tests {
 
     /// The tools the built-in scenes list are registered by this single
     /// function, not by `Builder::build()`.
+    #[cfg(all(feature = "coding", feature = "web"))]
     #[test]
     fn registers_the_tools_every_built_in_scene_lists() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
@@ -256,8 +284,10 @@ mod register_builtin_tools_tests {
     }
 
     /// A model whose provider has no search of its own.
+    #[cfg(feature = "web")]
     struct NoSearch;
 
+    #[cfg(feature = "web")]
     #[async_trait::async_trait]
     impl base::interface::model::Model for NoSearch {
         fn api_type(&self) -> base::provider::ApiType {
@@ -281,6 +311,7 @@ mod register_builtin_tools_tests {
     /// `WebSearch` must end up in the registry: the `harnix` scene lists it,
     /// and a whitelist is intersected with the registry, so an unregistered
     /// name is silently dropped.
+    #[cfg(feature = "web")]
     #[test]
     fn register_web_search_puts_websearch_in_the_registry() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
@@ -296,6 +327,7 @@ mod register_builtin_tools_tests {
 
     /// Invocable, not merely present: on a provider that cannot search the
     /// tool still validates its input, and says why it found nothing.
+    #[cfg(feature = "web")]
     #[tokio::test]
     async fn registered_web_search_is_invocable() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
@@ -335,6 +367,7 @@ mod register_builtin_tools_tests {
         }
     }
 
+    #[cfg(feature = "web")]
     fn web_fetches(reg: &base::tool::InMemoryToolRegistry) -> Vec<Arc<dyn Tool>> {
         reg.list()
             .into_iter()
@@ -342,6 +375,7 @@ mod register_builtin_tools_tests {
             .collect()
     }
 
+    #[cfg(feature = "web")]
     #[test]
     fn register_web_fetch_leaves_one_web_fetch_either_way() {
         let empty = base::tool::InMemoryToolRegistry::new();
@@ -360,6 +394,7 @@ mod register_builtin_tools_tests {
         assert!(fetches[0].description().contains("answer `prompt`"));
     }
 
+    #[cfg(feature = "web")]
     #[test]
     fn without_a_routed_model_an_extracting_web_fetch_is_kept() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
@@ -372,6 +407,7 @@ mod register_builtin_tools_tests {
 
     /// Cron tools registered against a shared store actually
     /// mutate that store — create → list → delete round-trips.
+    #[cfg(feature = "cron")]
     #[tokio::test]
     async fn registered_cron_tools_round_trip_through_the_store() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
@@ -435,11 +471,11 @@ mod register_builtin_tools_tests {
     /// observable contract is the "no active worktree" path — the one that
     /// proves the two tools were wired to the *same* registry rather than
     /// each getting its own.
+    #[cfg(feature = "coding")]
     #[tokio::test]
     async fn registered_worktree_tools_share_one_registry() {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
-        let wt = Arc::new(crate::worktree_tools::WorktreeRegistry::new());
-        register_worktree_tools(&reg, wt.clone());
+        register_worktree_tools(&reg);
 
         assert!(reg.get("EnterWorktree").is_some());
         let exited = reg
@@ -462,7 +498,6 @@ mod register_builtin_tools_tests {
             }
             _ => panic!("expected text"),
         }
-        assert!(wt.current().is_none());
 
         // A traversal slug is rejected before any git command runs.
         let bad = reg
@@ -479,6 +514,7 @@ mod register_builtin_tools_tests {
         assert!(bad.is_err());
     }
 
+    #[cfg(feature = "coding")]
     #[test]
     fn tool_search_tool_sees_the_other_registered_tools() {
         // ToolSearchTool needs the *same* registry Arc it searches over; a
@@ -493,5 +529,29 @@ mod register_builtin_tools_tests {
             .collect();
         assert!(names.contains(&"ToolSearch".to_string()));
         assert!(names.contains(&"Bash".to_string()));
+    }
+
+    #[cfg(not(feature = "coding"))]
+    #[test]
+    fn without_the_coding_tools_none_of_them_is_registered() {
+        let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
+        register_builtin_tools(&reg);
+        register_worktree_tools(&reg);
+        for name in [
+            "Bash",
+            "Read",
+            "Write",
+            "Edit",
+            "Grep",
+            "Glob",
+            "NotebookEdit",
+            "Monitor",
+            "EnterWorktree",
+            "ExitWorktree",
+        ] {
+            assert!(reg.get(name).is_none(), "{name} registered");
+        }
+        assert!(reg.get("AskUserQuestion").is_some());
+        assert!(reg.get("TodoWrite").is_some());
     }
 }
