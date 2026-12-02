@@ -419,7 +419,7 @@ by path.
 
 ```toml
 [dependencies]
-agix = "0.4"
+agix = "0.5"
 # or a release tag from git:
 # agix = { git = "https://github.com/harnixai/Agix", tag = "Agix-v0.4.4-2026112501" }
 ```

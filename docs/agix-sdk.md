@@ -11,11 +11,11 @@
 ```toml
 # 缺省：coding + 全部可选单元 + scripts + plugin-packages + sandbox，与 agixd 的缺省相同，只少 WebSocket 监听
 [dependencies]
-agix  = "0.4"
+agix  = "0.5"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 
 # 只要内核，再自选模块
-# agix = { version = "0.4", default-features = false, features = ["mcp", "scripts"] }
+# agix = { version = "0.5", default-features = false, features = ["mcp", "scripts"] }
 ```
 
 不经 crates.io 也行：按发布标签从 git 取，`agix = { git = "https://github.com/harnixai/Agix", tag = "Agix-v<x.y.z>-<YYYYMMDDNN>" }`；仓库作子模块时 `agix = { path = "agix/crates/agix" }`。

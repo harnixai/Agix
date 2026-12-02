@@ -322,7 +322,7 @@ echo '{"jsonrpc":"2.0","id":2,"method":"session.run_turn",
 
 ```toml
 [dependencies]
-agix = "0.4"
+agix = "0.5"
 # 或直接用 git 上的发布标签:
 # agix = { git = "https://github.com/harnixai/Agix", tag = "Agix-v0.4.4-2026112501" }
 ```

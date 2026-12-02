@@ -7,7 +7,7 @@ protocol on any byte stream in your own process (`agix::embed`).
 
 ```toml
 [dependencies]
-agix = "0.4"
+agix = "0.5"
 ```
 
 Depend on `agix` alone. The `agix-*` crates it pulls in are the engine's
