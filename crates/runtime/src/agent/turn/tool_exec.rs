@@ -2,8 +2,6 @@
 
 use super::process::hook_permission_mode;
 use super::reporting::telemetry_error_text;
-use super::tool_env::tool_context_for;
-use super::tool_permission::{authorize, pre_tool_use};
 use super::tool_progress::{CloseOnDrop, GateHandle, ProgressGate};
 use super::tool_result::{
     answer_of, fence_external, fence_saved_result, Answered, PendingToolImage,
@@ -14,6 +12,9 @@ use base::interface::hooks::{HookEvent, HookInput, Hooks};
 use base::telemetry::TelemetrySink;
 use std::sync::Arc;
 
+use admission::{admit, refuse, Admitted};
+
+mod admission;
 mod answer_trail;
 mod result_transform;
 mod round_end;
@@ -98,6 +99,8 @@ pub(crate) struct ToolExecCtx {
     /// the session keeps no checkpoints.
     pub checkpoints: Option<Arc<crate::checkpoint::Checkpoints>>,
     pub answer_trail: Option<Arc<AnswerTrail>>,
+    /// How far this call got, for the executor that waits on it.
+    pub reach: crate::streaming::CallReach,
 }
 
 /// Deliver a host's answer to the `execute_tool_inner` call awaiting it.
@@ -199,11 +202,11 @@ pub(super) fn tool_hook_input(
     }
 }
 
-/// A call past its `PreToolUse` that is dropped before it ends — its batch
-/// abandons it when a sibling fails, or its cancelled turn stops waiting for
-/// it — still ends for the hooks: dropped
-/// armed, it fires `PostToolUseFailure` in the background with the error its
-/// tool_result carries.
+/// A call past its `PreToolUse` that is dropped before `PostToolUse` has seen
+/// it — its batch abandons it when a sibling fails, or its cancelled turn
+/// stops waiting for it — still ends for the hooks: dropped armed, it fires
+/// `PostToolUseFailure` in the background with the error its tool_result
+/// carries.
 struct EndsForTheHooks {
     hooks: Arc<dyn Hooks>,
     turn: tokio_util::sync::CancellationToken,
@@ -411,67 +414,35 @@ fn fence_what_came_back(
     }
 }
 
-fn callee(
-    ctx: &ToolExecCtx,
-    name: &str,
-    given: Option<&Arc<dyn base::tool::Tool>>,
-) -> Result<Arc<dyn base::tool::Tool>, String> {
-    match given {
-        Some(tool) => Ok(Arc::clone(tool)),
-        None => ctx
-            .tools
-            .get(name)
-            .ok_or_else(|| format!("Tool not found: {name}")),
-    }
-}
-
 async fn execute_tool_inner(
     ctx: &ToolExecCtx,
     name: &str,
     given: Option<&Arc<dyn base::tool::Tool>>,
     input: serde_json::Value,
 ) -> base::interface::tool_middleware::ToolOutcome {
-    let tool = callee(ctx, name, given)?;
-    let deferred = ctx.config.deferred_tools.contains(name);
-
-    // The hook may rewrite the input, and permission judges what will run.
-    let (input, hook, reminders) = pre_tool_use(ctx, name, input).await;
-    let ends = EndsForTheHooks::arm(ctx, name, &input);
-    let mut tool_ctx = tool_context_for(ctx, Some(&tool.spec()));
-    if let base::tool::ValidationResult::Err(message, _) =
-        tool.validate_input(&input, &tool_ctx).await
-    {
-        ends.disarm();
-        return Err(if deferred {
-            with_schema(tool.as_ref(), &ctx.config, &message)
-        } else {
-            message
-        });
+    let mut input = input;
+    match admit(ctx, name, given, &mut input).await {
+        Ok(admitted) => run_admitted(ctx, name, input, admitted).await,
+        Err(refusal) => refuse(ctx, name, &input, refusal).await,
     }
-    let authorized = match authorize(ctx, name, &tool, &input, &tool_ctx, &hook).await {
-        Ok(authorized) => authorized,
-        Err(refused) => {
-            ends.disarm();
-            return Err(refused);
-        }
-    };
-    post_reminders(ctx, reminders);
-    let user_approved = authorized.by_person;
-    tool_ctx.approval = Some(authorized.approval);
-    let owed = authorized
-        .obligations
-        .scan_nested_repos
-        .then(|| tool_ctx.clone());
-    tools::nested_repos::take_baseline(&tool_ctx).await;
-    let checkpoint = match checkpoint_before(ctx, name, &authorized.facts.subject, &tool_ctx).await
-    {
-        Ok(pending) => pending,
-        Err(refused) => {
-            ends.disarm();
-            return Err(refused);
-        }
-    };
+}
 
+async fn run_admitted(
+    ctx: &ToolExecCtx,
+    name: &str,
+    input: serde_json::Value,
+    admitted: Admitted,
+) -> base::interface::tool_middleware::ToolOutcome {
+    let Admitted {
+        tool,
+        tool_ctx,
+        facts,
+        by_person,
+        owed,
+        checkpoint,
+        deferred,
+        ends,
+    } = admitted;
     let input_for_post_hook = input.clone();
     let (result, latency_ms, input_json_size) =
         call_tool(ctx, name, &tool, input, tool_ctx, deferred).await;
@@ -480,34 +451,27 @@ async fn execute_tool_inner(
     }
 
     let mut answered = answer_of(result);
-    fence_what_came_back(
-        ctx,
-        name,
-        &input_for_post_hook,
-        &authorized.facts,
-        &mut answered.0,
-    );
+    fence_what_came_back(ctx, name, &input_for_post_hook, &facts, &mut answered.0);
     if let Some(after) = owed {
         super::obligations::fulfil(
             ctx,
             name,
             &input_for_post_hook,
             after,
-            authorized.facts.runs.is_some_and(|r| r.background),
+            facts.runs.is_some_and(|r| r.background),
             &mut answered.0,
         )
         .await;
     }
-    let measured = (latency_ms, input_json_size, user_approved);
-    record_execution(ctx, name, &answered.0, measured);
+    let measured = (latency_ms, input_json_size, by_person);
+    record_execution(ctx, name, &answered.0, measured, ran_outcome(&answered.0));
 
-    ends.disarm();
     deliver(
         ctx,
         name,
         &input_for_post_hook,
         answered,
-        tool.spec().pages_itself,
+        (tool.spec().pages_itself, ends),
     )
     .await
 }
@@ -521,9 +485,10 @@ async fn deliver(
     name: &str,
     input: &serde_json::Value,
     (mut outcome, images, ends_turn): Answered,
-    pages_itself: bool,
+    (pages_itself, ends): (bool, EndsForTheHooks),
 ) -> base::interface::tool_middleware::ToolOutcome {
     post_tool_use(ctx, name, input, &mut outcome).await;
+    ends.disarm();
     fire_tool_lifecycle(ctx, name, input, &outcome).await;
     let (outcome, images) = apply_result_transformers(ctx, name, input, outcome, images);
     let outcome = super::spill::spill_oversized(ctx, name, pages_itself, outcome).await;
@@ -587,6 +552,7 @@ async fn call_tool(
             },
         ));
     let tool_start = std::time::Instant::now();
+    ctx.reach.running();
     let (progress, gate) = match (&ctx.events, &ctx.caller) {
         (Some(events), Caller::Model) => {
             let gate = ProgressGate::new(&ctx.tool_use_id, name, &ctx.turn_id, events.clone());
@@ -602,6 +568,7 @@ async fn call_tool(
         ),
     };
     let result = run_catching_panics(tool.call(input, tool_ctx, progress)).await;
+    ctx.reach.returned();
     let result = match result {
         Err(e) if deferred => Err(with_schema_on_bad_input(tool.as_ref(), &ctx.config, e)),
         other => other,
@@ -632,12 +599,9 @@ async fn post_tool_use(
     //    specific event, it just checks for that decision) denies *this*
     //    call's result: `outcome` gets overwritten with an `Err`, which
     //    becomes this tool_use's tool_result content (an error/denial
-    //    message instead of whatever the tool actually returned). Turning it
-    //    into an `Err` also — for free, not via new plumbing — triggers
-    //    `execute_stream`'s "any tool error cancels all siblings in the
-    //    same concurrent batch" mechanism (`streaming.rs`'s `batch_abort`),
-    //    so in-flight/not-yet-started sibling calls in this batch get
-    //    cancelled too.
+    //    message instead of whatever the tool actually returned). The tool
+    //    ran, so the `Err` also cancels the sibling calls of its concurrent
+    //    batch (`streaming.rs`'s `batch_abort`).
     //
     // PostToolUseFailure — the error-only sibling of PostToolUse, so a hook
     // that only cares about failures doesn't have to subscribe to every tool
@@ -729,6 +693,18 @@ async fn fire_tool_lifecycle(
     }
 }
 
+/// How a call whose tool ran is counted. Both ways it can go wrong count: the
+/// engine could not run it, or it ran and called its own result a failure —
+/// a shell command that exited non-zero is not a success.
+fn ran_outcome(
+    outcome: &base::interface::tool_middleware::ToolOutcome,
+) -> base::telemetry::ToolOutcome {
+    match outcome {
+        Ok(answer) if !answer.reported_failure => base::telemetry::ToolOutcome::Succeeded,
+        _ => base::telemetry::ToolOutcome::Failed,
+    }
+}
+
 /// `tool_execution`, with what was measured of the call: its latency, its
 /// input's size, whether a person approved it.
 fn record_execution(
@@ -736,10 +712,8 @@ fn record_execution(
     name: &str,
     outcome: &base::interface::tool_middleware::ToolOutcome,
     (latency_ms, input_json_size, user_approved): (u64, u64, bool),
+    counted_as: base::telemetry::ToolOutcome,
 ) {
-    // Both ways a call can go wrong: the engine could not run it, or it ran
-    // and called its own result a failure. Reading only `is_err` reported a
-    // shell command that exited non-zero as a success.
     let (is_error, error_message, result_content_size) = match outcome {
         Ok(answer) if answer.reported_failure => (
             true,
@@ -757,11 +731,7 @@ fn record_execution(
             base::telemetry::ToolExecutionPayload {
                 tool_name: name.to_string(),
                 tool_use_id: ctx.tool_use_id.clone(),
-                outcome: if is_error {
-                    base::telemetry::ToolOutcome::Failed
-                } else {
-                    base::telemetry::ToolOutcome::Succeeded
-                },
+                outcome: counted_as,
                 is_error,
                 error_message,
                 latency_ms,

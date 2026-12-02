@@ -44,8 +44,8 @@ pub type ToolOutcome = Result<ToolAnswer, String>;
 /// A tool that ran, and what it produced.
 ///
 /// `reported_failure` is not the same thing as the `Err` this rides beside.
-/// `Err` is the engine failing to run a tool at all: it cancels the rest of a
-/// concurrent batch and fires `PostToolUseFailure`. This is the tool running
+/// `Err` is the call failing: it fires `PostToolUseFailure`, and, when the
+/// tool was started, cancels the rest of its concurrent batch. This is the tool running
 /// exactly as designed and saying the work did not go well — a shell command
 /// with a non-zero exit, an HTTP status a fetch will not follow, an MCP
 /// server answering `isError`, a plugin whose guest trapped. The model has to

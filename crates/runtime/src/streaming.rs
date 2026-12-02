@@ -4,8 +4,9 @@
 //! A concurrency-safe tool starts the moment its `tool_use` is complete and
 //! runs while the model goes on writing; a non-concurrency-safe one is a
 //! barrier that waits for the batch in flight, then runs alone — the stream is
-//! still read meanwhile, and what arrives is acted on once it is done. Any
-//! tool error cancels its batch's siblings. Each model reply reaches the
+//! still read meanwhile, and what arrives is acted on once it is done. An
+//! error from a call whose tool ran cancels its batch's siblings; a call the
+//! engine refused to run does not. Each model reply reaches the
 //! session as one assistant message plus the one user message answering its
 //! tool calls.
 //!
@@ -27,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 mod answer;
 mod stop;
 use answer::{buffer_result, read_outcome, Answered, DUPLICATE_CALL};
+pub use stop::CallReach;
 use stop::Stop;
 pub(crate) use stop::{ABANDONED_BY_SIBLING, CANCELLED_WITH_THE_TURN};
 
@@ -117,7 +119,7 @@ pub async fn execute_stream<F, Fut, G>(
     provenance: Option<&str>,
 ) -> Result<StreamResult, StreamFailure>
 where
-    F: Fn(String, String, serde_json::Value) -> Fut + Send + Sync + 'static,
+    F: Fn(String, String, serde_json::Value, CallReach) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = base::interface::tool_middleware::ToolOutcome> + Send,
     G: Fn(&str, &serde_json::Value) -> bool + Send + Sync,
 {
@@ -139,7 +141,13 @@ where
     state.finish(session, interceptors).await
 }
 
-type ToolDone = (usize, String, base::interface::tool_middleware::ToolOutcome);
+/// A call's index, id and outcome, and whether its tool was started.
+type ToolDone = (
+    usize,
+    String,
+    base::interface::tool_middleware::ToolOutcome,
+    bool,
+);
 
 struct StreamState<'a, F, G> {
     stream: ModelStream,
@@ -178,7 +186,7 @@ struct StreamState<'a, F, G> {
 
 impl<'a, F, Fut, G> StreamState<'a, F, G>
 where
-    F: Fn(String, String, serde_json::Value) -> Fut + Send + Sync + 'static,
+    F: Fn(String, String, serde_json::Value, CallReach) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = base::interface::tool_middleware::ToolOutcome> + Send + 'a,
     G: Fn(&str, &serde_json::Value) -> bool + Send + Sync,
 {
@@ -255,11 +263,11 @@ where
         }
     }
 
-    fn on_tool_done(&mut self, (idx, id, result): ToolDone) {
+    fn on_tool_done(&mut self, (idx, id, result, started): ToolDone) {
         finish_tool(
             idx,
             &id,
-            &result,
+            (&result, started),
             &self.batch_abort,
             &self.queued_tool_names,
             self.event_tx,
@@ -405,15 +413,13 @@ where
     }
 
     fn start_concurrent(&mut self, idx: usize, id: String, name: String, input: serde_json::Value) {
-        let exec = (self.execute_tool)(id.clone(), name, input);
+        let reach = CallReach::default();
+        let exec = (self.execute_tool)(id.clone(), name, input, reach.clone());
         let abort = self.batch_abort.clone();
         let stop = self.stop.clone();
         self.batch.push(Box::pin(async move {
-            let result = tokio::select! {
-                _ = abort.cancelled() => Err(stop.abandoned()),
-                r = stop.bound(exec) => r,
-            };
-            (idx, id, result)
+            let result = stop.settle(exec, &reach, Some(&abort)).await;
+            (idx, id, result, reach.tool_started())
         }));
     }
 
@@ -447,8 +453,9 @@ where
             if stop.token.is_cancelled() {
                 return Err(CANCELLED_WITH_THE_TURN.to_string());
             }
-            stop.bound(execute_tool(id.clone(), name.clone(), input))
-                .await
+            let reach = CallReach::default();
+            let call = execute_tool(id.clone(), name.clone(), input, reach.clone());
+            stop.settle(call, &reach, None).await
         };
         let result = self.read_ahead.during(barrier, &mut self.stream).await;
         let (answered, new_msgs) = read_outcome(&result);
@@ -618,13 +625,14 @@ impl ReadAhead {
     }
 }
 
-/// An `Err` (as opposed to a tool reporting its own failure) cancels the
+/// An `Err` from a call whose tool was started (as opposed to a tool
+/// reporting its own failure, or the engine refusing to run it) cancels the
 /// siblings still running.
 #[allow(clippy::too_many_arguments)]
 fn finish_tool(
     idx: usize,
     tool_use_id: &str,
-    result: &base::interface::tool_middleware::ToolOutcome,
+    (result, started): (&base::interface::tool_middleware::ToolOutcome, bool),
     batch_abort: &CancellationToken,
     queued_tool_names: &[String],
     event_tx: &EventSender,
@@ -632,7 +640,7 @@ fn finish_tool(
     pending_result_blocks: &mut Vec<(usize, ModelContentBlock)>,
     pending_new_msgs: &mut Vec<Vec<serde_json::Value>>,
 ) {
-    if result.is_err() {
+    if result.is_err() && started {
         batch_abort.cancel();
     }
     let (answered, new_msgs) = read_outcome(result);
@@ -661,15 +669,14 @@ async fn drain_batch<S>(
     pending_result_blocks: &mut Vec<(usize, ModelContentBlock)>,
     pending_new_msgs: &mut Vec<Vec<serde_json::Value>>,
 ) where
-    S: futures::Stream<Item = (usize, String, base::interface::tool_middleware::ToolOutcome)>
-        + Unpin,
+    S: futures::Stream<Item = ToolDone> + Unpin,
 {
     use futures::StreamExt;
-    while let Some((idx, id, result)) = batch.next().await {
+    while let Some((idx, id, result, started)) = batch.next().await {
         finish_tool(
             idx,
             &id,
-            &result,
+            (&result, started),
             batch_abort,
             queued_tool_names,
             event_tx,
@@ -810,7 +817,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             CancellationToken::new(),
             GRACE,
@@ -883,7 +890,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             CancellationToken::new(),
             GRACE,
@@ -935,7 +942,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             CancellationToken::new(),
             GRACE,
@@ -993,7 +1000,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             CancellationToken::new(),
             GRACE,
@@ -1056,7 +1063,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            move |_id, _name, _input| {
+            move |_id, _name, _input, _reach| {
                 ran_probe.store(true, std::sync::atomic::Ordering::SeqCst);
                 async move { Ok(ToolAnswer::text("ran")) }
             },
@@ -1124,7 +1131,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             CancellationToken::new(),
             GRACE,
@@ -1191,7 +1198,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |name, _input| name == "Glob", // Glob concurrency-safe, Bash is not
             CancellationToken::new(),
             GRACE,
@@ -1237,7 +1244,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             CancellationToken::new(),
             GRACE,
@@ -1293,7 +1300,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, input| async move {
+            |_id, _name, input, _reach| async move {
                 // Reverse completion order relative to submission: the tool
                 // matching "*.a" (submitted first) sleeps longest, "*.c"
                 // (submitted last) doesn't sleep at all — so real completion
@@ -1336,9 +1343,9 @@ mod tests {
     /// The final concurrent batch of a turn — the common case, since most
     /// turns simply end after their last round of tool calls — is drained
     /// after stream consumption ends, not at a mid-stream barrier, and that
-    /// drain must also call `batch_abort.cancel()` on an error ("any tool
-    /// error cancels all siblings in the same batch"). Here: a fast-erroring
-    /// tool and a slow tool submitted in the same batch — the slow one must
+    /// drain must also call `batch_abort.cancel()` on an error from a call
+    /// whose tool ran. Here: a fast-erroring tool and a slow tool submitted in
+    /// the same batch — the slow one must
     /// observe cancellation (and return quickly) rather than running to
     /// completion.
     #[tokio::test]
@@ -1371,8 +1378,10 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, input| async move {
+            |_id, _name, input, reach: CallReach| async move {
                 if input["command"] == "false" {
+                    reach.running();
+                    reach.returned();
                     Err("simulated PostToolUse denial".to_string())
                 } else {
                     // Would take 30s if actually run to completion — the
@@ -1446,7 +1455,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| false,
             CancellationToken::new(),
             GRACE,
@@ -1524,7 +1533,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |id, _name, _input| async move { Ok(ToolAnswer::text(format!("done {id}"))) },
+            |id, _name, _input, _reach| async move { Ok(ToolAnswer::text(format!("done {id}"))) },
             |name, _input| name == "Glob",
             CancellationToken::new(),
             GRACE,
@@ -1579,7 +1588,7 @@ mod tests {
             &mut session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("built")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("built")) },
             |_name, _input| false,
             CancellationToken::new(),
             GRACE,
@@ -1610,7 +1619,7 @@ mod tests {
             session,
             &tx,
             "test-turn".into(),
-            |_id, _name, _input| async move { Ok(ToolAnswer::text("ok")) },
+            |_id, _name, _input, _reach| async move { Ok(ToolAnswer::text("ok")) },
             |_name, _input| true,
             cancel,
             GRACE,
@@ -1742,7 +1751,7 @@ mod tests {
                 &mut session,
                 &tx,
                 "test-turn".into(),
-                move |_id, _name, _input| {
+                move |_id, _name, _input, _reach| {
                     let waits = Arc::clone(&waits);
                     async move {
                         waits.notified().await;
@@ -1798,7 +1807,7 @@ mod tests {
                 &mut session,
                 &tx,
                 "test-turn".into(),
-                move |_id, _name, _input| {
+                move |_id, _name, _input, _reach| {
                     let started = Arc::clone(&started);
                     async move {
                         started.notify_one();
@@ -1882,7 +1891,7 @@ mod tests {
                 &mut session,
                 &tx,
                 "test-turn".into(),
-                move |_id, _name, _input| {
+                move |_id, _name, _input, _reach| {
                     let started = Arc::clone(&started);
                     async move {
                         started.notify_one();

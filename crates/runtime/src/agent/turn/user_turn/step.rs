@@ -316,9 +316,13 @@ impl Agent {
             template.config.max_parallelism.max(1),
         ));
         let template = template.clone();
-        let execute_tool = move |tool_use_id: String, name: String, input: serde_json::Value| {
+        let execute_tool = move |tool_use_id: String,
+                                 name: String,
+                                 input: serde_json::Value,
+                                 reach: crate::streaming::CallReach| {
             let mut exec_ctx = template.clone();
             exec_ctx.tool_use_id = tool_use_id;
+            exec_ctx.reach = reach;
             let slots = Arc::clone(&slots);
             async move {
                 let cancel = exec_ctx.cancel.clone();

@@ -11,8 +11,8 @@ use base::interface::model::ModelContentBlock;
 /// The second is not `is_err`. A tool that ran and calls its own result a
 /// failure — a non-zero exit, an MCP server's `isError`, a trapped guest —
 /// belongs on the wire with `is_error: true` and does *not* cancel the
-/// siblings sharing its batch, which is what an `Err` here means and what the
-/// caller keeps reading `is_err` for.
+/// siblings sharing its batch, which an `Err` from a call whose tool was
+/// started does.
 pub(super) fn read_outcome(
     outcome: &base::interface::tool_middleware::ToolOutcome,
 ) -> (Answered, Option<Vec<serde_json::Value>>) {

@@ -14,6 +14,7 @@ mod prompt_assembly;
 mod recovery;
 mod skills_text;
 mod support;
+mod tool_batch;
 #[cfg(feature = "coding")]
 mod tool_defs_golden;
 mod tool_exec;

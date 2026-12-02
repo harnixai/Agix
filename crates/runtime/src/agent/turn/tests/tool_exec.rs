@@ -212,6 +212,7 @@ pub(super) fn test_exec_ctx_on(
         turn: Default::default(),
         checkpoints: None,
         answer_trail: None,
+        reach: Default::default(),
     }
 }
 
@@ -901,9 +902,10 @@ async fn post_tool_use_failure_runs_for_a_call_its_batch_abandoned() {
         &mut session,
         &tx,
         "turn".into(),
-        move |tool_use_id, name, input| {
+        move |tool_use_id, name, input, reach| {
             let ctx = ToolExecCtx {
                 tool_use_id,
+                reach,
                 ..template.clone()
             };
             async move { execute_tool_with_telemetry(&ctx, &name, input).await }

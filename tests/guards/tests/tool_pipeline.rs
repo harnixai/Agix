@@ -205,7 +205,7 @@ const SETS_A_TOOL_CONTEXT_FIELD: &[(&str, &str)] = &[
         "a test context's session id, which `ToolContext::new` leaves empty",
     ),
     (
-        "crates/runtime/src/agent/turn/tool_exec.rs::execute_tool_inner::approval",
+        "crates/runtime/src/agent/turn/tool_exec/admission.rs::admit::approval",
         "what the policy let the call through on, known only once it has",
     ),
     (

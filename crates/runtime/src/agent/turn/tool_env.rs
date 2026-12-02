@@ -384,6 +384,7 @@ impl Agent {
             turn: Arc::clone(&self.turn.scope),
             checkpoints: self.tooling.checkpoints().cloned(),
             answer_trail: None,
+            reach: Default::default(),
         }
     }
 
