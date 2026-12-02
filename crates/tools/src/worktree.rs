@@ -1406,7 +1406,7 @@ mod tests {
     #[tokio::test]
     async fn a_sandboxed_git_still_creates_and_removes_a_working_worktree() {
         for layout in layouts() {
-            if !crate::bash::sandbox_status().starts_with("available") {
+            if !platform::sandbox::sandbox_status().starts_with("available") {
                 return;
             }
             let repo = make_minimal_repo().await;

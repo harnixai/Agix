@@ -141,11 +141,12 @@ impl Agent {
             overwrote_external: Vec::new(),
         };
         if let (true, Some(checkpoints)) = (request.scope.files(), checkpoints) {
-            let policy = tools::security::write_policy(&self.context_outside_a_call(
-                &tokio_util::sync::CancellationToken::new(),
-                "rewind".into(),
-            ))
-            .await;
+            let policy =
+                permissions::path_safety::WritePolicy::for_call(&self.context_outside_a_call(
+                    &tokio_util::sync::CancellationToken::new(),
+                    "rewind".into(),
+                ))
+                .await;
             let fs = &*self.exec.filesystem;
             let pruned = plan::pruned_through(&plan.entries).is_some();
             for step in plan::file_steps(&plan.entries, keep) {

@@ -46,11 +46,16 @@ ptc           = { workspace = true, optional = true }
 [features]
 # The tool groups the kernel registers without being asked: off in the minimal
 # build (`--no-default-features`), on everywhere else.
-default = ["web", "structured-output", "cron", "ptc"]
+default = ["coding", "web", "structured-output", "cron", "ptc"]
+coding = ["tools/coding"]
 web = ["tools/web"]
 ptc = ["dep:ptc"]
 structured-output = ["tools/structured-output"]
 cron = ["tools/cron"]
+
+[[example]]
+name = "minimal"
+required-features = ["coding"]
 
 [dev-dependencies]
 session-state = { workspace = true, features = ["testing"] }

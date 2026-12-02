@@ -40,6 +40,7 @@ pub fn compiled() -> Vec<&'static str> {
         (cfg!(feature = "watch"), "watch"),
         (cfg!(feature = "admin-rpc"), "admin-rpc"),
         (cfg!(feature = "history-archive"), "history-archive"),
+        (cfg!(feature = "coding-tools"), "coding-tools"),
     ] {
         if compiled {
             out.push(unit);

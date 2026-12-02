@@ -81,6 +81,32 @@ impl WritePolicy {
         self.extra_blacklist = items;
         self
     }
+
+    /// The write policy for this call, with every root resolved by the same
+    /// filesystem the target is resolved by.
+    ///
+    /// Both sides have to be resolved or neither. `/tmp` is a symlink to
+    /// `/private/tmp` on macOS, and a project reached through any symlink has
+    /// the same shape: resolve the target only, and it looks like it sits
+    /// outside a root it is actually inside, so the write is refused for being
+    /// somewhere it is not.
+    pub async fn for_call(ctx: &base::tool::ToolContext) -> Self {
+        let fs = &*ctx.exec.filesystem;
+        let root = fs.canonicalize_best_effort(&ctx.cwd).await;
+        let env = ctx.session.env();
+        let mut additional = Vec::with_capacity(env.additional_writable_dirs.len());
+        for dir in &env.additional_writable_dirs {
+            additional.push(fs.canonicalize_best_effort(dir).await);
+        }
+        let mut allowed = Vec::with_capacity(ctx.config.sandbox.allow_write.len());
+        for path in &ctx.config.sandbox.allow_write {
+            allowed.push(fs.canonicalize_best_effort(path).await);
+        }
+        Self::new(root, ctx.config.sandbox.paths.clone())
+            .with_additional_roots(additional)
+            .with_extra_blacklist(ctx.config.sandbox.deny_write.clone())
+            .with_allowed(allowed)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -2,10 +2,10 @@
 //! says plainly what it was built without.
 //!
 //! `cargo build -p agixd --no-default-features` carries no MCP, sub-agents,
-//! skills, web tools, WebSocket listener, script carrier or package layer.
-//! What is left has to create a session, run a turn, resume it and report its
-//! context; a method that belongs to a module the build lacks answers
-//! `METHOD_NOT_FOUND` naming the module, not a generic unknown method.
+//! skills, coding or web tools, WebSocket listener, script carrier or package
+//! layer. What is left has to create a session, run a turn, resume it and
+//! report its context; a method that belongs to a module the build lacks
+//! answers `METHOD_NOT_FOUND` naming the module, not a generic unknown method.
 
 use blackbox::handle::{Daemon, DaemonOptions};
 use blackbox::provider::{ProviderStub, Reply};
@@ -63,13 +63,28 @@ async fn the_kernel_alone_runs_a_session_and_names_what_it_lacks() -> anyhow::Re
         "the turn did not come back: {turn:?}"
     );
     let offered = provider.calls()[0].tool_names();
-    for absent in ["Agent", "Skill", "WebFetch", "StructuredOutput"] {
+    for absent in [
+        "Agent",
+        "Skill",
+        "WebFetch",
+        "StructuredOutput",
+        "Bash",
+        "Read",
+        "Write",
+        "Edit",
+        "Grep",
+        "Glob",
+        "NotebookEdit",
+        "Monitor",
+        "EnterWorktree",
+        "ExitWorktree",
+    ] {
         assert!(
             !offered.iter().any(|t| t == absent),
             "a minimal build offered `{absent}`: {offered:?}"
         );
     }
-    assert!(offered.iter().any(|t| t == "Bash"), "{offered:?}");
+    assert!(offered.iter().any(|t| t == "ToolSearch"), "{offered:?}");
 
     let context = client
         .call("session.inspectContext", json!({ "session_id": session }))

@@ -84,7 +84,7 @@ rpc-schema = []
 #
 #     cargo build -p agixd                                          # QuickJS + packages
 #     cargo build -p agixd --no-default-features --features full    # neither
-default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "schedule", "watch", "admin-rpc", "history-archive"]
+default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive"]
 
 # The modules a session can be assembled with; see `modules.rs`.
 mcp = ["dep:mcp"]
@@ -112,6 +112,9 @@ plugin-packages = ["dep:packages"]
 # embedders through `agix::process::log_filter`.
 log-filter = ["dep:tracing-subscriber"]
 
+# Bash, Read, Write, Edit, Grep, Glob, NotebookEdit, Monitor and the worktree
+# tools. Without them a scene that names one simply does not get it.
+coding-tools = ["runtime/coding"]
 # Scheduled prompts: `schedule.*`, the pool's scheduler and the cron tools.
 schedule = ["runtime/cron"]
 # File watching: settings, skill and agent-type changes picked up without

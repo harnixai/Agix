@@ -399,7 +399,7 @@ impl Forbidden {
             .state_root()
             .map(|root| root.join(base::paths::STATE_ROOT_SESSION_TMP))
             .unwrap_or_else(std::env::temp_dir);
-        tools::bash::writable_dirs(&env, session_tmp)
+        tools::sandbox_dirs::writable_dirs(&env, session_tmp)
             .into_iter()
             .chain(platform::sandbox::implicit_writable_roots(false))
             .collect()

@@ -27,7 +27,7 @@ async fn every_root_a_sessions_sandboxed_commands_write_is_refused_as_a_skill_di
         &base::paths::ConfigPaths::from_settings(&binding.settings.paths),
     );
     let session_tmp = sensitive.session_tmp_dir(&sid).expect("a state root");
-    let roots: Vec<PathBuf> = tools::bash::writable_dirs(&env, session_tmp)
+    let roots: Vec<PathBuf> = tools::sandbox_dirs::writable_dirs(&env, session_tmp)
         .into_iter()
         .chain(platform::sandbox::implicit_writable_roots(false))
         .chain([env.cwd.clone()])

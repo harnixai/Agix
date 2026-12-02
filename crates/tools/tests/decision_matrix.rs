@@ -84,10 +84,7 @@ fn builtin_tools() -> Arc<InMemoryToolRegistry> {
     let reg = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&reg);
     tools::register_cron_tools(&reg, Arc::new(tools::cron::CronStore::new()));
-    tools::register_worktree_tools(
-        &reg,
-        Arc::new(tools::worktree_tools::WorktreeRegistry::new()),
-    );
+    tools::register_worktree_tools(&reg);
     reg.register(Arc::new(tools::web_search::WebSearchTool::new(Box::new(
         NoSearch,
     ))));

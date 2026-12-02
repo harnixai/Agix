@@ -75,8 +75,9 @@ impl ScenePrompt for HarnixPrompt {
             common::SAFETY_RULES
         ));
         identity.name = Some("identity".into());
-        let mut text = format!("# Working\n\n{}{RULES}", common::WORKING_RULES);
-        if let Some(batch) = common::batch_work(ctx.available_tools.as_deref()) {
+        let available = ctx.available_tools.as_deref();
+        let mut text = format!("# Working\n\n{}{RULES}", common::working_rules(available));
+        if let Some(batch) = common::batch_work(available) {
             text.push_str(&format!("\n{batch}"));
         }
         let mut rules = PromptBlock::system_cached(text);
