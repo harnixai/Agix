@@ -145,6 +145,10 @@ manifest 里出现引擎不认识的顶级段,不拒,但打一条 WARN 说它"�
   `extending_quickjs.md` 里有。
 - **来自包的脚本绑定逐条降级。** 一条兑现不了的绑定只让它自己消失,原因进 `plugin.list`
   的 `script_faults`。运维自己写在 `settings.json` 里的 `scripts` 仍是全有或全无。
+- **`tool.around` 是守卫,不降级。** 构建里没有脚本载体(`scripts` feature)时,启用着的包声明了
+  `tool.around` 绑定:启动时已启用的,启动失败;之后才启用的,用到这个包的会话建不起来
+  (`INVALID_PARAMS`,`data.module` 是 `scripts`)。它的拒绝悄悄消失等于守卫消失。别的点照旧
+  逐条降级、记进 `script_faults`。
 
 ## 包里的 MCP 服务器
 

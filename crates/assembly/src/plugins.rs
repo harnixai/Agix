@@ -201,6 +201,10 @@ mod imp {
             )
         }
 
+        pub fn script_bindings(&self) -> Vec<PackageScripts> {
+            self.packages.script_bindings()
+        }
+
         pub fn for_session(&self, plugins: &SessionPlugins) -> SessionPackages {
             SessionPackages {
                 scripts: plugins.retain(self.packages.script_bindings(), |p| &p.name),
@@ -447,6 +451,11 @@ mod imp {
         ) -> (SessionPlugins, Vec<crate::session_pool::api::ClampedOption>) {
             SessionPlugins::resolve(layer, false, &[])
         }
+
+        pub fn script_bindings(&self) -> Vec<PackageScripts> {
+            Vec::new()
+        }
+
         pub fn for_session(&self, _plugins: &SessionPlugins) -> SessionPackages {
             SessionPackages {
                 scripts: Vec::new(),

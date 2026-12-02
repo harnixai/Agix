@@ -50,7 +50,9 @@
 （如没有 `hooks` 就没有 `host_hooks`，没有 `telemetry` 就没有 `session_calls`）。
 
 已有的模块与开关不变：`mcp`、`mcp-oauth-jwt`、`agents`、`skills`、`scripts`、`plugin-packages`、
-`sandbox`、`web`、`structured-output`、`ptc`、`otel`、`ws`。
+`sandbox`、`web`、`structured-output`、`ptc`、`otel`、`ws`。其中脚本载体 `scripts` 没编进来时，插件包的
+`tool.around` 绑定按护栏处理（§1.4）：启动时已启用的包声明了它，启动失败；之后才启用的，用到它的会话
+建不起来（`INVALID_PARAMS`，`data.module` 为 `scripts`）。包的其余绑定照旧逐条降级，记进 `script_faults`。
 
 内核（任何构建都有）：`runtime`、`model`、`scene`、`session`、`session-state`、`history`、
 `compaction`、`settings`、`prompt-files`，宿主工具、`AskUserQuestion`、`TodoWrite`、goal 的本体，以及会话的建、跑、恢复、改写（`session.*` 中不属于上表的方法）、`daemon.ping` /

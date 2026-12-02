@@ -36,6 +36,10 @@ this build carries no script engine, so a `scripts` section cannot be honored;
 rebuild with the `scripts` feature or remove the section
 ```
 
+插件包里的绑定逐条记进 `plugin.list` 的 `script_faults`,只有 `tool.around` 例外:它是守卫,
+它的拒绝悄悄消失等于守卫消失。启用着的包声明了它,启动时已启用的让 daemon 起不来,之后才
+启用的让用到它的会话建不起来,错误写明缺 `scripts`。
+
 ## 从零开始
 
 **1. 写脚本。** 放项目里哪儿都行,`.agix/scripts/` 是惯例:

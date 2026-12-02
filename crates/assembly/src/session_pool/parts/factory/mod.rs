@@ -261,7 +261,7 @@ impl EngineFactory {
             &settings_snapshot,
             req.script_root,
             &req.packages.scripts,
-        );
+        )?;
 
         if let Some(module) = req.mcp_module {
             builder = builder.module(module);
@@ -482,18 +482,24 @@ fn open_project_state(settings: &LoadedSettings) {
 
 /// The session's scripts — the settings' own and the plugins' — bound into
 /// `builder`, what they did kept in the returned ledger, and the plugin
-/// scripts that could not be bound.
+/// scripts that could not be bound; `Err` for a plugin's guard this build
+/// cannot run.
 #[allow(clippy::type_complexity)]
 fn bind_session_scripts(
     builder: Builder,
     settings_snapshot: &Arc<LoadedSettings>,
     script_root: &Path,
     package_scripts: &[crate::plugins::PackageScripts],
-) -> (
-    Builder,
-    Option<Arc<base::interface::script::ScriptLedger>>,
-    Vec<(String, String)>,
-) {
+) -> Result<
+    (
+        Builder,
+        Option<Arc<base::interface::script::ScriptLedger>>,
+        Vec<(String, String)>,
+    ),
+    CreateError,
+> {
+    refuse_unrunnable_guards(package_scripts, cfg!(feature = "scripts"))
+        .map_err(CreateError::UnitNotBuilt)?;
     #[cfg_attr(not(feature = "scripts"), allow(unused_mut))]
     let mut builder = builder;
     let script_faults: Vec<(String, String)>;
@@ -516,7 +522,7 @@ fn bind_session_scripts(
         script_faults = faults;
         None
     };
-    (builder, script_ledger, script_faults)
+    Ok((builder, script_ledger, script_faults))
 }
 
 /// `Err` for a session put in the scene of a package it does not draw on.

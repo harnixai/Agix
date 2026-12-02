@@ -18,7 +18,7 @@ fn    crates/agents/src/agent_tool/catalog.rs                    parse_agent_typ
 fn    crates/agents/src/agent_tool/mod.rs                        AgentTool::call                        81
 fn    crates/agents/src/agent_tool/turn.rs                       run_one_turn                           92
 fn    crates/agents/src/delegate/mod.rs                          Delegator::dispatch_unboxed            97
-fn    crates/assembly/src/assemble.rs                            pool                                   94
+fn    crates/assembly/src/assemble.rs                            pool                                   89
 fn    crates/assembly/src/export.rs                              pack                                   104
 fn    crates/assembly/src/rpc/events.rs                          SessionEventPayload::from_agent        374
 fn    crates/assembly/src/session_pool/facade/create.rs          SessionPool::build_engine              89

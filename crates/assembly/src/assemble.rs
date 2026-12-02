@@ -197,12 +197,7 @@ pub async fn pool(
     let pool = pool.build();
 
     take_up_scenes(&pool, assembly.scenes, &assembly.extra_scenes).await?;
-    register_host_plugins(&pool, &assembly.host_plugins).await?;
-
-    // Before anything can create a session: a session built while this is
-    // still running would be missing every plugin tool, with nothing to
-    // indicate why.
-    pool.load_plugins().await;
+    take_up_plugins(&pool, &assembly.host_plugins).await?;
 
     // Backgrounded: a slow or unreachable server can never delay startup, and
     // a failure warns and emits `mcp_connect_failed` rather than aborting.
@@ -246,6 +241,17 @@ async fn take_up_scenes(
             .await
             .map_err(|e| anyhow::anyhow!("scene `{extra}`: {e}"))?;
     }
+    Ok(())
+}
+
+/// The host's own packages registered and every package taken up before
+/// anything can create a session: a session built while this is still running
+/// would be missing every plugin tool, with nothing to indicate why. A package
+/// whose guard this build cannot run fails startup.
+async fn take_up_plugins(pool: &SessionPool, host_plugins: &[PathBuf]) -> anyhow::Result<()> {
+    register_host_plugins(pool, host_plugins).await?;
+    pool.load_plugins().await;
+    pool.refuse_unrunnable_guards()?;
     Ok(())
 }
 

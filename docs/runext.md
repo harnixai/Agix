@@ -235,7 +235,8 @@ async function main(argv, input, ctx) {
 `tool.around` 的输入带 `via`：`"model"`、`"RunCode"` 或 `"RunExt:<命令名>"`，`via` 是后者时
 `plugin` 是命令所在的包名（命令名可能被别的包占了，守卫要两样都核对），`projectRoot` 是会话的
 工作目录（没有项目时为 `null`）。插件的守卫脚本据此放行自己的命令、拦下模型的直接读写
-（`forge.md`「护栏」）。另有两个值：用户敲的 `/name` 那次
+（`forge.md`「护栏」）。没有脚本载体的构建跑不了这样的守卫，带它的包不会在少了守卫的会话里
+生效：启动或建会话失败（`plugin_packages.md`）。另有两个值：用户敲的 `/name` 那次
 `RunExt` 调用本身是 `"user"`（模型写出的 `/name` 是 `"model"`，§10），skill 的内联命令是
 `"skill"`。
 

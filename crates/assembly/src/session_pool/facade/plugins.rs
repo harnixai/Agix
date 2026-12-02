@@ -12,6 +12,14 @@ impl SessionPool {
         self.adopt_plugin_scenes().await;
     }
 
+    /// `Err` when an active package binds a guard this build cannot run.
+    pub(crate) fn refuse_unrunnable_guards(&self) -> Result<(), crate::units::UnitMissing> {
+        parts::factory::refuse_unrunnable_guards(
+            &self.plugins.script_bindings(),
+            cfg!(feature = "scripts"),
+        )
+    }
+
     /// Rebuild the scene registry from the built-ins plus whatever the
     /// current plugin set owns, and make those scenes servable.
     ///
