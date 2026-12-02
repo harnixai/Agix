@@ -326,8 +326,10 @@ impl Agent {
             let slots = Arc::clone(&slots);
             async move {
                 let cancel = exec_ctx.cancel.clone();
+                // Boxed: a call can run a whole sub-agent turn, and inline
+                // the nesting overflows a worker's stack in a debug build.
                 in_a_slot(slots, &cancel, || {
-                    execute_tool_with_telemetry(&exec_ctx, &name, input)
+                    Box::pin(execute_tool_with_telemetry(&exec_ctx, &name, input))
                 })
                 .await
             }
