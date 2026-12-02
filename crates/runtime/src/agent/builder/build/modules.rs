@@ -116,7 +116,7 @@ impl Builder {
             environment: resolved.environment.clone(),
             permission: resolved.permission.clone(),
             history_store: self.host.history_store.clone(),
-            telemetry: resolved.telemetry_handle.clone(),
+            telemetry: resolved.telemetry.clone(),
             task_router: self.host.task_router.clone(),
             scene_registry: self.host.scene_registry.clone(),
             memory_store: resolved.memory_store.clone(),

@@ -47,7 +47,6 @@ dependencies = [
  "agix-settings",
  "agix-skills",
  "agix-team",
- "agix-telemetry",
  "agix-tools",
  "anyhow",
  "async-trait",
@@ -125,7 +124,6 @@ dependencies = [
  "async-trait",
  "bs58",
  "futures",
- "globset",
  "libc",
  "schemars",
  "serde",
@@ -213,6 +211,7 @@ name = "agix-mcp"
 version = "0.4.8-2026120101"
 dependencies = [
  "agix-base",
+ "agix-permissions",
  "agix-platform",
  "agix-runtime",
  "agix-scene",
@@ -323,6 +322,7 @@ dependencies = [
  "tokio",
  "tracing",
  "unicode-normalization",
+ "url",
  "uuid",
 ]
 
@@ -400,7 +400,6 @@ dependencies = [
  "agix-session",
  "agix-session-state",
  "agix-settings",
- "agix-telemetry",
  "agix-tools",
  "anyhow",
  "async-trait",
@@ -522,7 +521,6 @@ dependencies = [
  "agix-memory",
  "agix-platform",
  "agix-session-state",
- "agix-telemetry",
  "anyhow",
  "async-trait",
  "futures",
@@ -545,17 +543,14 @@ dependencies = [
  "futures",
  "hex",
  "libc",
- "schemars",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.21",
- "time",
  "tokio",
  "tokio-util",
  "tracing",
- "uuid",
 ]
 
 [[package]]

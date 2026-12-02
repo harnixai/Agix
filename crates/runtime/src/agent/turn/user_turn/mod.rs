@@ -77,7 +77,6 @@ impl Agent {
             ControlFlow::Break(blocked) => return Ok(blocked),
         };
 
-        let _timer = self.telemetry.timer("turn", "total");
         let mut state = TurnLoopState::new(&self.session_config);
 
         self.prepare_turn().await;

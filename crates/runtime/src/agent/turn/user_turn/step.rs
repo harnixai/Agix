@@ -399,11 +399,11 @@ impl Agent {
         // The only per-call figure: a cost can be computed from it, and it
         // says which model the spending went to when a turn switched models.
         self.telemetry
-            .record(telemetry::TelemetryEvent::api_request(
+            .record(base::telemetry::TelemetryEvent::api_request(
                 &self.session.session_id,
                 self.session.turn_count,
                 Some(self.current_turn_id.clone()),
-                telemetry::ApiRequestPayload {
+                base::telemetry::ApiRequestPayload {
                     model: state.model.clone(),
                     input_tokens: usage.input_tokens as u64,
                     output_tokens: usage.output_tokens as u64,
@@ -490,7 +490,7 @@ impl Agent {
                     "token budget too low for another call"
                 );
                 self.record_budget_enforced(
-                    telemetry::BudgetEnforcedAction::TurnStopped,
+                    base::telemetry::BudgetEnforcedAction::TurnStopped,
                     used,
                     refused.left.limit,
                 );
@@ -525,7 +525,7 @@ impl Agent {
                     "approaching token budget limit; injecting continue reminder"
                 );
                 self.record_budget_enforced(
-                    telemetry::BudgetEnforcedAction::WarningInjected,
+                    base::telemetry::BudgetEnforcedAction::WarningInjected,
                     used,
                     limit,
                 );
@@ -537,7 +537,7 @@ impl Agent {
             (scope, Spending::Exhausted { limit }) => {
                 tracing::warn!(?scope, used, budget = limit, "token budget exceeded");
                 self.record_budget_enforced(
-                    telemetry::BudgetEnforcedAction::TurnStopped,
+                    base::telemetry::BudgetEnforcedAction::TurnStopped,
                     used,
                     limit,
                 );
@@ -551,16 +551,16 @@ impl Agent {
 
     fn record_budget_enforced(
         &self,
-        action: telemetry::BudgetEnforcedAction,
+        action: base::telemetry::BudgetEnforcedAction,
         total_tokens_used: u64,
         budget: u64,
     ) {
         self.telemetry
-            .record(telemetry::TelemetryEvent::budget_enforced(
+            .record(base::telemetry::TelemetryEvent::budget_enforced(
                 &self.session.session_id,
                 self.session.turn_count,
                 Some(self.current_turn_id.clone()),
-                telemetry::BudgetEnforcedPayload {
+                base::telemetry::BudgetEnforcedPayload {
                     action,
                     total_tokens_used,
                     budget,

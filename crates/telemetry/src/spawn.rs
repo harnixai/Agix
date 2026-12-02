@@ -15,7 +15,7 @@ use std::task::{Context, Poll};
 use crate::config::{TelemetryConfig, TelemetryMode};
 use crate::events::TelemetryEvent;
 use crate::handle::{EventFilter, TelemetryHandle, TelemetryRecorder};
-use crate::redact::RedactionPolicy;
+use crate::redact::{Redact, RedactionPolicy};
 
 /// Concrete consumer future (not type-erased, so channel rx lifetime is clear).
 pub struct TelemetryConsumer {

@@ -150,12 +150,12 @@ impl Agent {
                 tracing::warn!(error = %e, "failed to compact messages, continuing with full context");
                 let tokens = self.context_tokens() as u64;
                 self.telemetry
-                    .record(telemetry::TelemetryEvent::compact_action(
+                    .record(base::telemetry::TelemetryEvent::compact_action(
                         &self.session.session_id,
                         self.session.turn_count,
                         Some(self.current_turn_id.clone()),
-                        telemetry::CompactActionPayload {
-                            kind: telemetry::CompactKind::Compact,
+                        base::telemetry::CompactActionPayload {
+                            kind: base::telemetry::CompactKind::Compact,
                             strategy: "error".into(),
                             before_tokens: tokens,
                             after_tokens: tokens,

@@ -384,11 +384,11 @@ impl Agent {
             (ledger.spent.read(), ledger.calls)
         };
         self.telemetry
-            .record(telemetry::TelemetryEvent::session_end(
+            .record(base::telemetry::TelemetryEvent::session_end(
                 &self.session.session_id,
                 0,
                 None,
-                telemetry::SessionEndPayload {
+                base::telemetry::SessionEndPayload {
                     duration_ms,
                     total_turns: self.session.turn_count,
                     total_api_calls: calls.api_calls,

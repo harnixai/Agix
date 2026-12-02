@@ -300,7 +300,7 @@ impl EngineFactory {
             builder = builder.history_store(store.clone());
         }
         if let Some(handle) = session_telemetry(settings, options, session_id) {
-            builder = builder.telemetry_handle(handle);
+            builder = builder.telemetry(Arc::new(handle));
         }
         builder
     }

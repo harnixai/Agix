@@ -12,7 +12,7 @@ mod prompt;
 mod secrets;
 mod select;
 
-pub use prompt::{build_memory_prompt, index_for_prompt, memory_prompt, DefaultExtraction};
+pub use prompt::{build_memory_prompt, index_for_prompt, memory_prompt};
 pub use secrets::{scan_for_secrets, SecretPattern};
 pub use select::{select_memories_from, LlmRetriever};
 

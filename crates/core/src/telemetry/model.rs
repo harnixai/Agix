@@ -2,8 +2,6 @@
 
 use serde::Serialize;
 
-use crate::RedactionPolicy;
-
 /// One completed model call: what it cost and what it was.
 ///
 /// Emitted per call, which is what makes it the event a cost can be computed
@@ -84,6 +82,7 @@ pub struct BudgetEnforcedPayload {
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum BudgetEnforcedAction {
     /// 达到 90% 阈值，向对话注入"请收尾"提醒，轮次继续。
     WarningInjected,
@@ -91,42 +90,10 @@ pub enum BudgetEnforcedAction {
     TurnStopped,
 }
 
-impl ApiErrorPayload {
-    pub(crate) fn redact(mut self, policy: &RedactionPolicy) -> Self {
-        self.error_message = policy.scrub_message(&self.error_message);
-        self
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::TelemetryEvent;
-    use crate::redact::RedactionPolicy;
-
-    #[test]
-    fn api_error_redacts_error_message() {
-        let policy = RedactionPolicy::all();
-        let event = TelemetryEvent::api_error(
-            "sess",
-            1,
-            None,
-            ApiErrorPayload {
-                model: "claude".into(),
-                error_kind: "api".into(),
-                http_status: Some(429),
-                error_message: "You have exceeded your rate limit".into(),
-                latency_ms: 500,
-            },
-        )
-        .redact(&policy);
-        assert_eq!(event.kind(), "api_error");
-        let v =
-            serde_json::to_value(event).expect("serialization of telemetry event should not fail");
-        assert_eq!(v["error_message"], "[REDACTED]");
-        assert_eq!(v["error_kind"], "api");
-        assert_eq!(v["http_status"], 429);
-    }
+    use crate::telemetry::TelemetryEvent;
 
     #[test]
     fn api_request_serializes() {

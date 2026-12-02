@@ -21,7 +21,6 @@ team          = { workspace = true }
 tools         = { workspace = true }
 history       = { workspace = true }
 hooks         = { workspace = true }
-telemetry     = { workspace = true }
 scene         = { workspace = true }
 tokio         = { workspace = true }
 tokio-util    = { workspace = true }

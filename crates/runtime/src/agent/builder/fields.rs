@@ -12,7 +12,7 @@ pub(super) struct HostSetup {
     /// `None` = in-memory only, matching prior behavior — this is purely
     /// additive, existing callers that don't set it are unaffected.
     pub(super) history_store: Option<Arc<dyn history::store::HistoryStore>>,
-    pub(super) telemetry_handle_override: Option<TelemetryHandle>,
+    pub(super) telemetry_override: Option<Arc<dyn TelemetrySink>>,
     /// Rust plugins, in the order added — see [`Builder::plugin`].
     pub(super) plugins: Vec<Arc<dyn crate::plugin::Plugin>>,
     /// Multi-provider per-task-type model routing — see `Builder::task_router`.
@@ -68,7 +68,7 @@ impl HostSetup {
             memory_store: None,
             compactor: None,
             history_store: None,
-            telemetry_handle_override: None,
+            telemetry_override: None,
             plugins: Vec::new(),
             task_router: None,
             scene_registry: None,

@@ -49,19 +49,16 @@ impl Builder {
         );
         let settings = session_config.settings().clone();
 
-        let telemetry_handle = self
+        let telemetry = self
             .host
-            .telemetry_handle_override
+            .telemetry_override
             .take()
-            .unwrap_or_else(|| {
-                let (tx, _rx) = tokio::sync::mpsc::channel(1);
-                TelemetryHandle::new(tx)
-            });
+            .unwrap_or_else(|| Arc::new(base::telemetry::NoTelemetry));
         // Wrapped before the sub-agent spawner takes its own copy of the
         // model, so a sub-agent's calls are accounted for too.
-        let model: Arc<dyn Model> = Arc::new(telemetry::model::TelemetryModel::new(
+        let model: Arc<dyn Model> = Arc::new(crate::telemetry_model::TelemetryModel::new(
             model,
-            telemetry_handle.clone(),
+            telemetry.clone(),
             session_config.model_name().to_string(),
         ));
         let permission = self.host.permission.take().unwrap_or_else(|| {
@@ -97,7 +94,7 @@ impl Builder {
             tools,
             session_config,
             settings,
-            telemetry_handle,
+            telemetry,
             permission,
             instruction_files,
             instruction_provider,

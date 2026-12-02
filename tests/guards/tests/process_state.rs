@@ -63,7 +63,7 @@ const PROCESS_STATE: &[(&str, &str, Kind, &str)] = &[
     ("crates/ptc/src/bytecode.rs", "BUILD", Constant, "the QuickJS build linked into the binary, probed once for the bytecode cache key"),
     ("crates/tools/src/push_notification.rs", "SHOWING", OsResource, "the desktop notifications still being shown, by process provider: the machine has one Notification Center, which every pool's osascript waits on"),
     ("crates/settings/src/schema.rs", "KNOWN", Constant, "the settings keys, derived once from the schema"),
-    ("crates/core/src/public_suffix.rs", "RULES", Constant, "the public suffix list compiled into the binary, parsed once"),
+    ("crates/permissions/src/url_rule/public_suffix.rs", "RULES", Constant, "the public suffix list compiled into the binary, parsed once"),
     ("crates/core/src/engine_exec.rs", "WARNED", OnceFlag, "says once per process that the engine's subprocesses run unconfined"),
     ("crates/runtime/src/exec.rs", "ONCE", OnceFlag, "sweeps stale session temp directories once per process"),
     ("crates/platform/src/network.rs", "ONCE", OnceFlag, "installs the process-wide TLS provider reqwest needs"),

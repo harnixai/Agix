@@ -1622,7 +1622,7 @@ git 已经收口(见 §6.3),剩下的是用户事后在项目里自己跑的 git
    命令没写出的目录)之后再按相对路径读的,都不算在内;glob 按它此刻在磁盘上匹配到的
    路径查(`.*/x` 在 macOS 的 bash 3.2 下能匹配到 `../x`)。
 5. **URL 拆开再匹配。** `WebFetch(...)` / `Ping(...)` 的规则内容是 `scheme://host[:port][/path]`
-   形状的 URL 模式(`base::url_rule`)。两侧都规整成请求真正发出去的样子:调用的 URL 去掉
+   形状的 URL 模式(`permissions::url_rule`)。两侧都规整成请求真正发出去的样子:调用的 URL 去掉
    userinfo、query、fragment,主机名小写(Unicode 主机是它的 punycode)、去掉末尾的 `.`、默认端口
    省略,`ws` / `wss` 当作 `http` / `https`;模式的主机逐个标签过同一套 IDNA,`https://bücher.example`
    就是 `https://xn--bcher-kva.example`;两侧路径里非保留字符(字母、数字、`-` `.` `_` `~`)的百分号
@@ -1631,7 +1631,7 @@ git 已经收口(见 §6.3),剩下的是用户事后在项目里自己跑的 git
    `https://*.example.com/**` 不被 `https://evil.net/.example.com/` 骗过;不写端口只认缺省端口,
    `:*` 认任何端口;不写路径只认 `/`,路径的 `*` 不跨 `/`,`**` 跨。模式里不能有 `?` 与 `#`(在 URL
    里它们开始 query 与 fragment,`?` 不当通配)。与调用的 URL 原样相等的规则也命中;"永久允许"记下
-   的是原样的 URL,其中的 `*`、`[`、`{` 先按字面转义(`url_rule::literal_pattern`),带 query 的写不成
+   的是原样的 URL,其中的 `*`、`[`、`{` 先按字面转义(`permissions::url_rule::literal_pattern`),带 query 的写不成
    模式、只认原样相等,所以记下的规则只放行那一个 URL。
    规整让两个方向的匹配都更准,而 deny / ask 不比按整串 glob 匹配时窄:deny / ask 除了按部分匹配,
    还按整串 glob(`*` 跨 `/`)匹配调用原样的 URL,任一命中就生效——这些规则写下时就是这么读的,
@@ -1783,11 +1783,11 @@ skill 自己的 `allowed-tools` 这时还没生效,不能给自己的命令开�
   `Bash(/opt/x/*)` 不给。程序是 shell 或 wrapper 的(`bash`、`sh`、`env`、`sudo`、`xargs`、`timeout`、
   `find`、`eval`,`permissions::invocation::runs_commands_it_is_given`)也不给——它们跑参数里写的任何命令。
 - URL 类(`WebFetch` / `Ping`):主机里的通配要落在一个可注册的域名之内——最后一个带通配的标签后面
-  写出的标签不能只是公共后缀(按 Public Suffix List 判,`base::public_suffix`)或数字。
+  写出的标签不能只是公共后缀(按 Public Suffix List 判,`permissions::url_rule`)或数字。
   `https://*.example.com/**` 给;`https://*/**`、`https://*.com/**`、`https://*.co.uk/**`、
   `https://*.github.io/**`(后两个下面的子域谁都能注册)不给。
 
-公共后缀列表随源码带着(`crates/core/src/public_suffix_list.dat`,只留两段及以上的规则),每次发布前
+公共后缀列表随源码带着(`crates/permissions/src/url_rule/public_suffix_list.dat`,只留两段及以上的规则),每次发布前
 更新;把 `psl` 这类把列表编成代码的 crate 引进来,release 的 `agixd` 要多出约 800 KB,列表原文只占约
 140 KB(§1 的体积取舍)。列表过期时漏掉的是新加的后缀,那样的模式会被当成钉住了域名——所以要更新。
 危险规则告警(`is_broad_allow`)用的是不看项目根的那一半(`is_unscoped_grant`):用户自己设置里

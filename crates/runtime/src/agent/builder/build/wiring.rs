@@ -9,7 +9,7 @@ impl Builder {
         session: &Transcript,
         exec: &base::interface::exec::ExecProviders,
     ) -> HookWiring {
-        let (session_config, model, telemetry) = (&r.session_config, &r.model, &r.telemetry_handle);
+        let (session_config, model, telemetry) = (&r.session_config, &r.model, &r.telemetry);
         let delegator = crate::module::LateDelegator::default();
         let session_ended = CancellationToken::new();
         let own_runner = self.ext.hooks.is_none();

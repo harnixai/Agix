@@ -35,12 +35,11 @@ use base::provider::ApiType;
 use futures::StreamExt;
 use tokio_util::sync::CancellationToken;
 
-use crate::events::{ApiRequestPayload, TelemetryEvent};
-use crate::handle::TelemetryHandle;
+use base::telemetry::{ApiRequestPayload, TelemetryEvent, TelemetrySink};
 
 pub struct TelemetryModel {
     inner: Arc<dyn Model>,
-    handle: TelemetryHandle,
+    handle: Arc<dyn TelemetrySink>,
     /// The model this session was configured with, so a call that went
     /// somewhere else can say so. Auxiliary work often does — memory
     /// extraction runs on a small one on purpose.
@@ -48,7 +47,11 @@ pub struct TelemetryModel {
 }
 
 impl TelemetryModel {
-    pub fn new(inner: Arc<dyn Model>, handle: TelemetryHandle, configured_model: String) -> Self {
+    pub fn new(
+        inner: Arc<dyn Model>,
+        handle: Arc<dyn TelemetrySink>,
+        configured_model: String,
+    ) -> Self {
         Self {
             inner,
             handle,
@@ -112,7 +115,7 @@ impl Model for TelemetryModel {
                 truncated = true;
             }
             if let Ok(ModelEvent::EndTurn { stop_reason, usage }) = &item {
-                let _ = handle.record(TelemetryEvent::api_request(
+                handle.record(TelemetryEvent::api_request(
                     &session_id,
                     0,
                     None,

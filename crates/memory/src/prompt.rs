@@ -1,7 +1,6 @@
 //! The memory system prompt: how to write and use memories, plus the index.
 
 use crate::{MemoryStore, INDEX_FILE};
-use base::interface::memory_contracts::ExtractionPolicy;
 use base::paths::ConfigPaths;
 use std::path::Path;
 
@@ -182,26 +181,4 @@ pub async fn index_for_prompt(paths: &ConfigPaths) -> Option<String> {
         .ok()
         .filter(|index| !index.trim().is_empty())
         .map(|index| truncate_entrypoint_content(&index).content)
-}
-
-/// The engine's own extraction instructions: the memory system prompt.
-pub struct DefaultExtraction;
-
-impl ExtractionPolicy for DefaultExtraction {
-    fn instructions(&self, memory_dir: &Path) -> String {
-        build_memory_prompt(memory_dir)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use base::interface::memory_contracts::NoExtraction;
-
-    #[test]
-    fn a_deployment_can_stop_the_model_being_told_to_write_memories() {
-        let dir = Path::new("/tmp/memories");
-        assert!(!DefaultExtraction.instructions(dir).is_empty());
-        assert!(NoExtraction.instructions(dir).is_empty());
-    }
 }

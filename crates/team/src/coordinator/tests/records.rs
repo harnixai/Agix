@@ -172,8 +172,8 @@ async fn the_team_records_its_stages_and_leaves_its_members_to_the_delegator() {
     let (_dir, ctx) = make_ctx();
     let delegator = Arc::new(FakeDelegator::new());
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
-    let coordinator = DefaultCoordinator::with_delegator(delegator)
-        .with_telemetry(telemetry::TelemetryHandle::new(tx));
+    let coordinator =
+        DefaultCoordinator::with_delegator(delegator).with_telemetry(super::channel_sink(tx));
 
     let result = coordinator
         .orchestrate(make_request(ctx, stages))
@@ -410,7 +410,7 @@ async fn team_stage_telemetry_is_the_leads_sessions() {
     let lead_session = ctx.session_id.clone();
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     DefaultCoordinator::with_delegator(Arc::new(FakeDelegator::new()))
-        .with_telemetry(telemetry::TelemetryHandle::new(tx))
+        .with_telemetry(super::channel_sink(tx))
         .orchestrate(make_request(ctx, vec![stage]))
         .await
         .expect("orchestrate ok");

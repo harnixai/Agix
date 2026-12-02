@@ -322,9 +322,9 @@ impl Agent {
         &self,
         model: Arc<dyn base::interface::model::Model>,
     ) -> Arc<dyn base::interface::model::Model> {
-        Arc::new(telemetry::model::TelemetryModel::new(
+        Arc::new(crate::telemetry_model::TelemetryModel::new(
             model,
-            self.telemetry.handle().clone(),
+            self.telemetry.sink().clone(),
             self.session_config.model_name().to_string(),
         ))
     }

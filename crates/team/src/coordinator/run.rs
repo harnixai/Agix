@@ -333,11 +333,11 @@ impl<'a> Run<'a> {
             failed.clone(),
         );
         if let Some(handle) = &self.coord.telemetry {
-            let _ = handle.record(telemetry::TelemetryEvent::team_stage_complete(
+            handle.record(base::telemetry::TelemetryEvent::team_stage_complete(
                 &self.ctx.session_id,
                 self.ctx.turn_no,
                 None,
-                telemetry::TeamStageCompletePayload {
+                base::telemetry::TeamStageCompletePayload {
                     stage_name: stage.name.clone(),
                     agent_count: stage.agents.len(),
                     duration_ms: stage_start.elapsed().as_millis() as u64,

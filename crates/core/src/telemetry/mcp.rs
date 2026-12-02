@@ -2,8 +2,6 @@
 
 use serde::Serialize;
 
-use crate::RedactionPolicy;
-
 /// An MCP server connected: at startup, on a reload, or when one is added.
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct McpServerConnectedPayload {
@@ -20,18 +18,10 @@ pub struct McpConnectionErrorPayload {
     pub error_message: String,
 }
 
-impl McpConnectionErrorPayload {
-    pub(crate) fn redact(mut self, policy: &RedactionPolicy) -> Self {
-        self.error_message = policy.scrub_message(&self.error_message);
-        self
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::TelemetryEvent;
-    use crate::redact::RedactionPolicy;
+    use crate::telemetry::TelemetryEvent;
 
     #[test]
     fn mcp_server_connected_serializes() {
@@ -54,7 +44,7 @@ mod tests {
     }
 
     #[test]
-    fn mcp_connection_error_serializes_and_redacts() {
+    fn mcp_connection_error_serializes() {
         let event = TelemetryEvent::mcp_connection_error(
             "sess",
             1,
@@ -65,14 +55,9 @@ mod tests {
             },
         );
         assert_eq!(event.kind(), "mcp_connection_error");
-        let v = serde_json::to_value(event.clone())
-            .expect("serialization of telemetry event should not fail");
+        let v =
+            serde_json::to_value(event).expect("serialization of telemetry event should not fail");
         assert_eq!(v["type"], "mcp_connection_error");
         assert_eq!(v["server_name"], "db");
-
-        let redacted = event.redact(&RedactionPolicy::all());
-        let rv = serde_json::to_value(redacted)
-            .expect("serialization of telemetry event should not fail");
-        assert_eq!(rv["error_message"], "[REDACTED]");
     }
 }

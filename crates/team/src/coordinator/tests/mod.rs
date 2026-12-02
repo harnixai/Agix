@@ -169,5 +169,19 @@ impl Delegator for GatheringDelegator {
     }
 }
 
+struct ChannelSink(tokio::sync::mpsc::Sender<base::telemetry::TelemetryEvent>);
+
+impl base::telemetry::TelemetrySink for ChannelSink {
+    fn record(&self, event: base::telemetry::TelemetryEvent) {
+        let _ = self.0.try_send(event);
+    }
+}
+
+fn channel_sink(
+    tx: tokio::sync::mpsc::Sender<base::telemetry::TelemetryEvent>,
+) -> Arc<dyn base::telemetry::TelemetrySink> {
+    Arc::new(ChannelSink(tx))
+}
+
 mod records;
 mod stages;

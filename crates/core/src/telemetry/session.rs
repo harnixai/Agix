@@ -48,7 +48,7 @@ pub struct StartupTimingPayload {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::TelemetryEvent;
+    use crate::telemetry::TelemetryEvent;
     use serde_json;
 
     #[test]

@@ -19,7 +19,6 @@ settings          = { workspace = true }
 platform      = { workspace = true }
 history       = { workspace = true }
 tools         = { workspace = true }
-telemetry     = { workspace = true }
 hooks         = { workspace = true }
 compaction    = { workspace = true }
 session       = { workspace = true }

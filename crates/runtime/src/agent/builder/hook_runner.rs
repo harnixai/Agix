@@ -100,14 +100,14 @@ fn agent_hook_executor(
 }
 
 pub(in crate::agent) fn hook_run_recorder(
-    telemetry: TelemetryHandle,
+    telemetry: Arc<dyn TelemetrySink>,
 ) -> Arc<dyn Fn(hooks::HookRunReport) + Send + Sync> {
     Arc::new(move |run| {
-        let _ = telemetry.record(telemetry::TelemetryEvent::hook_run(
+        telemetry.record(base::telemetry::TelemetryEvent::hook_run(
             &run.session_id,
             0,
             run.turn_id,
-            telemetry::HookRunPayload {
+            base::telemetry::HookRunPayload {
                 event: format!("{:?}", run.event),
                 hook_count: run.hooks,
                 duration_ms: run.duration.as_millis() as u64,

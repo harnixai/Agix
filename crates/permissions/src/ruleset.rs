@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 pub(crate) const PATH_RULE_TOOLS: &[&str] =
     &["Read", "Grep", "Glob", "Edit", "Write", "NotebookEdit"];
 
-/// Tools whose rule content is a URL, matched as `base::url_rule` reads one.
+/// Tools whose rule content is a URL, matched as `url_rule` reads one.
 pub(crate) const URL_RULE_TOOLS: &[&str] = &["WebFetch", "Ping"];
 
 /// The rule tool name whose path rules also govern every call naming
@@ -113,7 +113,7 @@ impl RuleSet {
                 );
             }
             if URL_RULE_TOOLS.contains(&r.tool_name.as_str()) {
-                if let Err(e) = base::url_rule::UrlPattern::parse(content) {
+                if let Err(e) = crate::url_rule::UrlPattern::parse(content) {
                     tracing::warn!(
                         rule = %crate::rule::format_rule_string(r),
                         "{e}: as an allow it matches only that exact URL; a deny or ask \
@@ -411,7 +411,7 @@ pub(crate) fn matches_content(pattern: &str, content: &str) -> bool {
     pattern == content
 }
 
-/// A URL-valued tool's rule: the same text, or `base::url_rule` matching it
+/// A URL-valued tool's rule: the same text, or `url_rule` matching it
 /// part by part. A deny or ask also meets every URL its text matches as a
 /// glob over the whole URL, the way rules matched before they were read as
 /// URLs (`*` across `/`, a pattern without a path reaching any path): a
@@ -421,7 +421,7 @@ fn matches_url(pattern: &str, content: &str, behavior: RuleBehavior) -> bool {
     if pattern == content {
         return true;
     }
-    let part_by_part = base::url_rule::UrlPattern::parse(pattern)
+    let part_by_part = crate::url_rule::UrlPattern::parse(pattern)
         .ok()
         .zip(base::url_rule::NormalizedUrl::parse(content))
         .is_some_and(|(pattern, url)| pattern.matches(&url));

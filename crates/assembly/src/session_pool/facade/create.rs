@@ -620,7 +620,7 @@ impl SessionPool {
             .ok()
             .and_then(|v| v.as_str().map(|s| s.to_string()))
             .unwrap_or_else(|| "default".to_string());
-        let _ = built
+        built
             .agent
             .telemetry()
             .record(telemetry::TelemetryEvent::session_start(
@@ -702,7 +702,7 @@ impl SessionPool {
         let has_user_turn = entries
             .iter()
             .any(|e| !e.is_sidechain && matches!(e.entry, history::entry::LogEntry::User { .. }));
-        let _ = agent
+        agent
             .telemetry()
             .record(telemetry::TelemetryEvent::resume_action(
                 session_id,

@@ -2,8 +2,6 @@
 
 use serde::Serialize;
 
-use crate::RedactionPolicy;
-
 /// 工具开始执行事件的载荷（在 ToolExecution 之前发出）。
 #[derive(Debug, Clone, Serialize, schemars::JsonSchema)]
 pub struct ToolStartPayload {
@@ -62,6 +60,7 @@ pub struct PermissionDecisionPayload {
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ToolOutcome {
     Approved,
     Denied,
@@ -73,6 +72,7 @@ pub enum ToolOutcome {
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PermissionDecisionOutcome {
     AutoAllow,
     /// A person approved it when asked.
@@ -80,18 +80,10 @@ pub enum PermissionDecisionOutcome {
     Deny,
 }
 
-impl ToolExecutionPayload {
-    pub(crate) fn redact(mut self, policy: &RedactionPolicy) -> Self {
-        self.error_message = self.error_message.map(|m| policy.scrub_message(&m));
-        self
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::TelemetryEvent;
-    use crate::redact::RedactionPolicy;
+    use crate::telemetry::TelemetryEvent;
     use serde_json::json;
 
     #[test]
@@ -176,33 +168,6 @@ mod tests {
             assert_eq!(v["type"], "permission_decision");
             assert_eq!(v["outcome"], expected);
         }
-    }
-
-    #[test]
-    fn tool_execution_redacts_error_on_failure() {
-        let policy = RedactionPolicy::all();
-        let event = TelemetryEvent::tool_execution(
-            "sess",
-            3,
-            None,
-            ToolExecutionPayload {
-                tool_name: "Bash".into(),
-                tool_use_id: "tu_01".into(),
-                outcome: ToolOutcome::Failed,
-                is_error: true,
-                error_message: Some("sensitive stderr output".into()),
-                latency_ms: 200,
-                input_json_size: 10,
-                result_content_size: 500,
-                user_approved: true,
-            },
-        )
-        .redact(&policy);
-        let v =
-            serde_json::to_value(event).expect("serialization of telemetry event should not fail");
-        assert_eq!(v["error_message"], "[REDACTED]");
-        assert_eq!(v["tool_name"], "Bash");
-        assert_eq!(v["outcome"], "failed");
     }
 
     #[test]

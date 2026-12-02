@@ -725,15 +725,15 @@ impl Agent {
             trim,
         });
         self.telemetry
-            .record(telemetry::TelemetryEvent::compact_action(
+            .record(base::telemetry::TelemetryEvent::compact_action(
                 &self.session.session_id,
                 self.session.turn_count,
                 Some(self.current_turn_id.clone()),
-                telemetry::CompactActionPayload {
+                base::telemetry::CompactActionPayload {
                     kind: if trim {
-                        telemetry::CompactKind::Trim
+                        base::telemetry::CompactKind::Trim
                     } else {
-                        telemetry::CompactKind::Compact
+                        base::telemetry::CompactKind::Compact
                     },
                     strategy: summary.strategy.clone(),
                     before_tokens: summary.tokens_before as u64,

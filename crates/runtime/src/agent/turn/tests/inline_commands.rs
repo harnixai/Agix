@@ -34,7 +34,7 @@ fn turn_in(cwd: &std::path::Path, rules: Vec<PermissionRule>, with_bash: bool) -
         session_id: "test-session".into(),
         turn_no: 1,
         agent_depth: 0,
-        telemetry_handle: telemetry::TelemetryHandle::noop(),
+        telemetry: Arc::new(base::telemetry::NoTelemetry),
         turn_id: "test-turn".into(),
         cancel: tokio_util::sync::CancellationToken::new(),
         hooks: Arc::new(hooks::HookRunner::new(
@@ -165,7 +165,7 @@ async fn each_inline_command_is_a_bash_call_under_a_derived_id() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let (events_tx, mut events) = tokio::sync::mpsc::unbounded_channel();
     let mut ctx = turn_in(dir.path(), vec![], true);
-    ctx.telemetry_handle = telemetry::TelemetryHandle::new(tx);
+    ctx.telemetry = crate::agent::instruments::test_sink::channel(tx);
     ctx.events = Some(crate::event_bus::EventBus::new(events_tx));
     let call = tool_context_for(&ctx, None);
     let commands = call.inline_commands.clone().unwrap();

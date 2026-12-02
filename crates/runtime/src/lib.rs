@@ -18,6 +18,7 @@ mod repeat_guard;
 pub mod saved_results;
 pub mod steering;
 pub mod streaming;
+mod telemetry_model;
 mod tool_policy;
 pub use agent::turn;
 pub use tool_policy::scene_permits;

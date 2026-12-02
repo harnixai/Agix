@@ -44,7 +44,7 @@ pub struct TeamStageCompletePayload {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::events::TelemetryEvent;
+    use crate::telemetry::TelemetryEvent;
 
     #[test]
     fn agent_spawned_serializes() {

@@ -7,7 +7,7 @@ use super::*;
 /// the telemetry of the session that spawned it. The sub-agent's own events
 /// go to the same handle under its own session id, which is `agent_id`.
 pub(crate) struct SpawnTelemetry {
-    pub(crate) handle: TelemetryHandle,
+    pub(crate) handle: Arc<dyn TelemetrySink>,
     pub(crate) parent_session_id: String,
     pub(crate) parent_turn: u32,
     pub(crate) agent_id: String,
@@ -29,11 +29,11 @@ impl SpawnTelemetry {
         let parent_session_id = delegator.env.parent.id.clone();
         let parent_turn = called_from.map_or(0, |c| c.turn);
         let role = agent_type.unwrap_or("default").to_string();
-        let _ = handle.record(telemetry::TelemetryEvent::agent_spawned(
+        handle.record(base::telemetry::TelemetryEvent::agent_spawned(
             &parent_session_id,
             parent_turn,
             None,
-            telemetry::AgentSpawnedPayload {
+            base::telemetry::AgentSpawnedPayload {
                 agent_id: agent_session_id.to_string(),
                 role: role.clone(),
                 model: (!model.is_empty()).then(|| model.to_string()),
@@ -53,13 +53,12 @@ impl SpawnTelemetry {
     }
 
     pub(crate) fn finish(self, had_error: bool) {
-        let _ = self
-            .handle
-            .record(telemetry::TelemetryEvent::agent_completed(
+        self.handle
+            .record(base::telemetry::TelemetryEvent::agent_completed(
                 &self.parent_session_id,
                 self.parent_turn,
                 None,
-                telemetry::AgentCompletedPayload {
+                base::telemetry::AgentCompletedPayload {
                     agent_id: self.agent_id,
                     role: self.role,
                     had_error,

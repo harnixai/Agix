@@ -200,13 +200,12 @@ pub(super) async fn authorize(
         Answer::Decided(PermissionOutcome::Prompt { message, .. }) => Refusal::denied(message),
         Answer::Refused(_, refusal) => refusal,
         Answer::Cancelled { waited_ms } => {
-            let _ = ctx
-                .telemetry_handle
-                .record(telemetry::TelemetryEvent::tool_cancelled(
+            ctx.telemetry
+                .record(base::telemetry::TelemetryEvent::tool_cancelled(
                     &ctx.session_id,
                     ctx.turn_no,
                     Some(ctx.turn_id.clone()),
-                    telemetry::ToolCancelledPayload {
+                    base::telemetry::ToolCancelledPayload {
                         tool_name: name.to_string(),
                         reason: "session_closing_during_permission_wait".into(),
                         elapsed_ms: waited_ms,

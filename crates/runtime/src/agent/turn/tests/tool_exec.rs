@@ -183,7 +183,7 @@ pub(super) fn test_exec_ctx_with_permission(
         session_id: "test-session".into(),
         turn_no: 1,
         agent_depth: 0,
-        telemetry_handle: telemetry::TelemetryHandle::noop(),
+        telemetry: Arc::new(base::telemetry::NoTelemetry),
         turn_id: "test-turn".into(),
         cancel: tokio_util::sync::CancellationToken::new(),
         hooks,
@@ -218,7 +218,7 @@ async fn tool_start_fires_before_tool_execution_completes() {
 
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
     let mut ctx = test_exec_ctx(tools, hooks_runner);
-    ctx.telemetry_handle = telemetry::TelemetryHandle::new(tx);
+    ctx.telemetry = crate::agent::instruments::test_sink::channel(tx);
 
     let result = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({"x": 1})).await;
     assert!(result.is_ok());
@@ -250,9 +250,9 @@ async fn recorded_tool_execution(
     serde_json::Value,
 ) {
     let (tx, mut rx) = tokio::sync::mpsc::channel(16);
-    ctx.telemetry_handle = telemetry::TelemetryHandle::new(tx);
+    ctx.telemetry = crate::agent::instruments::test_sink::channel(tx);
     let result = execute_tool_with_telemetry(ctx, tool, input).await;
-    ctx.telemetry_handle = telemetry::TelemetryHandle::noop();
+    ctx.telemetry = Arc::new(base::telemetry::NoTelemetry);
     let mut execution = None;
     while let Some(event) = rx.recv().await {
         if event.kind() == "tool_execution" {
@@ -1280,7 +1280,7 @@ async fn permission_prompt_with_no_response_blocks_until_cancelled() {
         pending.clone(),
     ));
     let (telemetry_tx, mut telemetry_rx) = tokio::sync::mpsc::channel(16);
-    ctx.telemetry_handle = telemetry::TelemetryHandle::new(telemetry_tx);
+    ctx.telemetry = crate::agent::instruments::test_sink::channel(telemetry_tx);
 
     let call = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({"x": 1}));
     tokio::pin!(call);

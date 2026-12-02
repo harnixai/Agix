@@ -622,10 +622,10 @@ impl Builder {
         self.spec.telemetry_url = url;
         self
     }
-    /// Inject a pre-built telemetry handle (from e.g. CLI's `telemetry::spawn()`).
+    /// Inject a pre-built telemetry handle (from e.g. CLI's `base::telemetry::spawn()`).
     /// Takes precedence over `telemetry_url`.
-    pub fn telemetry_handle(mut self, h: TelemetryHandle) -> Self {
-        self.host.telemetry_handle_override = Some(h);
+    pub fn telemetry(mut self, h: Arc<dyn TelemetrySink>) -> Self {
+        self.host.telemetry_override = Some(h);
         self
     }
     /// Pre-seed the FrozenContext snapshot (skips lazy collection on first turn).

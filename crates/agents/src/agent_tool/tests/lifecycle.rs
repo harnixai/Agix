@@ -88,7 +88,7 @@ async fn a_stage_member_is_in_its_sessions_telemetry_by_session_and_stage() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let agent_tool = TestParent {
         host: Some(runtime::agent::HostContracts {
-            telemetry: TelemetryHandle::new(tx),
+            telemetry: super::channel_sink(tx),
             ..host_contracts()
         }),
         ..test_parent()
@@ -133,7 +133,7 @@ async fn a_persistent_member_is_in_its_sessions_telemetry_from_start_to_stop() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let agent_tool = TestParent {
         host: Some(runtime::agent::HostContracts {
-            telemetry: TelemetryHandle::new(tx),
+            telemetry: super::channel_sink(tx),
             ..host_contracts()
         }),
         ..test_parent().with_team()
@@ -231,7 +231,7 @@ async fn a_dropped_foreground_sub_agent_still_ends_for_the_host_hooks_and_teleme
             events: Some(runtime::event_bus::EventBus::new(events_tx)),
             hooks: Arc::downgrade(&runner),
             host: Some(runtime::agent::HostContracts {
-                telemetry: TelemetryHandle::new(telemetry_tx),
+                telemetry: super::channel_sink(telemetry_tx),
                 ..host_contracts()
             }),
             ..TestParent::new(model)
@@ -788,7 +788,7 @@ async fn a_stopped_member_ends_once_for_the_hooks_and_the_telemetry() {
     let agent_tool = TestParent {
         hooks: Arc::downgrade(&runner),
         host: Some(runtime::agent::HostContracts {
-            telemetry: TelemetryHandle::new(tx),
+            telemetry: super::channel_sink(tx),
             ..host_contracts()
         }),
         ..test_parent().with_team()

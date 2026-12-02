@@ -48,7 +48,6 @@ const BASE_MAY_DEPEND_ON: &[(&str, &str)] = &[
     ("tracing", "logging"),
     ("uuid", "ids"),
     ("time", "the environment's clock and dates"),
-    ("globset", "URL rules"),
     ("bs58", "ids"),
     ("url", "URL rules and the public-suffix check"),
     ("libc", "dir_lock's flock, unix only"),

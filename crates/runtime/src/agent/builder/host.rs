@@ -25,7 +25,7 @@ pub struct HostContracts {
     /// The session's own; a delegate is then given one narrowed from it.
     pub permission: PermissionSet,
     pub history_store: Option<Arc<dyn history::store::HistoryStore>>,
-    pub telemetry: TelemetryHandle,
+    pub telemetry: Arc<dyn TelemetrySink>,
     pub task_router: Option<Arc<dyn base::provider::TaskRouting>>,
     pub scene_registry: Option<Arc<scene::SceneRegistry>>,
     pub memory_store: Arc<MemoryStore>,
@@ -129,7 +129,7 @@ impl Builder {
         self.host.environment = Some(environment);
         self.host.permission = Some(permission);
         self.host.history_store = history_store;
-        self.host.telemetry_handle_override = Some(telemetry);
+        self.host.telemetry_override = Some(telemetry);
         self.host.task_router = task_router;
         self.host.scene_registry = scene_registry;
         self.host.memory_store = Some(memory_store);

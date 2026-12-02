@@ -7,13 +7,11 @@
 //! vector index, a project whose recall should be deterministic in tests —
 //! none had anywhere to plug in.
 //!
-//! Four seams, matching the four things that are actually separable:
+//! Three seams, matching the things that are actually separable:
 //!
 //! * [`MemoryStorage`] — where the memories are.
 //! * [`MemoryRetriever`] — which ones this turn should see.
 //! * [`RetrievalHook`] — a look at the question before, and the answer after.
-//! * [`ExtractionPolicy`] — what the model is told about writing memories
-//!   down, which is the whole of the current extraction strategy.
 //!
 //! # The defaults
 //!
@@ -194,32 +192,6 @@ pub async fn retrieve_with_hooks(
         hook.after_retrieve(&request, &mut names);
     }
     names
-}
-
-/// What the model is told about writing memories down.
-///
-/// The engine's extraction strategy is a prompt: the model decides what is
-/// worth remembering, and the only lever anyone has is the wording. Making the
-/// wording replaceable is therefore the whole of "the extraction policy is
-/// replaceable" — anything more would be inventing a mechanism that does not
-/// exist to abstract over it.
-pub trait ExtractionPolicy: Send + Sync {
-    /// The instructions that go into the system prompt.
-    fn instructions(&self, memory_dir: &std::path::Path) -> String;
-}
-
-/// Says nothing, so the model is never told to write memories down.
-///
-/// The second implementation, and a real configuration: a deployment that
-/// curates memories itself does not want the model appending to them, and
-/// switching the feature off entirely also switches off recall of what is
-/// already there.
-pub struct NoExtraction;
-
-impl ExtractionPolicy for NoExtraction {
-    fn instructions(&self, _memory_dir: &std::path::Path) -> String {
-        String::new()
-    }
 }
 
 #[cfg(test)]

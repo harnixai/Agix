@@ -58,21 +58,22 @@ impl Agent {
 
         // `turn_count` is incremented only at the end of the turn, so this
         // is the turn_no every later `turn_complete` carries.
-        self.telemetry.record(telemetry::TelemetryEvent::turn_start(
-            &self.session.session_id,
-            self.session.turn_count,
-            Some(self.current_turn_id.clone()),
-            telemetry::TurnStartPayload {
-                resumed: false,
-                is_retry: false,
-            },
-        ));
         self.telemetry
-            .record(telemetry::TelemetryEvent::user_prompt_submit(
+            .record(base::telemetry::TelemetryEvent::turn_start(
                 &self.session.session_id,
                 self.session.turn_count,
                 Some(self.current_turn_id.clone()),
-                telemetry::UserPromptSubmitPayload {
+                base::telemetry::TurnStartPayload {
+                    resumed: false,
+                    is_retry: false,
+                },
+            ));
+        self.telemetry
+            .record(base::telemetry::TelemetryEvent::user_prompt_submit(
+                &self.session.session_id,
+                self.session.turn_count,
+                Some(self.current_turn_id.clone()),
+                base::telemetry::UserPromptSubmitPayload {
                     char_count: u32::try_from(content.chars().count()).unwrap_or(u32::MAX),
                     attachment_count: u32::try_from(attachments.len()).unwrap_or(u32::MAX),
                 },

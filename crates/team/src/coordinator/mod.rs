@@ -16,6 +16,7 @@ use base::context::EngineConfig;
 use base::error::ToolError;
 use base::interface::delegate::{Delegator, TeamSeat};
 use base::interface::model::Model;
+use base::telemetry::TelemetrySink;
 use base::tool::ToolContext;
 use base::tool::ToolResult;
 use std::sync::Arc;
@@ -88,7 +89,7 @@ pub struct DefaultCoordinator {
     delegator: Option<Arc<dyn Delegator>>,
     registry: Option<Arc<crate::registry::TeamRegistry>>,
     events: Option<TeamEventSender>,
-    telemetry: Option<telemetry::TelemetryHandle>,
+    telemetry: Option<Arc<dyn TelemetrySink>>,
     /// Stamped into `team.json`; `"unknown"` when not given. `team` does not
     /// depend on the `scene` crate, so whoever builds the coordinator says.
     scene_id: Option<String>,
@@ -145,7 +146,7 @@ impl DefaultCoordinator {
 
     /// Where the team's stage and resume telemetry goes. Its members' own
     /// `agent_spawned`/`agent_completed` are recorded by the delegator.
-    pub fn with_telemetry(mut self, handle: telemetry::TelemetryHandle) -> Self {
+    pub fn with_telemetry(mut self, handle: Arc<dyn TelemetrySink>) -> Self {
         self.telemetry = Some(handle);
         self
     }

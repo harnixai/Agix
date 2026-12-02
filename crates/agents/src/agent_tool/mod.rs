@@ -29,6 +29,7 @@ use base::interface::scene::SceneSpec;
 #[cfg(test)]
 use base::paths::PathSettings;
 use base::paths::PromptFiles;
+use base::telemetry::TelemetrySink;
 use base::tool::ProgressSender;
 use base::tool::ToolContext;
 use base::tool::{PathStyle, ToolSpec};
@@ -39,7 +40,6 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
-use telemetry::TelemetryHandle;
 use tools::worktree::create_worktree;
 
 pub use base::agent_type::{parse_permission_mode, AgentTypeDefinition, AgentTypeSource};

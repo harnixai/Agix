@@ -373,7 +373,7 @@ async fn build_agent(
                 let _ = rec2.record(event);
             }
         });
-        builder = builder.telemetry_handle(telemetry::TelemetryHandle::new(tx));
+        builder = builder.telemetry(Arc::new(telemetry::TelemetryHandle::new(tx)));
     }
 
     let (agent, event_rx, input_tx) = builder

@@ -16,8 +16,9 @@
 use std::path::{Path, PathBuf};
 
 use base::interface::health::{CheckResult, HealthCheck};
-use base::url_rule::{NormalizedUrl, UrlPattern};
+use base::url_rule::NormalizedUrl;
 use globset::{GlobBuilder, GlobMatcher};
+use permissions::url_rule::UrlPattern;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{expand_env_vars, EnterpriseIdp, McpServerConfig};

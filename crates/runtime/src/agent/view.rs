@@ -61,10 +61,6 @@ impl Agent {
         Arc::clone(&self.policies.health)
     }
 
-    pub fn perf(&self) -> &PerfCollector {
-        self.telemetry.perf()
-    }
-
     pub fn tools(&self) -> &dyn base::tool::ToolRegistry {
         self.tooling.tools().as_ref()
     }
@@ -89,8 +85,8 @@ impl Agent {
         &self.session_config
     }
 
-    pub fn telemetry(&self) -> &dyn TelemetryRecorder {
-        self.telemetry.handle()
+    pub fn telemetry(&self) -> &Arc<dyn TelemetrySink> {
+        self.telemetry.sink()
     }
 
     /// Recorder status — None when no recording is configured.

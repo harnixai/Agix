@@ -425,7 +425,7 @@ async fn subagent_telemetry_events_reach_the_parents_sink() {
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
     let agent_tool = TestParent {
         host: Some(runtime::agent::HostContracts {
-            telemetry: telemetry::TelemetryHandle::new(tx),
+            telemetry: super::channel_sink(tx),
             ..host_contracts()
         }),
         ..parent

@@ -25,7 +25,6 @@ anyhow        = { workspace = true }
 tracing       = { workspace = true }
 uuid          = { workspace = true }
 time          = { workspace = true }
-globset       = { workspace = true }
 url           = { workspace = true }
 bs58          = { workspace = true }
 

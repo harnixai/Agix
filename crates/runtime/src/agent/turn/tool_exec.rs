@@ -10,6 +10,7 @@ use super::tool_result::{
 };
 use base::context::Session;
 use base::event::AgentEvent;
+use base::telemetry::TelemetrySink;
 use std::sync::Arc;
 
 mod answer_trail;
@@ -33,7 +34,7 @@ pub(crate) struct ToolExecCtx {
     /// Forwarded into every `ToolContext` this turn builds — see
     /// `Agent::agent_depth`.
     pub agent_depth: u32,
-    pub telemetry_handle: telemetry::TelemetryHandle,
+    pub telemetry: Arc<dyn TelemetrySink>,
     pub turn_id: String,
     pub cancel: tokio_util::sync::CancellationToken,
     pub hooks: Arc<hooks::HookRunner>,
@@ -574,13 +575,12 @@ async fn call_tool(
     let input_json_size = serde_json::to_string(&input)
         .map(|s| s.len() as u64)
         .unwrap_or(0);
-    let _ = ctx
-        .telemetry_handle
-        .record(telemetry::TelemetryEvent::tool_start(
+    ctx.telemetry
+        .record(base::telemetry::TelemetryEvent::tool_start(
             &ctx.session_id,
             ctx.turn_no,
             Some(ctx.turn_id.clone()),
-            telemetry::ToolStartPayload {
+            base::telemetry::ToolStartPayload {
                 tool_name: name.to_string(),
                 tool_use_id: ctx.tool_use_id.clone(),
                 input_json_size,
@@ -752,19 +752,18 @@ fn record_execution(
         Ok(answer) => (false, None, answer.text.len() as u64),
         Err(message) => (true, Some(telemetry_error_text(message)), 0),
     };
-    let _ = ctx
-        .telemetry_handle
-        .record(telemetry::TelemetryEvent::tool_execution(
+    ctx.telemetry
+        .record(base::telemetry::TelemetryEvent::tool_execution(
             &ctx.session_id,
             ctx.turn_no,
             Some(ctx.turn_id.clone()),
-            telemetry::ToolExecutionPayload {
+            base::telemetry::ToolExecutionPayload {
                 tool_name: name.to_string(),
                 tool_use_id: ctx.tool_use_id.clone(),
                 outcome: if is_error {
-                    telemetry::ToolOutcome::Failed
+                    base::telemetry::ToolOutcome::Failed
                 } else {
-                    telemetry::ToolOutcome::Succeeded
+                    base::telemetry::ToolOutcome::Succeeded
                 },
                 is_error,
                 error_message,

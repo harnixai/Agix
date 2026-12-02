@@ -12,4 +12,5 @@ pub mod rule_string;
 pub mod ruleset;
 pub mod shadow;
 pub mod shell;
+pub mod url_rule;
 pub mod write_scope;

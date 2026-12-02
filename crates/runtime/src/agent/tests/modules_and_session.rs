@@ -344,7 +344,7 @@ async fn run_emits_session_end_on_exit() {
         .permission(base::interface::permission::PermissionSet::without_grants(
             Arc::new(PromptingPermission),
         ))
-        .telemetry_handle(telemetry::TelemetryHandle::new(tx))
+        .telemetry(crate::agent::instruments::test_sink::channel(tx))
         .skip_warmup(true)
         .build()
         .expect("build should succeed");

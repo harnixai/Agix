@@ -24,7 +24,7 @@ pub(super) fn record_permission_decision(
     started: std::time::Instant,
 ) {
     use base::interface::permission::{Basis, PermissionOutcome};
-    use telemetry::PermissionDecisionOutcome;
+    use base::telemetry::PermissionDecisionOutcome;
     let (outcome, basis, stage) = match checked {
         PermissionOutcome::Permit { basis, .. } => (
             match basis {
@@ -40,13 +40,12 @@ pub(super) fn record_permission_decision(
             Some(reason.stage.as_str().to_string()),
         ),
     };
-    let _ = ctx
-        .telemetry_handle
-        .record(telemetry::TelemetryEvent::permission_decision(
+    ctx.telemetry
+        .record(base::telemetry::TelemetryEvent::permission_decision(
             &ctx.session_id,
             ctx.turn_no,
             Some(ctx.turn_id.clone()),
-            telemetry::PermissionDecisionPayload {
+            base::telemetry::PermissionDecisionPayload {
                 tool_name: name.to_string(),
                 outcome,
                 permission_mode: hook_permission_mode(ctx.session_state.permission_mode()),
@@ -89,11 +88,11 @@ impl Agent {
     ) {
         let tid = self.current_turn_id.clone();
         self.telemetry
-            .record(telemetry::TelemetryEvent::turn_complete(
+            .record(base::telemetry::TelemetryEvent::turn_complete(
                 &self.session.session_id,
                 turn_no,
                 Some(tid.clone()),
-                telemetry::TurnCompletePayload {
+                base::telemetry::TurnCompletePayload {
                     stop_reason: stop_reason.to_string(),
                     api_calls,
                     tool_calls,
@@ -118,18 +117,19 @@ impl Agent {
         ) {
             return;
         }
-        self.telemetry.record(telemetry::TelemetryEvent::api_error(
-            &self.session.session_id,
-            self.session.turn_count,
-            Some(self.current_turn_id.clone()),
-            telemetry::ApiErrorPayload {
-                model: model.to_string(),
-                error_kind: error.kind.as_str().to_string(),
-                http_status: error.status,
-                error_message: error.to_string(),
-                latency_ms: started.elapsed().as_millis() as u64,
-            },
-        ));
+        self.telemetry
+            .record(base::telemetry::TelemetryEvent::api_error(
+                &self.session.session_id,
+                self.session.turn_count,
+                Some(self.current_turn_id.clone()),
+                base::telemetry::ApiErrorPayload {
+                    model: model.to_string(),
+                    error_kind: error.kind.as_str().to_string(),
+                    http_status: error.status,
+                    error_message: error.to_string(),
+                    latency_ms: started.elapsed().as_millis() as u64,
+                },
+            ));
     }
 
     pub(super) fn record_slash_command(&self, command: &crate::commands::SlashCommand) {
@@ -143,11 +143,11 @@ impl Agent {
             None => "unknown",
         };
         self.telemetry
-            .record(telemetry::TelemetryEvent::slash_command_used(
+            .record(base::telemetry::TelemetryEvent::slash_command_used(
                 &self.session.session_id,
                 self.session.turn_count,
                 Some(self.current_turn_id.clone()),
-                telemetry::SlashCommandUsedPayload {
+                base::telemetry::SlashCommandUsedPayload {
                     command: command.name.clone(),
                     kind: kind.to_string(),
                     has_arg: !command.args.trim().is_empty(),

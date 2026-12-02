@@ -129,6 +129,12 @@ impl TelemetryHandle {
     }
 }
 
+impl base::telemetry::TelemetrySink for TelemetryHandle {
+    fn record(&self, event: TelemetryEvent) {
+        let _ = TelemetryHandle::record(self, event);
+    }
+}
+
 /// 什么都不做的 handle —— 遥测关闭时代的替身。
 #[derive(Debug, Clone)]
 pub struct NoopHandle;

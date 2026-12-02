@@ -28,6 +28,18 @@ pub use tool::{
     ToolExecutionPayload, ToolOutcome, ToolStartPayload,
 };
 
+/// Where a session's telemetry events go. Never blocks, never fails the caller.
+pub trait TelemetrySink: Send + Sync {
+    fn record(&self, event: TelemetryEvent);
+}
+
+/// A build without the `telemetry` unit, or a session that records nothing.
+pub struct NoTelemetry;
+
+impl TelemetrySink for NoTelemetry {
+    fn record(&self, _: TelemetryEvent) {}
+}
+
 /// The version of the record shape.
 pub const SCHEMA_VERSION: u32 = 2;
 
@@ -157,6 +169,7 @@ event_kinds! {
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum ResumeOutcome {
     Succeeded,
     Partial,
@@ -186,6 +199,7 @@ pub struct TurnCompletePayload {
 /// 改写历史的压缩，还是只清旧工具结果的修剪。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum CompactKind {
     Compact,
     Trim,
@@ -253,20 +267,6 @@ impl TelemetryEvent {
     /// 事件类型的稳定标识（等同序列化后的 `type` 字段），用于按点过滤配置。
     pub fn kind(&self) -> &'static str {
         self.payload.kind()
-    }
-
-    /// Scrub the free-text fields (error messages) as `policy` says. No
-    /// event carries a prompt or a tool's input or output.
-    pub fn redact(self, policy: &crate::RedactionPolicy) -> Self {
-        let payload = match self.payload {
-            EventPayload::ApiError(p) => EventPayload::ApiError(p.redact(policy)),
-            EventPayload::ToolExecution(p) => EventPayload::ToolExecution(p.redact(policy)),
-            EventPayload::McpConnectionError(p) => {
-                EventPayload::McpConnectionError(p.redact(policy))
-            }
-            other => other,
-        };
-        Self { payload, ..self }
     }
 }
 

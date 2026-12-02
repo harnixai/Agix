@@ -23,7 +23,7 @@ pub mod path;
 pub mod paths;
 pub mod prompt;
 pub mod provider;
-pub mod public_suffix;
 pub mod recorder;
+pub mod telemetry;
 pub mod text;
 pub mod url_rule;

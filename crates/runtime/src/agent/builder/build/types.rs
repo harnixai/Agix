@@ -11,7 +11,7 @@ pub(super) struct Resolved {
     pub(super) session_config: Arc<settings::SessionConfig>,
     /// `session_config`'s settings.
     pub(super) settings: Arc<LoadedSettings>,
-    pub(super) telemetry_handle: TelemetryHandle,
+    pub(super) telemetry: Arc<dyn TelemetrySink>,
     pub(super) permission: PermissionSet,
     pub(super) instruction_files: Vec<PathBuf>,
     pub(super) instruction_provider:

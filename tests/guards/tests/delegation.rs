@@ -65,7 +65,7 @@ const INHERITED: &[(&str, &str)] = &[
     ("environment", "environment"),
     ("permission", "permission"),
     ("history_store", "history_store"),
-    ("telemetry_handle_override", "telemetry"),
+    ("telemetry_override", "telemetry"),
     ("task_router", "task_router"),
     ("scene_registry", "scene_registry"),
     ("memory_store", "memory_store"),

@@ -18,7 +18,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base::paths::{ConfigPaths, Layout, PathSettings, StateRoot, DEFAULT_STATE_DIR};
-use permissions::ruleset::RuleSet;
 use settings::{LoadedSettings, Settings};
 
 /// Controls where the daemon reads its configuration and writes its runtime
@@ -206,9 +205,6 @@ pub struct DaemonConfig {
     /// framing.
     pub ws_addr: Option<SocketAddr>,
     pub tcp_token: Option<String>,
-    /// Always empty: sessions take their rules from `settings.rules`
-    /// (see `resolve_session_permission` in `session_pool::parts::factory`), not from here.
-    pub permission_rules: RuleSet,
     /// Where to read the MCP policy instead of the platform's managed path
     /// (`Layout::mcp_policy_file`). A file named here must exist.
     /// Ignored when the host passes `Assembly::mcp`'s `policy`.
@@ -239,10 +235,6 @@ impl std::fmt::Debug for DaemonConfig {
             .field("tcp_token", &"...")
             .field("paths", &"...")
             .field(
-                "permission_rules",
-                &format!("RuleSet({})", self.permission_rules.len()),
-            )
-            .field(
                 "providers",
                 &self
                     .settings
@@ -268,7 +260,6 @@ impl DaemonConfig {
             tcp_addr: None,
             ws_addr: None,
             tcp_token: None,
-            permission_rules: RuleSet::empty(),
             mcp_policy_path: None,
             managed_settings_path: None,
             cli_settings: None,
@@ -331,7 +322,6 @@ pub fn load_daemon_config(
         tcp_addr: None,
         ws_addr: None,
         tcp_token: None,
-        permission_rules: RuleSet::empty(),
         mcp_policy_path: None,
         managed_settings_path: None,
         cli_settings,

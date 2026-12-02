@@ -13,7 +13,7 @@ impl Builder {
         &self,
         model_name: &str,
         model: &Arc<dyn Model>,
-        telemetry_handle: &TelemetryHandle,
+        telemetry: &Arc<dyn TelemetrySink>,
         session_state: &Arc<session_state::SessionState>,
     ) -> (Arc<dyn Model>, Arc<dyn Fn() -> String + Send + Sync>) {
         let routed = self
@@ -29,9 +29,9 @@ impl Builder {
             });
         if let Some((router, name)) = routed {
             let name = name.to_string();
-            let model = telemetry::model::TelemetryModel::new(
+            let model = crate::telemetry_model::TelemetryModel::new(
                 router.model_for(WEB_SEARCH_TASK),
-                telemetry_handle.clone(),
+                telemetry.clone(),
                 model_name.to_string(),
             );
             return (Arc::new(model), Arc::new(move || name.clone()));
@@ -53,13 +53,13 @@ impl Builder {
         session_state: &Arc<session_state::SessionState>,
         open_turn: &crate::turn::OpenTurn,
     ) -> CronWiring {
-        let (tools, settings, telemetry_handle) = (&r.tools, &r.settings, &r.telemetry_handle);
+        let (tools, settings, telemetry) = (&r.tools, &r.settings, &r.telemetry);
         register_task_tools(tools);
         let agent_depth = self.spec.agent_depth;
         let (search_model, search_model_name) = self.web_search_model(
             r.session_config.model_name(),
             &r.model,
-            telemetry_handle,
+            telemetry,
             session_state,
         );
         let search_model = crate::turn::SpentModel::into_open(search_model, open_turn.clone());
@@ -69,9 +69,9 @@ impl Builder {
         // model is too costly to spend reading whole pages.
         let fetch_extraction = self.host.task_router.as_ref().and_then(|router| {
             let name = router.model_name_for(WEB_FETCH_TASK)?;
-            let model = Arc::new(telemetry::model::TelemetryModel::new(
+            let model = Arc::new(crate::telemetry_model::TelemetryModel::new(
                 router.model_for(WEB_FETCH_TASK),
-                telemetry_handle.clone(),
+                telemetry.clone(),
                 r.session_config.model_name().to_string(),
             )) as Arc<dyn Model>;
             Some((

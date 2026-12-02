@@ -348,7 +348,7 @@ impl Agent {
             session_id: self.session.session_id.clone(),
             turn_no: self.session.turn_count,
             agent_depth: self.identity.agent_depth(),
-            telemetry_handle: self.telemetry.handle().clone(),
+            telemetry: self.telemetry.sink().clone(),
             turn_id: self.current_turn_id.clone(),
             cancel: cancel.clone(),
             hooks: Arc::clone(self.gate.hooks()),

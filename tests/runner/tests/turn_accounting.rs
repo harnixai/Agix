@@ -82,7 +82,7 @@ async fn one_turn_of_two_calls() -> Ran {
         .model(model)
         .tools(registry)
         .settings(Arc::new(settings))
-        .telemetry_handle(telemetry::TelemetryHandle::new(telemetry_tx))
+        .telemetry(Arc::new(telemetry::TelemetryHandle::new(telemetry_tx)))
         .skip_warmup(true)
         .build()
         .expect("agent builds");

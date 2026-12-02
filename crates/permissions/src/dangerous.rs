@@ -174,7 +174,7 @@ const RELATIVE_BASE: &str = "/agix-relative-base/cwd";
 ///   `env *`, see [`crate::invocation::runs_commands_it_is_given`]).
 /// - A URL pattern whose host wildcard does not sit inside a registrable
 ///   domain (`https://*/**`, `https://*.co.uk/**`,
-///   `base::url_rule::UrlPattern::host_is_open`).
+///   `crate::url_rule::UrlPattern::host_is_open`).
 /// - Anything else with nothing but `/`, `.`, `~` or blanks ahead of its
 ///   first wildcard.
 pub fn is_unscoped_grant(tool_name: &str, content: Option<&str>) -> bool {
@@ -188,7 +188,7 @@ pub fn is_unscoped_grant(tool_name: &str, content: Option<&str>) -> bool {
         return shell_grant_is_unscoped(content);
     }
     if crate::ruleset::URL_RULE_TOOLS.contains(&tool_name) {
-        if let Ok(pattern) = base::url_rule::UrlPattern::parse(content) {
+        if let Ok(pattern) = crate::url_rule::UrlPattern::parse(content) {
             return pattern.host_is_open();
         }
     }
@@ -704,7 +704,7 @@ mod tests {
             &crate::path_rule::resolve_pattern("/U*/**", cwd),
             std::path::Path::new("/Users/u/.zshrc")
         ));
-        assert!(base::url_rule::matches(
+        assert!(crate::url_rule::matches(
             "https://*.co.uk/**",
             "https://attacker.co.uk/exfil"
         ));

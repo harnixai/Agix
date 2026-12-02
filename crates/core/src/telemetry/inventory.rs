@@ -10,6 +10,7 @@ use serde_json::Value;
 
 /// Which file an event is written to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Recorded {
     /// The session's own `telemetry/<session-id>.jsonl`.
     Session,
@@ -98,7 +99,7 @@ pub fn render_markdown() -> String {
     let mut out = String::new();
     out.push_str("| `type` | 何时发 | 记在哪 | 字段(信封之外) |\n");
     out.push_str("|---|---|---|---|\n");
-    for info in crate::EventPayload::inventory() {
+    for info in crate::telemetry::EventPayload::inventory() {
         out.push_str(&format!(
             "| `{}` | {} | {} | {} |\n",
             info.kind,
@@ -114,16 +115,16 @@ pub fn render_markdown() -> String {
 mod tests {
     #[test]
     fn the_inventory_has_every_kind_in_order() {
-        let kinds: Vec<&str> = crate::EventPayload::inventory()
+        let kinds: Vec<&str> = crate::telemetry::EventPayload::inventory()
             .iter()
             .map(|i| i.kind)
             .collect();
-        assert_eq!(kinds, crate::EventPayload::KINDS);
+        assert_eq!(kinds, crate::telemetry::EventPayload::KINDS);
     }
 
     #[test]
     fn every_kind_has_fields_and_says_when() {
-        for info in crate::EventPayload::inventory() {
+        for info in crate::telemetry::EventPayload::inventory() {
             assert!(!info.when.trim().is_empty(), "{}", info.kind);
             assert!(!info.fields().is_empty(), "{}", info.kind);
         }
@@ -131,7 +132,7 @@ mod tests {
 
     #[test]
     fn enum_fields_list_their_values_and_optional_fields_say_so() {
-        let tool_execution = crate::EventPayload::inventory()
+        let tool_execution = crate::telemetry::EventPayload::inventory()
             .into_iter()
             .find(|i| i.kind == "tool_execution")
             .unwrap();

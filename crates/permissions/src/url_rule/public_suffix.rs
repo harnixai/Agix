@@ -1,7 +1,7 @@
 //! The Public Suffix List (<https://publicsuffix.org/>), for telling a domain
 //! someone owns (`example.com`, `alice.github.io`) from a suffix under which
 //! anyone can register one (`com`, `co.uk`, `github.io`). Permission checks use
-//! it to decide whether a host wildcard pins a domain (`base::url_rule`).
+//! it to decide whether a host wildcard pins a domain (`permissions::url_rule`).
 //!
 //! The list is vendored as `public_suffix_list.dat`, rules of two or more
 //! labels only. A copy that has gone stale misses suffixes added since, so it

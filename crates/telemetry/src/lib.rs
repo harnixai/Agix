@@ -15,7 +15,6 @@ pub mod config;
 pub mod events;
 pub mod file_recorder;
 pub mod handle;
-pub mod model;
 pub mod perf;
 pub mod recorder;
 pub mod redact;
@@ -36,5 +35,5 @@ pub use file_recorder::FileRecorder;
 pub use handle::{
     EventFilter, NoopHandle, TelemetryHandle, TelemetryHandleError, TelemetryRecorder,
 };
-pub use redact::RedactionPolicy;
+pub use redact::{Redact, RedactionPolicy};
 pub use spawn::{spawn, SpawnError, TelemetryConsumer};
