@@ -70,6 +70,7 @@ pub fn parse_skill_file(
         path: path.to_path_buf(),
         ..Default::default()
     };
+    let mut declares_hooks = false;
     if let Some(yaml) = front {
         for line in yaml.lines() {
             let line = line.trim();
@@ -80,57 +81,10 @@ pub fn parse_skill_file(
                 continue;
             };
             let key = k.trim();
-            let raw_value = v.trim();
-            if raw_value.is_empty() {
-                continue;
-            }
-            let value = strip_quotes(raw_value);
-            if value.is_empty() {
-                continue;
-            }
-            match key {
-                "name" => entry.name = value.to_string(),
-                "description" => entry.description = value.to_string(),
-                "when_to_use" | "whenToUse" => entry.when_to_use = Some(value.to_string()),
-                "argument_hint" | "argumentHint" => entry.argument_hint = Some(value.to_string()),
-                "allowed_tools" | "allowedTools" | "allowed-tools" => {
-                    entry.allowed_tools = Some(parse_yaml_list(value));
-                }
-                "disallowed_tools" | "disallowedTools" | "disallowed-tools" => {
-                    entry.disallowed_tools = Some(parse_yaml_list(value));
-                }
-                "arguments" => {
-                    entry.arguments = Some(parse_yaml_list(value));
-                }
-                "model" => entry.model = Some(value.to_string()),
-                "effort" => entry.effort = Some(value.to_string()),
-                "context" => entry.context = Some(value.to_string()),
-                "agent" => entry.agent = Some(value.to_string()),
-                "background" => {
-                    entry.background = Some(!matches!(
-                        value.to_lowercase().as_str(),
-                        "false" | "no" | "0"
-                    ));
-                }
-                "disable_model_invocation" | "disableModelInvocation" => {
-                    entry.disable_model_invocation =
-                        matches!(value.to_lowercase().as_str(), "true" | "yes" | "1");
-                }
-                "user_invocable" | "userInvocable" => {
-                    entry.user_invocable =
-                        !matches!(value.to_lowercase().as_str(), "false" | "no" | "0");
-                }
-                "paths" => {
-                    entry.paths = Some(parse_yaml_list(value));
-                }
-                "version" => entry.version = Some(value.to_string()),
-                "files" => {
-                    entry.files = Some(parse_yaml_list(value));
-                }
-                "hooks" => {
-                    entry.hooks = Some(parse_yaml_list(value));
-                }
-                _ => {}
+            declares_hooks |= key == "hooks";
+            let value = strip_quotes(v.trim());
+            if !value.is_empty() {
+                set_frontmatter_key(&mut entry, key, value);
             }
         }
     }
@@ -140,7 +94,78 @@ pub fn parse_skill_file(
     if entry.description.is_empty() {
         return None;
     }
+    warn_unsupported(&entry, declares_hooks);
     Some(entry)
+}
+
+fn set_frontmatter_key(entry: &mut SkillEntry, key: &str, value: &str) {
+    match key {
+        "name" => entry.name = value.to_string(),
+        "description" => entry.description = value.to_string(),
+        "when_to_use" | "whenToUse" => entry.when_to_use = Some(value.to_string()),
+        "argument_hint" | "argumentHint" => entry.argument_hint = Some(value.to_string()),
+        "allowed_tools" | "allowedTools" | "allowed-tools" => {
+            entry.allowed_tools = Some(parse_yaml_list(value));
+        }
+        "disallowed_tools" | "disallowedTools" | "disallowed-tools" => {
+            entry.disallowed_tools = Some(parse_yaml_list(value));
+        }
+        "arguments" => {
+            entry.arguments = Some(parse_yaml_list(value));
+        }
+        "model" => entry.model = Some(value.to_string()),
+        "effort" => entry.effort = Some(value.to_string()),
+        "context" => entry.context = Some(value.to_string()),
+        "agent" => entry.agent = Some(value.to_string()),
+        "background" => {
+            entry.background = Some(!matches!(
+                value.to_lowercase().as_str(),
+                "false" | "no" | "0"
+            ));
+        }
+        "disable_model_invocation" | "disableModelInvocation" => {
+            entry.disable_model_invocation =
+                matches!(value.to_lowercase().as_str(), "true" | "yes" | "1");
+        }
+        "user_invocable" | "userInvocable" => {
+            entry.user_invocable = !matches!(value.to_lowercase().as_str(), "false" | "no" | "0");
+        }
+        "paths" => {
+            entry.paths = Some(parse_yaml_list(value));
+        }
+        "version" => entry.version = Some(value.to_string()),
+        "files" => {
+            entry.files = Some(parse_yaml_list(value));
+        }
+        _ => {}
+    }
+}
+
+/// What a skill's frontmatter asks for that the engine does not do, said
+/// once at load rather than ignored without a word.
+fn warn_unsupported(entry: &SkillEntry, declares_hooks: bool) {
+    if declares_hooks {
+        tracing::warn!(
+            skill = %entry.name,
+            path = %entry.path.display(),
+            "skill-scoped `hooks` are not supported and are ignored; configure hooks in settings"
+        );
+    }
+    if entry.model.is_some() || entry.effort.is_some() {
+        tracing::warn!(
+            skill = %entry.name,
+            path = %entry.path.display(),
+            "a skill's `model` and `effort` are not applied; the session's are used"
+        );
+    }
+    if entry.disallowed_tools.is_some() && entry.context.as_deref() != Some("fork") {
+        tracing::warn!(
+            skill = %entry.name,
+            path = %entry.path.display(),
+            "`disallowed-tools` narrows only a `context: fork` skill's fork; this inline skill \
+             leaves its turn's tools as they are"
+        );
+    }
 }
 
 #[cfg(test)]

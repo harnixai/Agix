@@ -21,19 +21,17 @@ pub struct SkillEntry {
     pub argument_hint: Option<String>,
     /// Restrict tools this skill can invoke (whitelist of tool names)
     pub allowed_tools: Option<Vec<String>>,
-    /// Tools removed from the pool while this skill is active (denylist,
-    /// applied before `allowed_tools`). Clears on the next user message,
-    /// same lifecycle as `allowed_tools`.
+    /// Tools a `context: fork` skill's fork is not offered. An inline skill
+    /// does not narrow the tools of the turn it runs in; the parser warns
+    /// when one declares them.
     pub disallowed_tools: Option<Vec<String>>,
     /// Named positional arguments (`arguments: [issue, branch]`) for `$name`
     /// substitution in the skill body, in addition to the existing
     /// positional `$1`..`$9`/`$ARGUMENTS` forms.
     pub arguments: Option<Vec<String>>,
-    /// Override model for this skill
+    /// The frontmatter's `model`. Not applied: the parser warns.
     pub model: Option<String>,
-    /// Effort/thinking-mode override while this skill is active. Maps onto
-    /// `base::interface::model::ThinkingMode` — Agix has no separate
-    /// "effort" axis, so this is not a new concept, just this field's name.
+    /// The frontmatter's `effort`. Not applied: the parser warns.
     pub effort: Option<String>,
     /// Execution context: "fork" (sub-agent) or "inline" (default)
     pub context: Option<String>,
@@ -56,9 +54,6 @@ pub struct SkillEntry {
     /// relative to the skill directory. When the skill is invoked, these files
     /// are read and their content is injected into the skill context.
     pub files: Option<Vec<String>>,
-    /// Hook event names this skill subscribes to. When the skill is
-    /// loaded, these hooks are registered with the HookRunner.
-    pub hooks: Option<Vec<String>>,
 }
 
 impl Default for SkillEntry {
@@ -84,7 +79,6 @@ impl Default for SkillEntry {
             paths: None,
             version: None,
             files: None,
-            hooks: None,
         }
     }
 }

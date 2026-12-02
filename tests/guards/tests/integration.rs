@@ -12,6 +12,7 @@ mod deps;
 mod embed_surface;
 mod engine_dirs;
 mod facade;
+mod frontmatter;
 mod layering;
 mod model_calls;
 mod module_order;

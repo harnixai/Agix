@@ -379,6 +379,7 @@ target 从根文件出发沿 `mod` 声明走模块树，只有编译器会读的
 | 无编号 | 门面 `agix` 不含逻辑：按条目再导出而不是整个 crate、每条只导出一次、prelude 只列主题模块、导出总数钉住 | syn | `tests/guards/tests/facade.rs` |
 | DEC-1 | 包装器重写被包装 trait 的每个缺省方法（或登记理由） | syn | `tests/guards/tests/decorators.rs` |
 | UNIT-TOOLS | 网页工具、`StructuredOutput`、cron 工具、`RunCode` 只随 assembly 的 `web`、`structured-output`、`schedule`、`ptc` 注册，`tools` / `runtime` 的同名开关被别的 crate 打开也不算 | 构建一个会话看工具表 | `crates/assembly/tests/session_tools.rs`（CI 的 minimal assembly 一步用只开内核开关的构建跑） |
+| FRONTMATTER-1 | `SkillEntry`、`AgentTypeDefinition` 的每个字段在解析与目录间复制之外有一处登记的读者，或登记为只解析（说明为什么、作者怎么得知） | syn | `tests/guards/tests/frontmatter.rs` |
 | MODEL-1 | 模型调用只在两处网关发起（一轮自己的在 `turn::request`，旁路调用经 `runtime::side_model`），其余五参 `.stream(` 都登记理由：转手的包装器、provider 客户端、模型由网关装配好再交进来的旁路调用方 | syn | `tests/guards/tests/model_calls.rs` |
 | ORD-1 | 读了前面模块产物的模块在 `Module::after` 里声明它 | syn | `tests/guards/tests/module_order.rs` |
 | G11 | 只有名单上的几处能改写 `Transcript` 里的对话 | syn | `tests/guards/tests/transcript_writers.rs` |

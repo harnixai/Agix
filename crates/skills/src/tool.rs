@@ -149,9 +149,9 @@ impl Tool for SkillTool {
             }
         };
 
-        // The fork's `allowed-tools` narrow what it is offered. Its Turn
-        // grants go with the request, for its own session; they are not
-        // kept by this one.
+        // The fork's `allowed-tools` and `disallowed-tools` narrow what it is
+        // offered. Its Turn grants go with the request, for its own session;
+        // they are not kept by this one.
         if info.context.as_deref() == Some("fork") {
             if let Some(delegator) = &self.delegator {
                 let result = self
@@ -238,7 +238,10 @@ impl SkillTool {
         let mut req =
             DelegateRequest::new(expansion.text, mode, StopsWith::Call(ctx.cancel.clone()));
         req.agent_type = info.agent.clone();
-        req.tools = ToolSelector::from_lists(&allowed_tool_names(info), &[]);
+        req.tools = ToolSelector::from_lists(
+            &allowed_tool_names(info),
+            info.disallowed_tools.as_deref().unwrap_or_default(),
+        );
         req.grants = expansion.grants;
         req.workdir = Workdir::At(ctx.cwd.clone());
         req.started_by(ctx);
@@ -903,6 +906,7 @@ mod tests {
         called_from: Option<CallSite>,
         grants: Vec<Grant>,
         stops_with_the_call: bool,
+        tools: ToolSelector,
     }
 
     /// Records the request it was called with, so the fork path's wiring
@@ -939,6 +943,7 @@ mod tests {
                 called_from: request.called_from,
                 grants: request.grants,
                 stops_with_the_call: matches!(request.stops_with, StopsWith::Call(_)),
+                tools: request.tools,
             });
             if background {
                 return Ok(Delegated::Started(
@@ -1558,6 +1563,47 @@ mod tests {
             Some("Explore".to_string()),
             "the skill's agent: field must reach the delegator"
         );
+    }
+
+    /// A fork is not offered the tools its skill's `disallowed-tools` names.
+    #[tokio::test]
+    async fn a_fork_is_not_offered_its_skills_disallowed_tools() {
+        let mgr = Arc::new(crate::manager::SkillManager::new());
+        let path = tempfile::tempdir().unwrap().keep().join("careful.md");
+        std::fs::write(&path, "Look, do not touch.").unwrap();
+        mgr.load_from(std::sync::Arc::new(
+            base::interface::skill_provider::StaticSkills::new(
+                "test",
+                vec![SkillEntry {
+                    name: "careful".into(),
+                    description: "careful skill".into(),
+                    source: FrozenSkillSource::User,
+                    path,
+                    context: Some("fork".into()),
+                    disallowed_tools: Some(vec!["Bash".into(), "Write".into()]),
+                    ..Default::default()
+                }],
+            ),
+        ));
+        let delegator = Arc::new(MockDelegator::default());
+        let tool = SkillTool::new(mgr).with_delegator(delegator.clone());
+        tool.call(
+            serde_json::json!({"skill": "careful"}),
+            session_state::testing::tool_context_for_test(
+                platform::local_providers(),
+                std::env::temp_dir(),
+            ),
+            ProgressSender::noop("t"),
+        )
+        .await
+        .expect("call should not error");
+
+        let builtin = base::interface::tool::ToolOrigin::Builtin;
+        delegator.last(|f| {
+            assert!(!f.tools.admits("Bash", &builtin));
+            assert!(!f.tools.admits("Write", &builtin));
+            assert!(f.tools.admits("Read", &builtin));
+        });
     }
 
     /// `context: fork` + `background: true` must return a task id

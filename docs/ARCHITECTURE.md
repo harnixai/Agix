@@ -999,7 +999,7 @@ agent 类 hook 的子 Agent 由根会话的 delegator 起,子会话共用根会�
   (`SessionContext::template_tools`),只要 origin 是 `Builtin`、不是 `Agent`、父会话还留着
   的。引擎、模块、场景、插件、MCP 在建会话时注册的不继承,子会话建的时候注册自己的那份。
 - **收窄只在子会话的 `ToolPolicy`**:agent 类型的 `allowed_tools` / `disallowed_tools`,
-  加上请求的 `tools`(skill 的 `allowed-tools`、`session.startAgent` 的两个列表),合成一个
+  加上请求的 `tools`(skill 的 `allowed-tools` 与 `disallowed-tools`、`session.startAgent` 的两个列表),合成一个
   `ToolSelector` 经 `Builder::tool_selector` 交给子会话;它和场景的工具面一起管子会话的
   全部工具:继承的、引擎和模块注册的、场景和插件贡献的、MCP 适配器(运行期才接入的也算)。
   只有 `ToolSearch`、`StructuredOutput` 不受它收窄。请求只能收窄,不能放宽。

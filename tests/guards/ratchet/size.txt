@@ -43,7 +43,6 @@ fn    crates/model/src/adapter.rs                                AnthropicModel:
 fn    crates/model/src/openai/request.rs                         push_translated                        89
 fn    crates/model/src/types.rs                                  MessagesRequest::serialize             99
 fn    crates/platform/src/process.rs                             LocalProcess::spawn                    82
-fn    crates/prompt-files/src/lib.rs                             parse_skill_file                       85
 fn    crates/ptc/src/run.rs                                      spawn_watchers                         87
 fn    crates/ptc/src/run.rs                                      execute                                96
 fn    crates/runtime/src/agent/builder/build/assemble.rs         Builder::assemble                      91

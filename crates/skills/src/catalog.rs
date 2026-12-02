@@ -42,14 +42,11 @@ pub fn to_entry(skill: &SkillInfo) -> SkillEntry {
         user_invocable: skill.user_invocable,
         paths: skill.paths.clone(),
         version: skill.version.clone(),
-        // `SkillInfo` has no counterpart for these two — they are dropped on
-        // load, so the catalog cannot give them back. Fields listed
-        // exhaustively (no `..Default::default()`) so that adding one to
-        // `SkillEntry` fails the build here instead of silently arriving as
-        // `None`, which is how `arguments` once went missing and disabled
-        // named-argument expansion for every slash command.
+        // `SkillInfo` keeps no `files`: an invocation reads them from the
+        // SKILL.md again. Fields listed exhaustively (no
+        // `..Default::default()`) so that adding one to `SkillEntry` fails
+        // the build here instead of silently arriving as `None`.
         files: None,
-        hooks: None,
     }
 }
 
