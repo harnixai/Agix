@@ -58,7 +58,7 @@ pub fn spec(event: HookEvent) -> EventSpec {
             ),
         ),
         HookEvent::PostToolUseFailure => (
-            "工具调用以错误结束(工具返回错误或 panic,或同批的另一个调用出错时被中途放弃)时,在 PostToolUse 之前;\
+            "工具调用以错误结束(工具返回错误或 panic,或同批的另一个调用出错时被中途放弃)时,在 PostToolUse 之前;引擎没让它跑的调用(没有这个工具、输入校验不过、被拦下或拒绝)也发,这时没有 PostToolUse;\
              工具自己报告失败的结果(如 Bash 非零退出)不算;skill 正文里的 `` !`cmd` `` \
              是这个会话的一次 `Bash` 调用",
             "`tool_name`、`tool_input`、`reason`(错误文本)、`turn_id`",
@@ -100,11 +100,11 @@ pub fn spec(event: HookEvent) -> EventSpec {
             Ignored,
         ),
         HookEvent::UserPromptSubmit => (
-            "用户消息进转录之前:开一轮的那条,以及运行中 steer 进来的每一条",
+            "用户消息进转录之前:开一轮的那条,以及运行中 steer 进来的每一条;`/name` 的 skill 命令在展开之前,`user_prompt` 是敲进来的那一行,放行了 skill 正文(连同其中的 `` !`cmd` ``)才展开",
             "`user_prompt`、`delivery`(`turn` / `steer`)",
             Acts(
                 "`decision: \"block\"`:这条消息不处理——开一轮的直接以 `stopped_by_hook` 结束、\
-                 不调模型,steer 的不进转录;`updated_input`(JSON 字符串):换掉消息文本;`additional_context`:这段文字在模型的下一步之前,放进一个 system-reminder 交给它(同一条用户消息的附加文本块)",
+                 不调模型,steer 的不进转录;`updated_input`(JSON 字符串):换掉消息文本(换掉的是 skill 命令时,换成的文本就是这条消息,skill 不再展开);`additional_context`:这段文字在模型的下一步之前,放进一个 system-reminder 交给它(同一条用户消息的附加文本块)",
             ),
         ),
         HookEvent::PreCompact => (
