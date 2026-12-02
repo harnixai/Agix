@@ -829,7 +829,6 @@ fn tree_crates(package: &str, defaults: bool) -> BTreeSet<String> {
     let mut cmd = std::process::Command::new(env!("CARGO"));
     cmd.args([
         "tree",
-        "--offline",
         "-p",
         package,
         "-e",
