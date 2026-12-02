@@ -90,23 +90,6 @@ pub(crate) struct OneTurn {
 /// Takes `event_rx` **borrowed**, not owned, specifically so a persistent
 /// team member can call this repeatedly across many turns against the same
 /// `Agent`/channel pair instead of a fresh one being built per message.
-///
-/// `AgentEvent::TurnComplete` is **not** guaranteed to be emitted on every
-/// return path of `run_user_turn` (`crate::turn`) — several early returns
-/// there (a plain model error, an already-cancelled token, the max-turns
-/// guard) skip it, only the fully-successful tail sends it. Draining until
-/// `TurnComplete` unconditionally deadlocks forever on those paths, because
-/// the event channel's sender lives inside `agent`, which nothing drops
-/// until this function's caller does — and the caller can't do that until
-/// this function returns. `agent.run_turn(..)` resolving is itself the
-/// authoritative "the turn is over" signal (a plain future, not gated on
-/// any event); this races the drain against that future and, once it
-/// resolves, only waits a short bounded grace window for the drain to
-/// catch up on anything still buffered — never indefinitely on
-/// `TurnComplete` itself. Confirmed reproducible even against unmodified
-/// `runtime::turn` (a plain model error is enough to trigger it), not specific to
-/// any one caller.
-///
 /// Returns the collected text and how the turn ended.
 pub(crate) async fn run_one_turn(
     agent: &mut Agent,

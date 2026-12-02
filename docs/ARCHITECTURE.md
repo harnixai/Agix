@@ -183,7 +183,10 @@ fork 型 skill 要 agents 提供的 delegator。委派出去的子会话用父�
 授予的工具和父会话的一样宣告给模型、随 server 的变更通知刷新,没授予的 server 看不到(§3.4)。
 
 宿主能换掉的、会话读的几样东西,都有 `Builder` 上的注入口,缺省是本机的那一套,`build()` 里
-各接一处,子 Agent 的会话经 `Builder::inherit(HostContracts)` 整份沿用父会话的(§3.4):
+各接一处。子 Agent 的会话经 `Builder::inherit(HostContracts)` 沿用父会话的 `exec`、`token_counter`、
+`telemetry`、`memory_store`、`rule_provider` 与收窄后的 `permission`,hooks 由委派的模块交下去共用(§3.4);
+`prompt_assembler` 不给子会话,子会话用引擎缺省的装配——同样不给的还有 `prompt_registry`
+(子会话的提示词是它类型的)与 `turn_policy`(子会话有自己的上限):
 
 | 注入口 | 换掉的契约 | 说明 |
 |---|---|---|
@@ -257,8 +260,8 @@ systemd(`Restart=on-failure`)。systemd 下要设 `KillMode=process`:`daemon.shu
   ├─ 3. 硬顶        over_hard_cap · ContextBudget::hard_cap
   ├─ 4. 装配提示词  PromptAssembler / 注册的块 / 装配钩子
   ├─ 5. 调模型      call_model · Model + ModelInterceptor + BackoffPolicy
-  │     ├─ 边流边跑工具 PermissionPolicy → ToolMiddleware → Tool → ToolResultTransformer
-  │     └─ 出错 → RecoveryPolicy:换模型 / 压缩重试 / 原样重发 / 失败
+  │     ├─ 边流边跑工具 ToolMiddleware( PreToolUse → 校验 → PermissionPolicy → Tool → PostToolUse → ToolResultTransformer )
+  │     └─ 出错 → RecoveryPolicy:压缩重试 / 等一会儿原样重发 / 失败
   ├─ 6. 复查        TurnPolicy::after_model_call    ← 这一轮还走不走下一步
   ├─ 7. 记账        account_call · charge_budget · BudgetPolicy::on_usage  ← 继续 / 警告 / 耗尽
   ├─ 8. 有工具调用(between_tool_steps):送达这一轮运行期间收到的用户消息与通知,再来一轮
@@ -279,6 +282,12 @@ Stop hook 和 `BudgetPolicy::on_output_target` 这一步都不再问;它放弃�
 不并发安全的是屏障,等前面那批跑完再单独跑;它跑的时候照样读流,读到的等它跑完再处理。所以第 6、7 步拦不住这一条回复要的工具——
 它们决定的是还走不走下一步。要在工具跑之前拦,用权限、`PreToolUse` hook 或
 `ToolMiddleware`。
+
+**`ToolMiddleware` 在最外层。** 一次调用先进中间件的环,环里面才是 `PreToolUse`、输入校验、权限、
+工具本身、`PostToolUse`、结果变换与 `tool_execution` 遥测(`turn/tool_exec.rs` 的 `dispatch`)。
+中间件可以不往里调就自己作答(缓存命中就是这样):这时 `PreToolUse`、权限、`PostToolUse`、
+结果变换与遥测都不发生——它答的就是这次调用的结果。换模型不在 `RecoveryPolicy` 里:
+它只有压缩重试、原样重发、失败三种动作;换 provider 是路由层的事(§3.2.6 的回退)。
 
 **用量只在一处计,预算是一条链。** 一次调用的用量由路由它的那一层计一次:`model::routing` 的每次调用
 (没有路由的会话由 `Builder` 在根上套的 `Metered`)经 `UsageTap::metered` 在回复流的 `EndTurn` 处、或调用中途断开 /
