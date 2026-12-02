@@ -274,6 +274,18 @@ impl Busy {
         Self::new(session_id, BusyReason::PreviousEngine, message.into())
     }
 
+    /// A sidechain a sub-agent of this process still writes.
+    pub(crate) fn sub_agent_running(session_id: &str) -> Self {
+        Self::new(
+            session_id,
+            BusyReason::BackgroundTasks,
+            format!(
+                "{}: it is a sub-agent that is still running; stop its task or wait for it",
+                Self::MESSAGE
+            ),
+        )
+    }
+
     /// `host_calls`: a host's `plugin.call` runs in the session, which has
     /// no task to list until the function starts.
     pub(crate) fn background_tasks(

@@ -57,6 +57,7 @@ const PROCESS_STATE: &[(&str, &str, Kind, &str)] = &[
     ("crates/platform/src/orphans.rs", "ORPHANS", OsResource, "the process groups this process leads: an OS resource of the process, which an aborting panic hook must reach in full"),
     ("crates/assembly/src/embed.rs", "RECORDER", OsResource, "the one embed engine this process runs that records its process groups: it owns ORPHANS' file on disk, of which the process has one"),
     ("crates/assembly/src/telemetry_otel/mod.rs", "PROCESS_EXPORTER", OsResource, "the OpenTelemetry exporter installs process-wide providers; see assemble::pool"),
+    ("crates/history/src/writing.rs", "WRITING", OsResource, "the session logs an engine of this process writes: a sidechain a sub-agent still writes must not be brought back by any pool in the process, as a second writer of the same file"),
     ("crates/history/src/lock.rs", "HELD", OsResource, "the session-log locks this process holds: an flock belongs to an open file, so every pool writing one state directory must share the one open file per log"),
     ("crates/js-lib/src/lib.rs", "COMPILED", Constant, "the script base library's bytecode, compiled once from source built into the binary"),
     ("crates/ptc/src/engine.rs", "ORIGIN", Constant, "the epoch of a monotonic clock, fixed on first read"),

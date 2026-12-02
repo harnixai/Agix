@@ -60,6 +60,30 @@ struct SessionEnd {
     state: Arc<session_state::SessionState>,
     attachment: session_state::EngineAttachment,
     reason: EndReasonSlot,
+    /// Set when the session's log is kept: this engine writes it until it
+    /// is dropped.
+    _writing: Option<history::writing::Writing>,
+}
+
+impl SessionEnd {
+    fn new(
+        (ended, tools): (CancellationToken, Arc<InMemoryToolRegistry>),
+        (state, attachment): (
+            Arc<session_state::SessionState>,
+            session_state::EngineAttachment,
+        ),
+        writing: Option<history::writing::Writing>,
+    ) -> Self {
+        Self {
+            ended,
+            stopping: CancellationToken::new(),
+            tools,
+            state,
+            attachment,
+            reason: EndReasonSlot::default(),
+            _writing: writing,
+        }
+    }
 }
 
 impl Drop for SessionEnd {

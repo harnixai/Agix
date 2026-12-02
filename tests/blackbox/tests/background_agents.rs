@@ -630,3 +630,83 @@ async fn an_agents_directory_created_after_startup_is_used() -> anyhow::Result<(
     daemon.stop().await;
     Ok(())
 }
+
+/// A sub-agent still running owns its sidechain's log: `session.resume` on it
+/// is refused, so no second engine in the daemon appends to the same file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_running_sub_agents_sidechain_is_not_resumed_beside_it() -> anyhow::Result<()> {
+    let world = World::new()?;
+    let project = world.project("bglive")?;
+    world.write_project_settings(
+        "bglive",
+        &json!({
+            "memory": { "enabled": false },
+            "permissions": {"allow": ["Agent"]}
+        }),
+    )?;
+    let provider = ProviderStub::start().await?;
+    provider.script_when(
+        "PARENT-MARK",
+        [
+            Reply::Blocks(vec![Block::tool(
+                "call-1",
+                "Agent",
+                json!({
+                    "prompt": "LIVE-MARK keep at it",
+                    "description": "live",
+                    "background": true
+                }),
+            )]),
+            Reply::text("started it"),
+        ],
+    );
+    provider.script_when(
+        "LIVE-MARK",
+        [Reply::Delay(
+            Duration::from_secs(30),
+            Box::new(Reply::text("too late")),
+        )],
+    );
+    let daemon = Daemon::start(&world, &provider, DaemonOptions::new(project.clone())).await?;
+    let mut client = daemon.connect().await?;
+    let session = client
+        .session_create(json!({ "project_root": project.to_string_lossy() }))
+        .await?;
+    client
+        .session_run_turn(&session, "PARENT-MARK start it", "t1", None)
+        .await?;
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    let sidechain = loop {
+        let listed = tasks_of(&mut client, &session).await?;
+        let running = listed["tasks"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|t| t["kind"] == "agent" && t["status"] == "running")
+            .and_then(|t| t["detail"]["agent_session_id"].as_str())
+            .map(str::to_string);
+        let asked = provider
+            .calls()
+            .iter()
+            .any(|c| c.messages_contain("LIVE-MARK"));
+        if let (Some(sidechain), true) = (running, asked) {
+            break sidechain;
+        }
+        anyhow::ensure!(
+            tokio::time::Instant::now() < deadline,
+            "the sub-agent never started: {listed}"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+
+    let resumed = client
+        .call("session.resume", json!({ "session_id": sidechain }))
+        .await?;
+    assert!(
+        resumed.error.is_some(),
+        "a running sub-agent's sidechain was resumed beside it: {resumed:?}"
+    );
+    daemon.stop().await;
+    Ok(())
+}

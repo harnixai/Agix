@@ -166,14 +166,7 @@ impl SessionPool {
                         return Err(e);
                     }
                 };
-                if let Some((parent_session_id, state)) = sidechain_terminal_state(&log) {
-                    self.record_refused_resume(session_id, "sidechain_terminal", resume_start);
-                    return Err(PoolError::SidechainTerminal {
-                        session_id: session_id.to_string(),
-                        parent_session_id,
-                        final_state: state,
-                    });
-                }
+                self.refuse_sidechain(session_id, &log, resume_start)?;
 
                 let has_history = !log.is_empty();
                 if !has_history && !create_if_missing {
@@ -195,6 +188,31 @@ impl SessionPool {
                 Ok(self.watched_report(&core, status, mode, watcher).await)
             })
             .await
+    }
+
+    /// A sidechain that ran to its end, or whose sub-agent still writes it,
+    /// is not brought back.
+    fn refuse_sidechain(
+        &self,
+        session_id: &str,
+        log: &[history::entry::EnvelopedEntry],
+        resume_start: Instant,
+    ) -> Result<(), PoolError> {
+        if let Some((parent_session_id, state)) = sidechain_terminal_state(log) {
+            self.record_refused_resume(session_id, "sidechain_terminal", resume_start);
+            return Err(PoolError::SidechainTerminal {
+                session_id: session_id.to_string(),
+                parent_session_id,
+                final_state: state,
+            });
+        }
+        if written_by_a_sub_agent(session_id, log) {
+            self.record_refused_resume(session_id, "sub_agent_running", resume_start);
+            return Err(PoolError::SessionBusy(api::Busy::sub_agent_running(
+                session_id,
+            )));
+        }
+        Ok(())
     }
 
     /// Bring `session_id`, whose `log` was just read, into memory; the
@@ -448,6 +466,9 @@ impl SessionPool {
         options: Option<&SessionOptions>,
         log: &[history::entry::EnvelopedEntry],
     ) -> Result<Arc<SessionCore>, CreateError> {
+        if written_by_a_sub_agent(&sid, log) {
+            return Err(api::Busy::sub_agent_running(&sid).message.into());
+        }
         let _claim = self.claim_log(&sid).await?;
 
         let (binding, project_root_for_meta, scene_id) = self.binding_of_log(log).await;
@@ -684,6 +705,12 @@ async fn recorded_worktree(
     tools::worktree::reopen_worktree(&platform::LocalFileSystem, project, cwd, layout)
         .await
         .map(Some)
+}
+
+/// A sidechain whose sub-agent, an engine of this process, still writes it:
+/// bringing it back would be a second writer of the same log.
+fn written_by_a_sub_agent(session_id: &str, log: &[history::entry::EnvelopedEntry]) -> bool {
+    !log.is_empty() && !is_primary(log) && history::writing::is_written(session_id)
 }
 
 fn is_primary(log: &[history::entry::EnvelopedEntry]) -> bool {

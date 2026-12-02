@@ -214,7 +214,9 @@ socket_path}`)。它是单实例锁,不是发现文件,客户端不要读它,用
 - **可恢复性** —— 侧链一旦写下终止标记就**不可 resume**,列表里 `resumable` 为
   `false`,强行 `session.resume` 返回 `SIDECHAIN_TERMINAL`。一个跑完的一次性任务
   没有续跑语义;被中断的侧链没有这个标记,仍可恢复:回到父会话的项目里,在 worktree 里干活的回到
-  那个 worktree,worktree 不在了就拒绝恢复(§6.3 `session.resume`)。
+  那个 worktree,worktree 不在了就拒绝恢复(§6.3 `session.resume`)。子 Agent 还在跑的侧链不恢复
+  (`session.resume`、`run_turn` 都报 `SESSION_BUSY`,`reason: "background_tasks"`):它的日志还归那个
+  子 Agent 写,恢复出来就是同一个文件的第二个写者。
 - **寿命** —— 侧链的 transcript 锚定在父会话上:
 
   | 触发 | 侧链 |
@@ -5257,7 +5259,7 @@ id 也不出现在别的帧里。程序自己的进度(`log()` 的输出、调�
 |---|---|---|
 | `turn_running` | 有一轮在跑(`run_turn` 的 `reject`、`setModel`、`setPrompt`、`inspectContext` 等都报这一项) | 那一轮的 id,必定有值 |
 | `rebuilding` | 正在原地重建(`setPrompt`、换厂商或推理设置的 `setModel`、配置变更后下一轮开始前) | `null` |
-| `background_tasks` | 空闲,但有后台任务或宿主的 `plugin.call` 在跑,挡住了需要重建的调用或回滚;另带 `running_task_ids`(调用还没起任务时可能为空);有宿主的 `plugin.call` 在跑时 `message` 写明这一点 | `null` |
+| `background_tasks` | 空闲,但有后台任务或宿主的 `plugin.call` 在跑,挡住了需要重建的调用或回滚;另带 `running_task_ids`(调用还没起任务时可能为空);有宿主的 `plugin.call` 在跑时 `message` 写明这一点;要恢复的侧链自己就是还在跑的子 Agent 时也是这一项 | `null` |
 | `previous_engine` | 刚被关闭、驱逐或重建,上一个引擎在宽限期内还没停下 | `null` |
 | `context_operation` | 一个 `inspectContext` / `dropMessages` / `editMessage` 还没答完,会话归它独占 | `null` |
 | `rewinding` | 一个 `session.rewind` 还没答完,会话归它独占 | `null` |

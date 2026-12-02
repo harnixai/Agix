@@ -3,6 +3,14 @@
 use super::*;
 
 impl Builder {
+    /// This engine's hold on the session's log, when the log is kept.
+    fn log_writer(&self, session_id: &str) -> Option<history::writing::Writing> {
+        self.host
+            .history_store
+            .is_some()
+            .then(|| history::writing::Writing::enter(session_id))
+    }
+
     pub(super) fn assemble(mut self, w: Wired) -> (Agent, EventReceiver, InputSender) {
         w.events
             .host_tools
@@ -20,14 +28,11 @@ impl Builder {
         );
         let task_router =
             self.observed_router(&w.events.tx, &w.resolved.telemetry, &w.session.session_id);
-        let session_end = SessionEnd {
-            ended: w.hooks.session_ended,
-            stopping: CancellationToken::new(),
-            tools: w.resolved.tools.clone(),
-            state: w.session_state.clone(),
-            attachment: w.attachment,
-            reason: EndReasonSlot::default(),
-        };
+        let session_end = SessionEnd::new(
+            (w.hooks.session_ended, w.resolved.tools.clone()),
+            (w.session_state.clone(), w.attachment),
+            self.log_writer(&w.session.session_id),
+        );
         let agent = Agent {
             scene: w.resolved.scene,
             exec: w.exec,
