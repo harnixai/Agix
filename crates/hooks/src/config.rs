@@ -6,6 +6,7 @@
 //! 四种都认 `if`（见 `runner::matcher`）与 `on_error`；`only_on_error`、`once`、
 //! `async_rewake` 只有 `command` 有，`may_approve` 只有 `prompt` 与 `agent` 有。
 
+pub use base::interface::hooks::HookEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -168,101 +169,32 @@ impl HookConfig {
     }
 }
 
-/// Hook 事件枚举。命名使用 PascalCase。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum HookEvent {
-    PreToolUse,
-    PostToolUse,
-    PostToolUseFailure,
-    TurnStart,
-    TurnComplete,
-    SessionStart,
-    SessionEnd,
-    Stop,
-    StopFailure,
-    UserPromptSubmit,
-    PreCompact,
-    PostCompact,
-    /// Fired when the permission system requires a user decision.
-    PermissionRequested,
-    /// Fired when a tool call is denied (by user or system).
-    PermissionDenied,
-    /// Fired during setup / initialization.
-    Setup,
-    /// Fired when user attention is required (typically a
-    /// permission prompt is pending). Hook can play a sound, send a desktop
-    /// notification, or buzz a chat channel — output is ignored.
-    Notification,
-    /// Fired when a sub-agent (`AgentTool`) finishes (success
-    /// or error). Lets parent context react — e.g. log the summary to a tracking
-    /// system, or alert the user that long-running work is done.
-    SubagentStop,
-    /// Fired when a sub-agent (`AgentTool`) starts. Hook can log, notify, or
-    /// inject context before the sub-agent begins work.
-    SubagentStart,
-    /// A team member's turn ended, however it ended, and it goes idle;
-    /// `team_name` / `teammate_name` say which.
-    TeammateIdle,
-    /// A running task started (a sub-agent, shell command, monitor, team
-    /// member); `reason` carries the task as `session.tasks` lists it.
-    TaskCreated,
-    /// A running task ended — completed, failed or stopped; `reason` carries
-    /// the task as `session.tasks` lists it. Also fired when a team member's
-    /// turn ends normally, with `team_name` / `teammate_name` instead, just
-    /// before `TeammateIdle`.
-    TaskCompleted,
-    /// An MCP server asks the user something during a tool call (an MRTR
-    /// `input_required` round, or an older server's `elicitation/create`),
-    /// before the host is asked. A block answers the server `decline`.
-    Elicitation,
-    /// The answer to an `Elicitation` question is going back to the server.
-    ElicitationResult,
-    /// Git worktree lifecycle.
-    WorktreeCreate,
-    WorktreeRemove,
-    /// AGENTS.md loaded.
-    InstructionsLoaded,
-    /// Working directory changed.
-    CwdChanged,
-    /// An instruction file the root session watches changed: its
-    /// `prompt.instruction_files` and every `AGENTS.md` it loaded.
-    FileChanged,
-    /// Fired after each model API sampling completes (streaming
-    /// response fully consumed). Hook receives model output for real-time
-    /// audit, logging, or modification.
-    PostSampling,
-}
-
 /// Events that parse, accept hook configuration, and never fire.
 ///
 /// Events that can be configured but have no firing site in the engine.
-/// Configuring a hook for one warns at startup ([`HookEvent::is_wired`])
-/// instead of failing silently. Kept honest by `tests/guards/tests/wiring.rs`,
+/// Configuring a hook for one warns at startup
+/// instead of failing silently ([`is_wired`]). Kept honest by `tests/guards/tests/wiring.rs`,
 /// which scans the production sources for firing sites and fails if this list
 /// and the code disagree in either direction. Empty at the moment.
 pub const UNWIRED_EVENTS: &[HookEvent] = &[];
 
-impl HookEvent {
-    /// Whether a hook's `additional_context` at this event reaches the model.
-    pub fn takes_context(self) -> bool {
-        matches!(
-            self,
-            HookEvent::SessionStart
-                | HookEvent::UserPromptSubmit
-                | HookEvent::PreToolUse
-                | HookEvent::PostToolUse
-                | HookEvent::PostToolUseFailure
-                | HookEvent::SubagentStart
-        )
-    }
+/// Whether a hook's `additional_context` at `event` reaches the model.
+pub fn takes_context(event: HookEvent) -> bool {
+    matches!(
+        event,
+        HookEvent::SessionStart
+            | HookEvent::UserPromptSubmit
+            | HookEvent::PreToolUse
+            | HookEvent::PostToolUse
+            | HookEvent::PostToolUseFailure
+            | HookEvent::SubagentStart
+    )
+}
 
-    /// Whether anything in the engine actually fires this event.
-    ///
-    /// `false` means a configured hook for it will never run — see
-    /// [`UNWIRED_EVENTS`].
-    pub fn is_wired(self) -> bool {
-        !UNWIRED_EVENTS.contains(&self)
-    }
+/// Whether anything in the engine actually fires `event`; `false` means a
+/// configured hook for it will never run — see [`UNWIRED_EVENTS`].
+pub fn is_wired(event: HookEvent) -> bool {
+    !UNWIRED_EVENTS.contains(&event)
 }
 
 /// settings.json 的 `hooks` 字段：事件名 → 多个 hook 配置。

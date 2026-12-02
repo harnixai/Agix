@@ -6,6 +6,10 @@
 
 use settings::LoadedSettings;
 
+#[cfg_attr(feature = "hooks", path = "hooks/live.rs")]
+#[cfg_attr(not(feature = "hooks"), path = "hooks/off.rs")]
+pub(crate) mod hooks;
+
 #[cfg_attr(feature = "telemetry", path = "telemetry/live.rs")]
 #[cfg_attr(not(feature = "telemetry"), path = "telemetry/off.rs")]
 pub(crate) mod telemetry;
@@ -32,16 +36,22 @@ impl std::error::Error for UnitMissing {}
 
 /// The units compiled into this build.
 pub(crate) fn compiled() -> Vec<&'static str> {
-    [(cfg!(feature = "telemetry"), "telemetry")]
-        .into_iter()
-        .filter_map(|(compiled, unit)| compiled.then_some(unit))
-        .collect()
+    [
+        (cfg!(feature = "telemetry"), "telemetry"),
+        (cfg!(feature = "hooks"), "hooks"),
+    ]
+    .into_iter()
+    .filter_map(|(compiled, unit)| compiled.then_some(unit))
+    .collect()
 }
 
 /// What the settings ask of units this build does not include: `Err` for one
 /// that cannot be ignored, a warning for each section that is.
 pub(crate) fn check(settings: &LoadedSettings) -> Result<(), UnitMissing> {
-    for (unit, ignored) in [("telemetry", telemetry::ignored_settings(settings)?)] {
+    for (unit, ignored) in [
+        ("telemetry", telemetry::ignored_settings(settings)?),
+        ("hooks", hooks::ignored_settings(settings)?),
+    ] {
         for section in ignored {
             tracing::warn!(
                 section,
@@ -51,6 +61,22 @@ pub(crate) fn check(settings: &LoadedSettings) -> Result<(), UnitMissing> {
         }
     }
     Ok(())
+}
+
+/// What [`check`] refuses, without its warnings: for each engine built, whose
+/// settings may carry a project's layers startup never read.
+pub(crate) fn refuse_unbuilt(settings: &LoadedSettings) -> Result<(), UnitMissing> {
+    hooks::ignored_settings(settings).map(drop)
+}
+
+/// `Err` for a settings write that only a unit this build does not include
+/// could honour.
+pub(crate) fn check_write(
+    changes: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), UnitMissing> {
+    changes
+        .iter()
+        .try_for_each(|(key, value)| hooks::check_write(key, value))
 }
 
 #[cfg(test)]

@@ -207,8 +207,9 @@ async fn trace(case: Case) -> String {
         )
     };
     let (telemetry_tx, mut telemetry_rx) = tokio::sync::mpsc::channel(1024);
-    let mut builder =
-        Builder::new().telemetry(Arc::new(telemetry::TelemetryHandle::new(telemetry_tx)));
+    let mut builder = Builder::new()
+        .hooks_factory(Arc::new(hooks::Factory::default()))
+        .telemetry(Arc::new(telemetry::TelemetryHandle::new(telemetry_tx)));
     if let Some(p) = case.budget_policy.clone() {
         builder = builder.budget_policy(p);
     }

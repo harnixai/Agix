@@ -148,6 +148,7 @@ mod eviction;
 mod goal_record;
 mod history_roots;
 mod host_skill_dirs;
+#[cfg(feature = "hooks")]
 mod hosts;
 mod hub;
 mod import_question;

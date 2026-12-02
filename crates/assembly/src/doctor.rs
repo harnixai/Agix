@@ -356,19 +356,8 @@ impl HealthCheck for HooksCheck {
         let (ok, error) = match &self.0.values.hooks {
             None => (true, None),
             Some(v) => {
-                let (_, report) = hooks::parse_hooks_settings(v);
-                if report.is_clean() {
-                    (true, None)
-                } else {
-                    let mut parts = Vec::new();
-                    if !report.unknown_events.is_empty() {
-                        parts.push(format!("unknown events: {:?}", report.unknown_events));
-                    }
-                    for (event, err) in &report.invalid_configs {
-                        parts.push(format!("{event}: {err}"));
-                    }
-                    (false, Some(parts.join("; ")))
-                }
+                let problems = crate::units::hooks::config_problems(v);
+                (problems.is_none(), problems)
             }
         };
 

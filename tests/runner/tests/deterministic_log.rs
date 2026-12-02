@@ -65,6 +65,7 @@ async fn run_and_read_log(root: &std::path::Path, fixed: bool) -> String {
     let session_id = Id::from_bytes([7u8; 16]);
 
     let mut builder = Builder::new()
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .scene(Arc::new(scene::harnix::spec()))
         .model(model)
         .tools(registry)

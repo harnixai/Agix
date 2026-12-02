@@ -37,7 +37,8 @@ async fn team_member_inherits_the_parents_scene_instead_of_always_coding() {
 /// parent's file watcher is the only one.
 #[tokio::test]
 async fn a_delegate_runs_its_hooks_on_the_parents_runner() {
-    let runner = Arc::new(hooks::HookRunner::empty());
+    let runner: Arc<dyn base::interface::hooks::Hooks> =
+        Arc::new(hooks::Shared(Arc::new(hooks::HookRunner::empty())));
     let agent_tool = TestParent {
         hooks: Arc::downgrade(&runner),
         ..test_parent().with_team()
@@ -53,7 +54,7 @@ async fn a_delegate_runs_its_hooks_on_the_parents_runner() {
         )
         .await
         .expect("build should succeed");
-    assert!(std::ptr::eq(agent.hooks(), Arc::as_ptr(&runner)));
+    assert!(Arc::ptr_eq(agent.hooks(), &runner));
 }
 
 pub(super) fn agent_tool_with_team(team: crate::TeamSettings) -> AgentTool {

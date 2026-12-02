@@ -144,6 +144,7 @@ fn hooked_agent(
         )))
         .model(model)
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true);
     if let Some(policy) = policy {
         builder = builder.recovery_policy(policy);

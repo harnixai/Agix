@@ -31,7 +31,7 @@ mod facade;
 #[cfg_attr(feature = "mcp", path = "parts/mcp_hub/live.rs")]
 #[cfg_attr(not(feature = "mcp"), path = "parts/mcp_hub/off.rs")]
 mod mcp_hub;
-mod parts;
+pub(crate) mod parts;
 mod pool_telemetry;
 #[cfg(test)]
 mod tests;

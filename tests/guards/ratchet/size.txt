@@ -31,7 +31,7 @@ fn    crates/assembly/src/session_pool/facade/turn.rs            SessionPool::ru
 fn    crates/assembly/src/session_pool/parts/factory/mod.rs      EngineFactory::build                   104
 fn    crates/assembly/src/session_pool/parts/mcp_hub/status.rs   mcp_status_entries                     93
 fn    crates/history/src/transcript.rs                           apply_entry_to_messages                83
-fn    crates/hooks/src/catalog.rs                                HookEvent::spec                        194
+fn    crates/hooks/src/catalog.rs                                spec                                   194
 fn    crates/hooks/src/runner/executor.rs                        HookRunner::exec_command               93
 fn    crates/hooks/src/runner/executor.rs                        project_supplied                       90
 fn    crates/mcp/src/config.rs                                   McpServerConfig::confined_to_own_env   90

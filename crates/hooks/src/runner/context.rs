@@ -104,7 +104,7 @@ fn defuse_closing_tags(text: &str) -> String {
 
 impl HookRunner {
     pub(super) fn warn_of_unread_context(&self, event: HookEvent, result: &HookRunResult) {
-        if event.takes_context() {
+        if crate::config::takes_context(event) {
             return;
         }
         let gave = result.outcomes.iter().any(

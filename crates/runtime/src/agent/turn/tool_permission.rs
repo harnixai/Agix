@@ -7,6 +7,7 @@ use super::tool_exec::{
     fire_ctx_lifecycle_hook, lifecycle_input, tool_hook_input, Caller, ToolExecCtx,
 };
 use base::context::Session;
+use base::interface::hooks::{HookEvent, HookInput, Hooks};
 use std::sync::Arc;
 
 /// `PreToolUse`: the input the call goes on with, what the hook answered
@@ -23,11 +24,11 @@ pub(super) async fn pre_tool_use(
     input: serde_json::Value,
 ) -> PreToolUseAnswer {
     use base::interface::permission::HookAnswer;
-    if !ctx.hooks.has_hooks_for(hooks::HookEvent::PreToolUse) {
+    if !ctx.hooks.has_hooks_for(HookEvent::PreToolUse) {
         return (input, HookAnswer::None, Vec::new());
     }
-    let pre_input = tool_hook_input(ctx, hooks::HookEvent::PreToolUse, name, input.clone());
-    match answer_of_pre_tool_use(&ctx.hooks, &pre_input, input, &ctx.cancel).await {
+    let pre_input = tool_hook_input(ctx, HookEvent::PreToolUse, name, input.clone());
+    match answer_of_pre_tool_use(ctx.hooks.as_ref(), &pre_input, input, &ctx.cancel).await {
         (input, HookAnswer::Approve { .. }, reminders) if ctx.caller == Caller::InlineCommand => {
             (input, HookAnswer::None, reminders)
         }
@@ -43,15 +44,13 @@ pub(super) type PreToolUseAnswer = (
 
 /// Run the `PreToolUse` hooks on `pre_input`, about a call with `input`.
 async fn answer_of_pre_tool_use(
-    hooks: &hooks::HookRunner,
-    pre_input: &hooks::HookInput,
+    hooks: &dyn Hooks,
+    pre_input: &HookInput,
     input: serde_json::Value,
     cancel: &tokio_util::sync::CancellationToken,
 ) -> PreToolUseAnswer {
     use base::interface::permission::HookAnswer;
-    let hook_result = hooks
-        .run(hooks::HookEvent::PreToolUse, pre_input, cancel)
-        .await;
+    let hook_result = hooks.run(HookEvent::PreToolUse, pre_input, cancel).await;
     if cancel.is_cancelled() {
         let answer = HookAnswer::Block {
             hook: "PreToolUse".into(),
@@ -59,25 +58,21 @@ async fn answer_of_pre_tool_use(
         };
         return (input, answer, Vec::new());
     }
-    if let Some(response) = hook_result.blocked() {
+    if let Some(response) = hook_result.blocked {
         let answer = HookAnswer::Block {
             hook: "PreToolUse".into(),
-            reason: response
-                .message
-                .clone()
-                .unwrap_or_else(|| "no reason given".into()),
+            reason: response.message.unwrap_or_else(|| "no reason given".into()),
         };
         return (input, answer, Vec::new());
     }
-    let reminders = hook_result.context_reminders(hooks::HookEvent::PreToolUse);
-    let input = hook_result.updated_input().cloned().unwrap_or(input);
-    let answer = match hook_result.approved() {
-        Some(_) => HookAnswer::Approve {
+    let input = hook_result.updated_input.unwrap_or(input);
+    let answer = match hook_result.approved {
+        true => HookAnswer::Approve {
             hook: "PreToolUse".into(),
         },
-        None => HookAnswer::None,
+        false => HookAnswer::None,
     };
-    (input, answer, reminders)
+    (input, answer, hook_result.context)
 }
 
 /// Why a call does not run: what the `PermissionDenied` hook is told, and
@@ -214,7 +209,7 @@ pub(super) async fn authorize(
             return Err("permission request cancelled before it was answered".into());
         }
     };
-    fire_ctx_lifecycle_hook(ctx, hooks::HookEvent::PermissionDenied, |i| {
+    fire_ctx_lifecycle_hook(ctx, HookEvent::PermissionDenied, |i| {
         i.with_tool(name, input.clone())
             .with_reason(refusal.reason.clone())
     })
@@ -305,7 +300,7 @@ struct Asked {
 /// not consent.
 async fn announce_prompt(ctx: &ToolExecCtx, name: &str, input: &serde_json::Value) {
     // `Notification` rings when a person's attention is needed.
-    fire_ctx_lifecycle_hook(ctx, hooks::HookEvent::Notification, |i| {
+    fire_ctx_lifecycle_hook(ctx, HookEvent::Notification, |i| {
         i.with_tool(name, input.clone())
             .with_reason(format!("waiting for a permission decision on `{name}`"))
     })
@@ -324,27 +319,20 @@ async fn settled_by_hook(
     request: base::interface::permission::PermissionRequest<'_>,
 ) -> Option<Answer> {
     use base::interface::permission::{HookAnswer, PermissionOutcome, Reason};
-    if !ctx
-        .hooks
-        .has_hooks_for(hooks::HookEvent::PermissionRequested)
-    {
+    if !ctx.hooks.has_hooks_for(HookEvent::PermissionRequested) {
         return None;
     }
-    let hook_input = lifecycle_input(ctx, hooks::HookEvent::PermissionRequested)
+    let hook_input = lifecycle_input(ctx, HookEvent::PermissionRequested)
         .with_tool(name, input.clone())
         .with_reason(&asked.message);
     let result = ctx
         .hooks
-        .run(
-            hooks::HookEvent::PermissionRequested,
-            &hook_input,
-            &ctx.cancel,
-        )
+        .run(HookEvent::PermissionRequested, &hook_input, &ctx.cancel)
         .await;
     if ctx.cancel.is_cancelled() {
         return None;
     }
-    if let Some(response) = result.blocked() {
+    if let Some(response) = result.blocked {
         let why = response.message.as_deref().unwrap_or("no reason given");
         let message = format!("Denied by PermissionRequested hook: {why}");
         return Some(Answer::Refused(
@@ -355,7 +343,7 @@ async fn settled_by_hook(
             },
         ));
     }
-    if result.approved().is_none() || ctx.caller == Caller::InlineCommand {
+    if !result.approved || ctx.caller == Caller::InlineCommand {
         return None;
     }
     let approval = HookAnswer::Approve {

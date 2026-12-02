@@ -12,7 +12,7 @@
 //! so a strong reference would keep both alive after the session is gone.
 
 use crate::config::HookEvent;
-use crate::payload::{Ambient, HookInput};
+use crate::payload::{HookAmbient, HookInput};
 use crate::runner::HookRunner;
 use notify::event::{Event, EventKind};
 use notify::{recommended_watcher, RecursiveMode, Watcher};
@@ -50,7 +50,7 @@ impl FileWatcher {
     pub fn start(
         hook_runner: &Arc<HookRunner>,
         debounce_ms: u64,
-        ambient: Ambient,
+        ambient: HookAmbient,
     ) -> Result<Self, String> {
         let (tx, rx) = std::sync::mpsc::channel();
         let watcher = recommended_watcher(move |res: notify::Result<Event>| {
@@ -111,7 +111,7 @@ fn run_watcher_loop(
     hook_runner: Weak<HookRunner>,
     handle: tokio::runtime::Handle,
     debounce_ms: u64,
-    ambient: Ambient,
+    ambient: HookAmbient,
     stop: CancellationToken,
 ) {
     let debounce = Duration::from_millis(debounce_ms);

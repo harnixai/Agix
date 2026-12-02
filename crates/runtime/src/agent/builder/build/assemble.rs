@@ -158,7 +158,7 @@ impl Builder {
         permission: PermissionSet,
         events: &EventWiring,
         hook_wiring: &HookWiring,
-        ambient: &hooks::payload::Ambient,
+        ambient: &HookAmbient,
         turn_starts: Vec<crate::plugin::TurnStart>,
     ) -> Gate {
         let elicitation = self.ext.elicitation.take().unwrap_or_else(|| {

@@ -14,7 +14,8 @@ rpc_methods! {
     "daemon.doctor" => doctor(NoParams) -> crate::doctor::DoctorReport ["admin-rpc", cfg!(feature = "admin-rpc")];
     "daemon.subscribeEvents" => subscribe_events(NoParams) -> EventsSubscribed;
     "daemon.setHostTools" => set_host_tools(SetHostToolsParams) -> HostToolsSet;
-    "daemon.setHooks" => set_hooks(SetHooksParams) -> HooksSet;
+    #[cfg(feature = "hooks")]
+    "daemon.setHooks" => set_hooks(SetHooksParams) -> HooksSet ["hooks", cfg!(feature = "hooks")];
     "daemon.shutdown" => shutdown(NoParams) -> ShuttingDown;
     "commands.list" => commands_list(CommandsListParams) -> CommandList;
 }
@@ -59,6 +60,7 @@ async fn set_host_tools(
     Ok(s.pool.set_host_tools(cx.client.clone(), p.host_tools))
 }
 
+#[cfg(feature = "hooks")]
 async fn set_hooks(s: &DaemonServer, cx: &Call, p: SetHooksParams) -> Result<HooksSet, PoolError> {
     s.pool
         .set_hooks(cx.client.clone(), p.hooks.unwrap_or_default())

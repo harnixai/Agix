@@ -28,7 +28,7 @@ pub use report::HookRunReport;
 pub use result::HookRunResult;
 
 use crate::config::{HookConfig, HookEvent, HooksSettings, OnError};
-use crate::payload::{HookDecision, HookInput, HookResponse, McpElicitationHook};
+use crate::payload::{HookDecision, HookInput, HookResponse};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -240,14 +240,14 @@ impl HookRunner {
         self
     }
 
-    /// Post-construction setter for the wake channel receiver.
-    /// Works on `&self` (uses interior mutability) so it can be called on
-    /// an `Arc<HookRunner>`.
-    pub fn set_wake_receiver(&self, rx: tokio::sync::mpsc::UnboundedReceiver<()>) {
+    /// Builder: the channel signalled when background work ends, which re-runs
+    /// the rewake hooks waiting on it.
+    pub fn with_wake_receiver(self, rx: tokio::sync::mpsc::UnboundedReceiver<()>) -> Self {
         *self
             .wake_receiver
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(rx);
+        self
     }
 
     /// Start watching filesystem paths and fire `HookEvent::FileChanged` hooks
@@ -268,7 +268,7 @@ impl HookRunner {
         self: &Arc<Self>,
         paths: &[std::path::PathBuf],
         debounce_ms: u64,
-        ambient: crate::payload::Ambient,
+        ambient: crate::payload::HookAmbient,
     ) -> Result<(), String> {
         let mut slot = self
             .file_watcher
@@ -310,36 +310,6 @@ impl HookRunner {
     pub fn has_hooks_for(&self, event: HookEvent) -> bool {
         self.settings.get(&event).is_some_and(|v| !v.is_empty())
             || self.hosts.as_ref().is_some_and(|h| h.has_hooks_for(event))
-    }
-
-    /// `Elicitation`: an MCP server is about to put `asked` to the user.
-    /// A block means the user is not asked and the server is told no.
-    pub async fn run_elicitation(
-        &self,
-        ambient: &crate::payload::Ambient,
-        asked: &McpElicitationHook<'_>,
-        stop: &CancellationToken,
-    ) -> HookRunResult {
-        let input = asked.input(ambient, "Elicitation");
-        self.run(HookEvent::Elicitation, &input, stop).await
-    }
-
-    /// `ElicitationResult`: how `asked` was answered — `action` is `accept`,
-    /// `decline` or `cancel`, `content` what an accepted form carried.
-    pub async fn run_elicitation_result(
-        &self,
-        ambient: &crate::payload::Ambient,
-        asked: &McpElicitationHook<'_>,
-        action: &str,
-        content: Option<&serde_json::Value>,
-        stop: &CancellationToken,
-    ) -> HookRunResult {
-        let mut input = asked.input(ambient, "ElicitationResult");
-        if let Some(tool_input) = input.tool_input.as_mut() {
-            tool_input["action"] = serde_json::Value::from(action);
-        }
-        input.tool_result = content.cloned();
-        self.run(HookEvent::ElicitationResult, &input, stop).await
     }
 
     /// 并行跑某事件的所有 hook。
@@ -695,7 +665,10 @@ impl HookRunner {
 /// Whether `event`'s hooks run apart from the call that fired them, stopped
 /// only by [`BackgroundHooks::drain`]: its answer is ignored.
 fn runs_in_background(event: HookEvent) -> bool {
-    !matches!(event.spec().answer, crate::catalog::Answer::Acts(_))
+    !matches!(
+        crate::catalog::spec(event).answer,
+        crate::catalog::Answer::Acts(_)
+    )
 }
 
 const NO_PROMPT_EXECUTOR: &str = "prompt-type hook needs a PromptHookExecutor injected";
@@ -2502,7 +2475,7 @@ mod tests {
         )])))
     }
 
-    fn ambient_of(session: &'static str) -> crate::payload::Ambient {
+    fn ambient_of(session: &'static str) -> crate::payload::HookAmbient {
         Arc::new(move || HookInput::lifecycle("", session, "/the/project", "plan"))
     }
 

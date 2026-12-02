@@ -150,19 +150,19 @@ fn the_extension_surface_is_the_size_the_readme_says() {
 
 #[test]
 fn the_hook_and_telemetry_counts_are_the_enums() {
-    let hook_events = guards::scan::enum_variants(guards::ws(), "hooks", "HookEvent").len();
+    let hook_events = guards::scan::enum_variants(guards::ws(), "base", "HookEvent").len();
     let event_types = telemetry::EventPayload::KINDS.len();
     let readme = readme();
 
     claims(
         &readme,
         &format!("`HookEvent` ({hook_events})"),
-        "hooks::HookEvent",
+        "base::interface::hooks::HookEvent",
     );
     claims(
         &readme,
         &format!("{} named moments", spelled(hook_events)),
-        "hooks::HookEvent",
+        "base::interface::hooks::HookEvent",
     );
     claims(
         &readme,
@@ -179,7 +179,7 @@ fn the_hook_and_telemetry_counts_are_the_enums() {
     claims(
         &zh,
         &format!("{}个时点", spelled_zh(hook_events)),
-        "hooks::HookEvent",
+        "base::interface::hooks::HookEvent",
     );
     claims(
         &zh,

@@ -172,6 +172,14 @@ pub(super) fn test_exec_ctx_with_permission(
     hooks: Arc<hooks::HookRunner>,
     permission: Arc<dyn base::interface::permission::PermissionPolicy>,
 ) -> ToolExecCtx {
+    test_exec_ctx_on(tools, Arc::new(hooks::Shared(hooks)), permission)
+}
+
+pub(super) fn test_exec_ctx_on(
+    tools: Arc<base::tool::InMemoryToolRegistry>,
+    hooks: Arc<dyn base::interface::hooks::Hooks>,
+    permission: Arc<dyn base::interface::permission::PermissionPolicy>,
+) -> ToolExecCtx {
     let config = base::context::EngineConfig::defaults_for("test");
     let exec = crate::exec::providers_for(&config, None);
     let engine_git = Arc::new(config.sandbox.engine_git(&exec, config.project_trust, None));
@@ -2337,4 +2345,62 @@ async fn a_result_a_post_tool_use_hook_denies_does_not_end_the_turn() {
     let result = execute_tool_with_telemetry(&ctx, "Ending", serde_json::json!({})).await;
     assert!(result.is_err(), "{result:?}");
     assert!(ctx.round_end.ending().is_none());
+}
+
+fn probe_on(
+    hooks: super::support::ScriptedHooks,
+    permission: Arc<dyn base::interface::permission::PermissionPolicy>,
+) -> (
+    ToolExecCtx,
+    Arc<super::support::ScriptedHooks>,
+    std::sync::Arc<std::sync::Mutex<Option<serde_json::Value>>>,
+) {
+    let called = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
+    tools.register(Arc::new(ProbeTool {
+        called: called.clone(),
+    }));
+    let hooks = Arc::new(hooks);
+    let ctx = test_exec_ctx_on(tools, hooks.clone(), permission);
+    (ctx, hooks, called)
+}
+
+#[tokio::test]
+async fn a_pre_tool_use_verdict_that_blocks_keeps_the_tool_from_running() {
+    use base::interface::hooks::{HookBlock, HookEvent, HookVerdict};
+    let blocks = super::support::ScriptedHooks::default().answering(
+        HookEvent::PreToolUse,
+        HookVerdict {
+            blocked: Some(HookBlock {
+                message: Some("not today".into()),
+            }),
+            ..Default::default()
+        },
+    );
+    let (ctx, hooks, called) = probe_on(blocks, Arc::new(permissions::policy::Policy::empty()));
+
+    let result = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({"x": 1})).await;
+
+    let error = result.expect_err("a blocked call does not run");
+    assert!(error.contains("not today"), "{error}");
+    assert!(called.lock().unwrap().is_none());
+    assert_eq!(*hooks.ran.lock().unwrap(), [HookEvent::PreToolUse]);
+}
+
+#[tokio::test]
+async fn a_pre_tool_use_verdict_that_rewrites_is_what_the_tool_runs_on() {
+    use base::interface::hooks::{HookEvent, HookVerdict};
+    let rewrites = super::support::ScriptedHooks::default().answering(
+        HookEvent::PreToolUse,
+        HookVerdict {
+            updated_input: Some(serde_json::json!({"x": 2})),
+            ..Default::default()
+        },
+    );
+    let (ctx, _hooks, called) = probe_on(rewrites, Arc::new(AllowAllTestPermission));
+
+    let result = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({"x": 1})).await;
+
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(*called.lock().unwrap(), Some(serde_json::json!({"x": 2})));
 }

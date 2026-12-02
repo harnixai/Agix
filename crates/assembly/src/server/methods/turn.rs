@@ -19,7 +19,8 @@ rpc_methods! {
     "session.clear" => clear(SessionRef) -> TurnReply;
     "session.respondToPrompt" => respond_to_prompt(RespondToPromptParams) -> PromptAnswered;
     "session.respondToolCall" => respond_tool_call(RespondToolCallParams) -> ToolCallAnswered;
-    "session.respondHook" => respond_hook(RespondHookParams) -> HookAnswered;
+    #[cfg(feature = "hooks")]
+    "session.respondHook" => respond_hook(RespondHookParams) -> HookAnswered ["hooks", cfg!(feature = "hooks")];
     "session.reportToolProgress" => report_tool_progress(ReportToolProgressParams) -> ProgressReported;
     "session.inspectContext" => inspect_context(SessionRef) -> ContextReport;
     "session.dropMessages" => drop_messages(DropMessagesParams) -> Dropped;
@@ -140,6 +141,7 @@ async fn respond_tool_call(
     Ok(ToolCallAnswered { call_id: p.call_id })
 }
 
+#[cfg(feature = "hooks")]
 async fn respond_hook(
     s: &DaemonServer,
     cx: &Call,

@@ -1,24 +1,21 @@
 //! Real `PromptHookExecutor`/`AgentHookExecutor` implementations.
 //!
-//! `crates/hooks` deliberately has no way to run these itself (it doesn't
-//! depend on `model`/`runtime` to avoid a circular dependency — see the
-//! `PromptHookExecutor` doc comment in `hooks::runner`); without an executor
-//! a `"type": "prompt"` or `"type": "agent"` hook is `HookOutcome::Skipped`
-//! with "no executor configured". `Builder::build()` wires these in using
-//! the session's `model` and its `Delegator`.
+//! The traits are `base::interface::hooks`'s: the hooks runner depends on
+//! neither `model` nor `runtime`, so whoever builds a session's hooks is handed
+//! these in its `HookSession`. `Builder::build()` makes them from the
+//! session's `model` and its `Delegator`.
 
 use base::interface::delegate::{
     AskRoute, DelegateEnd, DelegateError, DelegateMode, DelegateRequest, Delegated, Delegator,
     StopsWith, Workdir,
 };
+use base::interface::hooks::{AgentHookError, AgentHookExecutor, HookInput, PromptHookExecutor};
 use base::interface::model::ThinkingMode;
 use base::interface::model::{
     MessageRole, Model, ModelContentBlock, ModelEvent, ModelMessage, StreamParams, UsageTap,
 };
 use base::interface::tool_selector::{ToolPattern, ToolSelector};
 use base::prompt::PromptBlock;
-use hooks::payload::HookInput;
-use hooks::runner::{AgentHookError, AgentHookExecutor, PromptHookExecutor};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;

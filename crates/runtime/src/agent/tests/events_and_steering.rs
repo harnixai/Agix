@@ -509,6 +509,7 @@ pub(super) async fn steer_during_a_tool_step(
             )))
             .model(model)
             .settings(Arc::new(settings))
+            .hooks_factory(Arc::new(hooks::Factory::default()))
             .tools(tools)
             .skip_warmup(true),
     )

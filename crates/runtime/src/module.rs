@@ -19,6 +19,7 @@ use base::context::{EngineConfig, Session};
 use base::interface::delegate::{
     DelegateError, DelegateRequest, Delegated, Delegator, LiveMember, TeamSeat,
 };
+use base::interface::hooks::{HookAmbient, Hooks};
 use base::interface::mcp_servers::McpServers;
 use base::interface::model::Model;
 use base::interface::scene::SceneSpec;
@@ -89,10 +90,10 @@ pub struct SessionContext<'a> {
     /// (`Builder::elicitation`), if anything: for a delegate, its way to the
     /// host its parent answers to.
     pub elicitation: Option<&'a Arc<dyn base::interface::elicitation::Elicitation>>,
-    pub hooks: &'a Arc<hooks::HookRunner>,
+    pub hooks: &'a Arc<dyn Hooks>,
     /// What a hook payload this module fires starts from: the session's id,
     /// cwd and current permission mode.
-    pub hook_ambient: &'a hooks::payload::Ambient,
+    pub hook_ambient: &'a HookAmbient,
     pub events: &'a crate::event_bus::EventBus,
     pub session_id: &'a str,
     pub session_state: &'a Arc<dyn Session>,

@@ -39,6 +39,7 @@
 //! | [`event_sink::EventSink`] | where the engine's events go |
 //! | [`health::HealthCheck`] | whether a subsystem is working |
 //! | [`elicitation::Elicitation`] | how the engine asks a person something |
+//! | [`hooks::Hooks`] / [`hooks::HooksFactory`] | the session's lifecycle hooks |
 //! | [`host_call::HostCalls`] | how a call only the host can make reaches it |
 //! | [`host_js::HostFn`] | a function of a JavaScript library the host gives plugin code |
 //! | [`token_counter::TokenCounter`] | how big the context is judged to be |
@@ -75,6 +76,7 @@ pub mod environment;
 pub mod event_sink;
 pub mod exec;
 pub mod health;
+pub mod hooks;
 pub mod host_call;
 pub mod host_js;
 pub mod inline_command;

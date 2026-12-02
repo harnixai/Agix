@@ -17,7 +17,7 @@ use crate::agent_tool::{
 pub(crate) struct DelegateRun {
     payload: SubagentPayload,
     spawned: SpawnTelemetry,
-    hooks: Weak<hooks::HookRunner>,
+    hooks: Weak<dyn base::interface::hooks::Hooks>,
     ended: CancellationToken,
     history: Option<Arc<dyn HistoryStore>>,
 }
@@ -59,7 +59,7 @@ impl DelegateRun {
         };
         let context = fire(
             &run.hooks,
-            hooks::HookEvent::SubagentStart,
+            base::interface::hooks::HookEvent::SubagentStart,
             &run.payload,
             start.stops_with,
         )
@@ -84,7 +84,7 @@ impl DelegateRun {
         };
         fire(
             &hooks,
-            hooks::HookEvent::SubagentStop,
+            base::interface::hooks::HookEvent::SubagentStop,
             &payload.clone().stopped(reason),
             &ended,
         )
@@ -94,13 +94,13 @@ impl DelegateRun {
 }
 
 async fn fire(
-    hooks: &Weak<hooks::HookRunner>,
-    event: hooks::HookEvent,
+    hooks: &Weak<dyn base::interface::hooks::Hooks>,
+    event: base::interface::hooks::HookEvent,
     payload: &SubagentPayload,
     stop: &CancellationToken,
 ) -> Vec<String> {
     match hooks.upgrade() {
-        Some(runner) => payload.fire(&runner, event, stop).await,
+        Some(runner) => payload.fire(runner.as_ref(), event, stop).await,
         None => Vec::new(),
     }
 }

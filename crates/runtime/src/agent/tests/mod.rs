@@ -1,6 +1,5 @@
 //! Agent tests: shared fixtures here, cases grouped by area in the sibling files.
 
-use super::builder::build_hook_runner;
 use super::*;
 
 pub(super) fn test_settings() -> settings::LoadedSettings {

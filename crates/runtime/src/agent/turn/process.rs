@@ -6,6 +6,7 @@ use super::{TurnError, TurnOutcome, ENDS_A_GOAL_ROUND_NORMALLY};
 use crate::agent::{Agent, EngineCommand, InputMessage};
 use base::context::Session;
 use base::event::AgentEvent;
+use base::interface::hooks::{HookEvent, HookInput};
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage, Usage};
 use base::interface::prompt_middleware::{PromptDecision, PromptDelivery};
 use std::sync::Arc;
@@ -435,8 +436,8 @@ impl Agent {
     /// engine being stopped does not wait for its hooks.
     pub(crate) async fn fire_lifecycle_hook(
         &self,
-        event: hooks::HookEvent,
-        build: impl FnOnce(hooks::HookInput) -> hooks::HookInput,
+        event: HookEvent,
+        build: impl FnOnce(HookInput) -> HookInput,
     ) {
         self.fire_turn_hook(event, &self.session_end.stopping, build)
             .await;
@@ -446,22 +447,22 @@ impl Agent {
     /// a turn: the hooks stop with the turn's `stop`.
     pub(crate) async fn fire_turn_hook(
         &self,
-        event: hooks::HookEvent,
+        event: HookEvent,
         stop: &CancellationToken,
-        build: impl FnOnce(hooks::HookInput) -> hooks::HookInput,
+        build: impl FnOnce(HookInput) -> HookInput,
     ) {
         if !self.gate.hooks().has_hooks_for(event) {
             return;
         }
         let input = build(self.lifecycle_input(format!("{event:?}")));
-        let result = self.gate.hooks().run(event, &input, stop).await;
-        for reminder in result.context_reminders(event) {
+        let verdict = self.gate.hooks().run(event, &input, stop).await;
+        for reminder in verdict.context {
             self.session_state.post_notice(None, reminder);
         }
     }
 
-    pub(crate) fn lifecycle_input(&self, event: String) -> hooks::HookInput {
-        hooks::HookInput::lifecycle(
+    pub(crate) fn lifecycle_input(&self, event: String) -> HookInput {
+        HookInput::lifecycle(
             event,
             self.session.session_id.clone(),
             self.session_config.working_dir().display().to_string(),
@@ -653,17 +654,13 @@ impl Agent {
         delivery: PromptDelivery,
         stop: &CancellationToken,
     ) -> PromptScreen {
-        if !self
-            .gate
-            .hooks()
-            .has_hooks_for(hooks::HookEvent::UserPromptSubmit)
-        {
+        if !self.gate.hooks().has_hooks_for(HookEvent::UserPromptSubmit) {
             return PromptScreen::Pass {
                 content,
                 context: Vec::new(),
             };
         }
-        let prompt_input = hooks::HookInput {
+        let prompt_input = HookInput {
             hook_event_name: "UserPromptSubmit".into(),
             session_id: self.session.session_id.clone(),
             cwd: self.session_config.working_dir().display().to_string(),
@@ -677,18 +674,18 @@ impl Agent {
         let hook_result = self
             .gate
             .hooks()
-            .run(hooks::HookEvent::UserPromptSubmit, &prompt_input, stop)
+            .run(HookEvent::UserPromptSubmit, &prompt_input, stop)
             .await;
-        if let Some(response) = hook_result.blocked() {
+        if let Some(response) = hook_result.blocked {
             tracing::info!(
                 delivery = delivery.as_str(),
                 reason = response.message.as_deref().unwrap_or("no reason given"),
                 "UserPromptSubmit hook blocked this message"
             );
-            return PromptScreen::Blocked(response.message.clone());
+            return PromptScreen::Blocked(response.message);
         }
-        let context = hook_result.context_reminders(hooks::HookEvent::UserPromptSubmit);
-        let content = match hook_result.updated_input().and_then(|v| v.as_str()) {
+        let context = hook_result.context;
+        let content = match hook_result.updated_input.as_ref().and_then(|v| v.as_str()) {
             Some(rewritten) => rewritten.to_string(),
             None => content,
         };
@@ -719,14 +716,14 @@ impl Agent {
                 Err(_) => "error".into(),
             };
             if ended_normally {
-                self.fire_lifecycle_hook(hooks::HookEvent::TaskCompleted, |i| {
+                self.fire_lifecycle_hook(HookEvent::TaskCompleted, |i| {
                     i.with_team(&seat.team, &seat.member)
                         .with_turn_id(self.current_turn_id.clone())
                         .with_stop_reason(stop_reason.clone())
                 })
                 .await;
             }
-            self.fire_lifecycle_hook(hooks::HookEvent::TeammateIdle, |i| {
+            self.fire_lifecycle_hook(HookEvent::TeammateIdle, |i| {
                 i.with_team(&seat.team, &seat.member)
                     .with_turn_id(self.current_turn_id.clone())
                     .with_stop_reason(stop_reason.clone())

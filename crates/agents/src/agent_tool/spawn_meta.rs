@@ -118,14 +118,14 @@ impl SubagentPayload {
     /// of `SubagentStart`, returned as reminders. The hook stops with `stop`.
     pub(crate) async fn fire(
         &self,
-        runner: &hooks::HookRunner,
-        event: hooks::HookEvent,
+        runner: &dyn base::interface::hooks::Hooks,
+        event: base::interface::hooks::HookEvent,
         stop: &tokio_util::sync::CancellationToken,
     ) -> Vec<String> {
         if !runner.has_hooks_for(event) {
             return Vec::new();
         }
-        let mut input = hooks::HookInput::lifecycle(
+        let mut input = base::interface::hooks::HookInput::lifecycle(
             format!("{event:?}"),
             self.session_id.clone(),
             self.cwd.display().to_string(),
@@ -137,13 +137,12 @@ impl SubagentPayload {
         .with_depth(self.depth)
         .with_agent_type(self.agent_type.clone())
         .spending_into(self.spend.clone());
-        if let (hooks::HookEvent::SubagentStop, Some(reason)) = (event, &self.stop_reason) {
+        if let (base::interface::hooks::HookEvent::SubagentStop, Some(reason)) =
+            (event, &self.stop_reason)
+        {
             input = input.with_stop_reason(reason.clone());
         }
-        runner
-            .run(event, &input, stop)
-            .await
-            .context_reminders(event)
+        runner.run(event, &input, stop).await.context
     }
 }
 

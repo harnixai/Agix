@@ -8,55 +8,56 @@ impl Builder {
         r: &Resolved,
         session: &Transcript,
         exec: &base::interface::exec::ExecProviders,
-    ) -> HookWiring {
-        let (session_config, model, telemetry) = (&r.session_config, &r.model, &r.telemetry);
+    ) -> Result<HookWiring, EngineError> {
+        let session_config = &r.session_config;
         let delegator = crate::module::LateDelegator::default();
         let session_ended = CancellationToken::new();
-        let own_runner = self.ext.hooks.is_none();
-        let background = self.ext.background_hooks.take().unwrap_or_default();
-        let host_hooks = self.ext.host_hooks.take();
-        let hooks = self.ext.hooks.take().unwrap_or_else(|| {
-            let mut runner = build_hook_runner(
-                session_config,
-                model.clone(),
-                Arc::new(delegator.clone()),
-                Some(session.session_id_str().to_string()),
-                hook_exec(
-                    exec,
-                    self.host.exec.is_some(),
-                    &session_config.settings().paths.layout,
-                ),
-            );
-            if let Some(source) = host_hooks {
-                runner = runner.with_hosts(source);
+        let mut task_wake = None;
+        let hooks = match (self.ext.hooks.take(), self.ext.hooks_factory.take()) {
+            // Hooks handed in belong to a session above this one, which wired
+            // their wake channel already; taking it over would move every
+            // rewake of the tree onto this session's tasks.
+            (Some(shared), _) => shared,
+            (None, Some(factory)) => {
+                let wake = tokio::runtime::Handle::try_current().is_ok().then(|| {
+                    let (tx, rx) = mpsc::unbounded_channel();
+                    task_wake = Some(tx);
+                    rx
+                });
+                factory.build(hook_session(
+                    session_config,
+                    r.model.clone(),
+                    Arc::new(delegator.clone()),
+                    session.session_id_str().to_string(),
+                    hook_exec(
+                        exec,
+                        self.host.exec.is_some(),
+                        &session_config.settings().paths.layout,
+                    ),
+                    r.telemetry.clone(),
+                    wake,
+                ))
             }
-            Arc::new(
-                runner
-                    .with_background(background)
-                    .with_observer(hook_run_recorder(telemetry.clone())),
-            )
-        });
-        // A runner handed in belongs to a session above this one, which wired
-        // its wake channel already; taking it over would move every rewake of
-        // the tree onto this session's tasks.
-        let task_wake = match self.ext.wake_rx.take() {
-            Some(rx) => {
-                hooks.set_wake_receiver(rx);
-                None
+            (None, None)
+                if base::interface::hooks::configures_hooks(
+                    session_config.settings().values.hooks.as_ref(),
+                ) =>
+            {
+                return Err(EngineError::Internal(
+                    "settings configure `hooks`, but this engine was given no hooks \
+                     implementation (the `hooks` unit is not built); without one they would \
+                     never run"
+                        .into(),
+                ))
             }
-            None if own_runner && tokio::runtime::Handle::try_current().is_ok() => {
-                let (tx, rx) = mpsc::unbounded_channel();
-                hooks.set_wake_receiver(rx);
-                Some(tx)
-            }
-            None => None,
+            (None, None) => Arc::new(base::interface::hooks::NoHooks),
         };
-        HookWiring {
+        Ok(HookWiring {
             delegator,
             session_ended,
             hooks,
             task_wake,
-        }
+        })
     }
 
     pub(super) fn engine_config(
@@ -133,7 +134,7 @@ impl Builder {
         config: &Arc<base::context::EngineConfig>,
         attended: bool,
         session: &Transcript,
-        hooks: &Arc<HookRunner>,
+        hooks: &Arc<dyn Hooks>,
         instruction_files: &[PathBuf],
         exec: base::interface::exec::ExecProviders,
     ) -> Result<SessionWiring, EngineError> {
@@ -167,9 +168,8 @@ impl Builder {
         // `FileChanged` once more for each sub-agent ever spawned. The files a
         // session loads as instructions are added when it loads them
         // (`inject_session_context`); the instruction file is known now.
-        if agent_depth == 0 && hooks.has_hooks_for(hooks::HookEvent::FileChanged) {
-            if let Err(e) = hooks.enable_file_watching(instruction_files, 300, hook_ambient.clone())
-            {
+        if agent_depth == 0 && hooks.has_hooks_for(HookEvent::FileChanged) {
+            if let Err(e) = hooks.start_watching(instruction_files, hook_ambient.clone()) {
                 tracing::warn!(error = %e, "failed to start FileChanged watcher");
             }
         }
@@ -234,15 +234,16 @@ fn hook_exec(
     exec: &base::interface::exec::ExecProviders,
     host_supplied: bool,
     layout: &base::paths::Layout,
-) -> hooks::HookExec {
-    hooks::HookExec {
-        process: exec.process.clone(),
-        network: if host_supplied {
-            exec.network.clone()
-        } else {
-            Arc::new(platform::LocalNetwork::default().with_user_agent(layout.user_agent()))
-        },
-    }
+) -> (
+    Arc<dyn base::interface::exec::Process>,
+    Arc<dyn base::interface::exec::Network>,
+) {
+    let network: Arc<dyn base::interface::exec::Network> = if host_supplied {
+        exec.network.clone()
+    } else {
+        Arc::new(platform::LocalNetwork::default().with_user_agent(layout.user_agent()))
+    };
+    (exec.process.clone(), network)
 }
 
 pub(super) fn bind_tools(

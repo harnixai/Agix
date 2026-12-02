@@ -180,6 +180,7 @@ async fn a_hook_process_group_lands_in_the_session_ledger() {
             tool: "ExecProbe",
         }))
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .process_groups(ledger.clone())
         .skip_warmup(true)
         .build()

@@ -9,7 +9,6 @@ use base::interface::exec::NetworkMode;
 use base::interface::exec::{ConfinementReport, Enforcement, ProcessSpec, Sandbox, SandboxPolicy};
 use base::interface::health::{CheckResult, HealthCheck};
 use base::permission::PermissionMode;
-use hooks::{HookConfig, HookEvent, OnError};
 use settings::LoadedSettings;
 use std::sync::Arc;
 
@@ -40,26 +39,11 @@ impl HealthCheck for PermissionModeCheck {
     }
 }
 
-const INTERCEPTING_EVENTS: [HookEvent; 3] = [
-    HookEvent::PreToolUse,
-    HookEvent::UserPromptSubmit,
-    HookEvent::Stop,
-];
-
 pub struct HooksFailOpenCheck(Arc<LoadedSettings>);
 
 impl HooksFailOpenCheck {
     pub fn new(settings: Arc<LoadedSettings>) -> Self {
         Self(settings)
-    }
-}
-
-fn on_error_of(config: &HookConfig) -> OnError {
-    match config {
-        HookConfig::Command { on_error, .. }
-        | HookConfig::Prompt { on_error, .. }
-        | HookConfig::Http { on_error, .. }
-        | HookConfig::Agent { on_error, .. } => *on_error,
     }
 }
 
@@ -72,19 +56,7 @@ impl HealthCheck for HooksFailOpenCheck {
         let Some(value) = &self.0.values.hooks else {
             return CheckResult::ok("no hooks configured");
         };
-        let (parsed, _) = hooks::parse_hooks_settings(value);
-        let mut open: Vec<String> = INTERCEPTING_EVENTS
-            .iter()
-            .filter_map(|event| {
-                let count = parsed
-                    .get(event)?
-                    .iter()
-                    .filter(|h| on_error_of(h) == OnError::Allow)
-                    .count();
-                (count > 0).then(|| format!("{event:?} ({count})"))
-            })
-            .collect();
-        open.sort();
+        let open = crate::units::hooks::fail_open(value);
         if open.is_empty() {
             return CheckResult::ok("no intercepting hook fails open");
         }
@@ -577,6 +549,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "hooks")]
     fn a_pretooluse_hook_without_on_error_is_reported_and_a_blocking_one_is_not() {
         let open = settings_with(|s| {
             s.hooks = Some(serde_json::json!({

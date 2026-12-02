@@ -46,3 +46,43 @@ impl base::interface::model::Model for FixedUsageModel {
         Ok(Box::new(futures::stream::iter(events)))
     }
 }
+
+/// Hooks that answer each event with the verdict they were given, and keep
+/// the events they were asked to run: what the turn does with a verdict,
+/// without a hook runner.
+#[derive(Default)]
+pub(super) struct ScriptedHooks {
+    verdicts: std::collections::HashMap<
+        base::interface::hooks::HookEvent,
+        base::interface::hooks::HookVerdict,
+    >,
+    pub(super) ran: std::sync::Mutex<Vec<base::interface::hooks::HookEvent>>,
+}
+
+impl ScriptedHooks {
+    pub(super) fn answering(
+        mut self,
+        event: base::interface::hooks::HookEvent,
+        verdict: base::interface::hooks::HookVerdict,
+    ) -> Self {
+        self.verdicts.insert(event, verdict);
+        self
+    }
+}
+
+#[async_trait::async_trait]
+impl base::interface::hooks::Hooks for ScriptedHooks {
+    fn has_hooks_for(&self, event: base::interface::hooks::HookEvent) -> bool {
+        self.verdicts.contains_key(&event)
+    }
+
+    async fn run(
+        &self,
+        event: base::interface::hooks::HookEvent,
+        _: &base::interface::hooks::HookInput,
+        _: &tokio_util::sync::CancellationToken,
+    ) -> base::interface::hooks::HookVerdict {
+        self.ran.lock().unwrap().push(event);
+        self.verdicts.get(&event).cloned().unwrap_or_default()
+    }
+}

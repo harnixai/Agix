@@ -3,7 +3,7 @@
 //! 配好 `Builder` 建出 Agent。建出来的引擎还没挂到会话状态上，由门面在上一代引擎
 //! 停下之后 `attach_session`。只负责构造，不往会话表里插，也不写日志；不持锁。
 //! 宿主连接提供的工具与 hook 的登记处（`HostConnections`）也归它：工具在建引擎
-//! 那一刻拷进会话，hook 交给会话的 hook runner 每次现读。
+//! 那一刻拷进会话，hook 交给会话的 hook runner 每次现读；hook runner 由 `units::hooks` 建。
 
 mod namer;
 mod permission_scripts;
@@ -41,7 +41,7 @@ pub(in crate::session_pool) struct EngineFactory {
     customize: Option<SessionCustomizer>,
     history_store: Option<Arc<dyn history::store::HistoryStore>>,
     scripts: ScriptShares,
-    background_hooks: hooks::BackgroundHooks,
+    hooks: crate::units::hooks::HooksUnit,
     hosts: HostConnections,
 }
 
@@ -135,6 +135,7 @@ impl EngineFactory {
         history_store: Option<Arc<dyn history::store::HistoryStore>>,
         host_js_libs: Arc<[base::interface::host_js::HostJsLib]>,
     ) -> Self {
+        let hosts = HostConnections::default();
         Self {
             tools,
             host_policy,
@@ -145,8 +146,8 @@ impl EngineFactory {
                 run_slots: runtime::agent::default_run_slots(),
                 host_js_libs,
             },
-            background_hooks: hooks::BackgroundHooks::new(),
-            hosts: HostConnections::default(),
+            hooks: crate::units::hooks::HooksUnit::new(&hosts),
+            hosts,
         }
     }
 
@@ -178,9 +179,9 @@ impl EngineFactory {
             .host_js_libs(self.scripts.host_js_libs.clone())
     }
 
-    /// Where every session's notify-only hooks run, drained at shutdown.
-    pub(in crate::session_pool) fn background_hooks(&self) -> &hooks::BackgroundHooks {
-        &self.background_hooks
+    /// What builds every session's hooks, drained at shutdown.
+    pub(in crate::session_pool) fn hooks(&self) -> &crate::units::hooks::HooksUnit {
+        &self.hooks
     }
 
     pub(in crate::session_pool) fn build(
@@ -189,6 +190,7 @@ impl EngineFactory {
     ) -> Result<BuiltEngine, CreateError> {
         let (session_id, scene, binding, spec) = (req.session_id, req.scene, req.binding, req.spec);
         refuse_left_out_scene(&req.plugins, &scene.id)?;
+        crate::units::refuse_unbuilt(&binding.settings).map_err(CreateError::UnitNotBuilt)?;
         let options = spec.options.as_ref();
         let scene_id = scene.id.clone();
         let (model, task_router, model_name, clock) = models(session_id, binding, spec)?;
@@ -213,7 +215,6 @@ impl EngineFactory {
             .session_state(req.seed.state, req.seed.generation.get())
             .steering(req.seed.steer)
             .cron_store(req.cron_store)
-            .background_hooks(self.background_hooks.clone())
             .attended(options.and_then(|o| o.attended))
             .question_prompts(options.is_some_and(SessionOptions::answers_questions))
             .mcp_prompts(options.is_some_and(SessionOptions::answers_mcp_elicitation));
@@ -246,9 +247,10 @@ impl EngineFactory {
         if let Some(schema) = options.and_then(|o| o.output_schema.clone()) {
             builder = builder.output_schema(schema);
         }
-        builder = builder
-            .host_tools(self.host_tools_of(session_id, options))
-            .host_hooks(Arc::new(self.hosts.clone()));
+        builder = builder.host_tools(self.host_tools_of(session_id, options));
+        if let Some(hooks) = self.hooks.factory() {
+            builder = builder.hooks_factory(hooks);
+        }
         if let Some(ledger) = req
             .process_groups
             .filter(|_| settings_snapshot.values.sandbox.reap_on_close)

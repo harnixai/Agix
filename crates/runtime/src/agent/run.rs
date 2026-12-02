@@ -182,13 +182,13 @@ impl Agent {
         {
             let scope = self.settings().paths.scope.clone();
             let model = self.session_config.model_name().to_string();
-            self.fire_lifecycle_hook(hooks::HookEvent::Setup, |i| {
+            self.fire_lifecycle_hook(HookEvent::Setup, |i| {
                 i.with_reason(format!("scene={scope} model={model}"))
             })
             .await;
         }
         let source = self.identity.start_source;
-        self.fire_lifecycle_hook(hooks::HookEvent::SessionStart, |i| match source {
+        self.fire_lifecycle_hook(HookEvent::SessionStart, |i| match source {
             Some(source) => i.with_source(source.as_str()),
             None => i,
         })
@@ -198,7 +198,7 @@ impl Agent {
         // reports where work will happen.
         {
             let cwd = self.session_config.working_dir().display().to_string();
-            self.fire_lifecycle_hook(hooks::HookEvent::CwdChanged, |i| {
+            self.fire_lifecycle_hook(HookEvent::CwdChanged, |i| {
                 i.with_reason(format!("session working directory: {cwd}"))
             })
             .await;
@@ -372,7 +372,7 @@ impl Agent {
             .await;
         // One exit point for shutdown, a closed channel and cancellation.
         let reason = self.session_end.reason.get();
-        self.fire_lifecycle_hook(hooks::HookEvent::SessionEnd, |i| match reason {
+        self.fire_lifecycle_hook(HookEvent::SessionEnd, |i| match reason {
             Some(reason) => i.with_reason(reason.as_str()),
             None => i,
         })

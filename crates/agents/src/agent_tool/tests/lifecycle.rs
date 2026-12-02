@@ -203,25 +203,26 @@ async fn a_dropped_foreground_sub_agent_still_ends_for_the_host_hooks_and_teleme
         };
         let log = std::env::temp_dir().join(format!("agix-dropped-stop-{}", bg_task_id()));
         let providers = platform::local_providers();
-        let runner = Arc::new(hooks::HookRunner::new(
-            std::collections::HashMap::from([(
-                hooks::HookEvent::SubagentStop,
-                vec![hooks::config::HookConfig::Command {
-                    command: format!("cat >> '{}'", log.display()),
-                    shell: None,
-                    timeout: Some(10_000),
-                    if_pattern: None,
-                    only_on_error: None,
-                    once: None,
-                    async_rewake: None,
-                    on_error: hooks::OnError::Allow,
-                }],
-            )]),
-            hooks::HookExec {
-                process: providers.process,
-                network: providers.network,
-            },
-        ));
+        let runner: Arc<dyn base::interface::hooks::Hooks> =
+            Arc::new(hooks::Shared(Arc::new(hooks::HookRunner::new(
+                std::collections::HashMap::from([(
+                    hooks::HookEvent::SubagentStop,
+                    vec![hooks::config::HookConfig::Command {
+                        command: format!("cat >> '{}'", log.display()),
+                        shell: None,
+                        timeout: Some(10_000),
+                        if_pattern: None,
+                        only_on_error: None,
+                        once: None,
+                        async_rewake: None,
+                        on_error: hooks::OnError::Allow,
+                    }],
+                )]),
+                hooks::HookExec {
+                    process: providers.process,
+                    network: providers.network,
+                },
+            ))));
         let (telemetry_tx, mut telemetry_rx) = tokio::sync::mpsc::channel(64);
         let (events_tx, mut events_rx) = tokio::sync::mpsc::unbounded_channel();
         let mut config = EngineConfig::defaults_for("test-model");
@@ -785,6 +786,7 @@ async fn a_stopped_member_ends_once_for_the_hooks_and_the_telemetry() {
         },
     ));
     let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+    let runner: Arc<dyn base::interface::hooks::Hooks> = Arc::new(hooks::Shared(runner));
     let agent_tool = TestParent {
         hooks: Arc::downgrade(&runner),
         host: Some(runtime::agent::HostContracts {

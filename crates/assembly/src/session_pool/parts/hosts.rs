@@ -1,15 +1,17 @@
 //! 宿主连接提供的工具与 hook 的登记处 `HostConnections`：哪条连接给了哪些工具、
 //! 注册了哪些 hook，以及把只有它能答的帧交到它手上的那个订阅者。工具在会话建引擎时
-//! 拷进去；hook 每次触发时现读，所以对已经建好的会话也立刻生效。
+//! 拷进去；hook 每次触发时现读（`units::hooks` 把这里当作 hook 的来源），所以对已经
+//! 建好的会话也立刻生效。
 //!
 //! 锁序里它是叶子：持着它不去拿任何别的锁，不调订阅者。`SessionHub` 可以在自己的锁
 //! 下查它；断开时先从这里摘掉连接、放开锁，再去各个 hub 结束它的在途调用——之间
 //! 发出的调用在 hub 锁下查不到它，当场结束。已关闭的连接（`SessionWatcher::is_open`）
 //! 不再登记进来：断开时还在途的 `setHostTools` / `setHooks` 晚于清扫完成也不算数。
 
-use crate::session_pool::api::SessionWatcher;
+use crate::session_pool::api::{HostHookOnError, SessionWatcher};
+use crate::units::hooks::HostHooks;
+use base::interface::hooks::HookEvent;
 use base::interface::host_call::{HostId, HostToolDecl};
-use hooks::{HookEvent, HostHook};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -26,14 +28,14 @@ pub(in crate::session_pool) const MAX_HOOK_CALLS_PER_HOST: usize = 256;
 pub(in crate::session_pool) const CLOSED: &str = "this connection is closed";
 
 #[derive(Clone, Default)]
-pub(in crate::session_pool) struct HostConnections {
+pub(crate) struct HostConnections {
     inner: Arc<Mutex<BTreeMap<HostId, Provider>>>,
 }
 
 struct Provider {
     watcher: Arc<dyn SessionWatcher>,
     tools: Vec<HostToolDecl>,
-    hooks: Vec<(Vec<HookEvent>, HostHook)>,
+    hooks: HostHooks,
     slots: Arc<tokio::sync::Semaphore>,
 }
 
@@ -42,7 +44,7 @@ impl Provider {
         Self {
             watcher,
             tools: Vec::new(),
-            hooks: Vec::new(),
+            hooks: HostHooks::default(),
             slots: Arc::new(tokio::sync::Semaphore::new(MAX_HOOK_CALLS_PER_HOST)),
         }
     }
@@ -53,12 +55,13 @@ impl Provider {
 }
 
 /// A hook to register, with the events it fires on.
-pub(in crate::session_pool) struct HookEntry {
-    pub(in crate::session_pool) index: usize,
-    pub(in crate::session_pool) events: Vec<HookEvent>,
-    pub(in crate::session_pool) tools: Vec<String>,
-    pub(in crate::session_pool) timeout: std::time::Duration,
-    pub(in crate::session_pool) on_error: hooks::OnError,
+#[cfg_attr(not(feature = "hooks"), allow(dead_code))]
+pub(crate) struct HookEntry {
+    pub(crate) index: usize,
+    pub(crate) events: Vec<HookEvent>,
+    pub(crate) tools: Vec<String>,
+    pub(crate) timeout: std::time::Duration,
+    pub(crate) on_error: HostHookOnError,
 }
 
 impl HostConnections {
@@ -133,23 +136,7 @@ impl HostConnections {
             .entry(host)
             .or_insert_with(|| Provider::new(watcher.clone()));
         provider.watcher = watcher;
-        let slots = provider.slots.clone();
-        provider.hooks = hooks
-            .into_iter()
-            .map(|h| {
-                (
-                    h.events,
-                    HostHook {
-                        host,
-                        index: h.index,
-                        tools: h.tools,
-                        timeout: h.timeout,
-                        on_error: h.on_error,
-                        slots: slots.clone(),
-                    },
-                )
-            })
-            .collect();
+        provider.hooks = HostHooks::new(host, hooks, &provider.slots);
         if provider.is_empty() {
             all.remove(&host);
         }
@@ -168,21 +155,14 @@ impl HostConnections {
     pub(in crate::session_pool) fn remove(&self, host: HostId) -> bool {
         self.lock().remove(&host).is_some()
     }
-}
 
-impl hooks::HostHookSource for HostConnections {
-    fn has_hooks_for(&self, event: HookEvent) -> bool {
-        self.lock()
-            .values()
-            .any(|p| p.hooks.iter().any(|(events, _)| events.contains(&event)))
-    }
-
-    fn hooks_for(&self, event: HookEvent) -> Vec<HostHook> {
-        self.lock()
-            .values()
-            .flat_map(|p| p.hooks.iter())
-            .filter(|(events, _)| events.contains(&event))
-            .map(|(_, hook)| hook.clone())
-            .collect()
+    /// Each connection's hooks, read under the registry's lock.
+    #[cfg_attr(not(feature = "hooks"), allow(dead_code))]
+    pub(crate) fn with_hooks<R>(
+        &self,
+        read: impl FnOnce(&mut dyn Iterator<Item = &HostHooks>) -> R,
+    ) -> R {
+        let all = self.lock();
+        read(&mut all.values().map(|p| &p.hooks))
     }
 }

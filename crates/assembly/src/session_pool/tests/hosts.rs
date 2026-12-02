@@ -2,9 +2,11 @@
 //! a contested tool name, when a connection drops out, how many may hook.
 
 use super::*;
+use crate::session_pool::api::HostHookOnError;
 use crate::session_pool::parts::hosts::{HookEntry, HostConnections, MAX_HOOK_HOSTS};
+use base::interface::hooks::HookEvent;
 use base::interface::host_call::HostToolDecl;
-use hooks::{HookEvent, HostHookSource, OnError};
+use hooks::HostHookSource;
 
 fn tool(name: &str) -> HostToolDecl {
     HostToolDecl::new(name, "d", serde_json::json!({"type": "object"}))
@@ -16,7 +18,7 @@ fn hook(index: usize, events: &[HookEvent]) -> HookEntry {
         events: events.to_vec(),
         tools: Vec::new(),
         timeout: std::time::Duration::from_secs(10),
-        on_error: OnError::Allow,
+        on_error: HostHookOnError::Allow,
     }
 }
 

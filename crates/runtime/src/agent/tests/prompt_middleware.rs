@@ -61,6 +61,7 @@ pub(super) fn answering_agent(
             )))
             .model(model)
             .settings(Arc::new(settings))
+            .hooks_factory(Arc::new(hooks::Factory::default()))
             .skip_warmup(true),
     )
     .build()

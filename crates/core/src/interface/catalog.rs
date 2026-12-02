@@ -793,7 +793,7 @@ static POINTS: [ExtensionPoint; 47] = [
             script: Access::Full,
             plugin: Access::Declared,
         },
-        defined_in: "hooks::runner::HookRunner",
+        defined_in: "base::interface::hooks::Hooks",
         wired_by: &[Wiring::Builder("hooks"), Wiring::Settings("hooks")],
     },
     ExtensionPoint {
@@ -805,7 +805,7 @@ static POINTS: [ExtensionPoint; 47] = [
         frequency: Frequency::PerToolCall,
         trust: Trust::host_only(),
         defined_in: "hooks::runner::hosts::HostHookSource",
-        wired_by: &[Wiring::Builder("host_hooks")],
+        wired_by: &[Wiring::Builder("hooks_factory")],
     },
 ];
 

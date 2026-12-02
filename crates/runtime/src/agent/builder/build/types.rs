@@ -31,7 +31,7 @@ pub(super) struct SessionWiring {
     pub(super) mode_ceiling: session_state::ModeCeiling,
     pub(super) exec: base::interface::exec::ExecProviders,
     pub(super) engine_git: Arc<base::engine_exec::EngineExec>,
-    pub(super) ambient: hooks::payload::Ambient,
+    pub(super) ambient: HookAmbient,
     /// The turn in progress, which hooks and the calls made on its side
     /// spend into.
     pub(super) open_turn: crate::turn::OpenTurn,
@@ -52,7 +52,7 @@ pub(super) struct PluginLayers {
 pub(super) struct HookWiring {
     pub(super) delegator: crate::module::LateDelegator,
     pub(super) session_ended: CancellationToken,
-    pub(super) hooks: Arc<HookRunner>,
+    pub(super) hooks: Arc<dyn Hooks>,
     pub(super) task_wake: Option<mpsc::UnboundedSender<()>>,
 }
 
@@ -99,7 +99,7 @@ pub(super) struct Wired {
     pub(super) engine_git: Arc<base::engine_exec::EngineExec>,
     pub(super) attachment: session_state::EngineAttachment,
     pub(super) hooks: HookWiring,
-    pub(super) ambient: hooks::payload::Ambient,
+    pub(super) ambient: HookAmbient,
     pub(super) events: EventWiring,
     pub(super) input_tx: InputSender,
     pub(super) input_rx: mpsc::UnboundedReceiver<InputMessage>,

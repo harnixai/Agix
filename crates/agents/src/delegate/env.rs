@@ -20,7 +20,7 @@ pub(crate) struct DelegateEnv {
     pub(crate) parent: ParentSession,
     /// Weak: the runner's `"agent"` hooks spawn through this session's
     /// delegates, and a strong edge back would keep both alive past it.
-    pub(crate) hooks: Weak<hooks::HookRunner>,
+    pub(crate) hooks: Weak<dyn base::interface::hooks::Hooks>,
     pub(crate) scene: Arc<SceneSpec>,
     /// The parent's settings and what it decided for itself.
     pub(crate) session_config: Arc<SessionConfig>,
@@ -88,7 +88,7 @@ impl DelegateEnv {
         }
     }
 
-    pub(crate) fn hooks(&self) -> Option<Arc<hooks::HookRunner>> {
+    pub(crate) fn hooks(&self) -> Option<Arc<dyn base::interface::hooks::Hooks>> {
         self.hooks.upgrade()
     }
 

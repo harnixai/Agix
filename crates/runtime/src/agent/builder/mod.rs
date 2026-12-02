@@ -7,7 +7,7 @@ mod fields;
 mod hook_runner;
 mod host;
 use fields::{ExtSetup, HostSetup, SpecSetup};
-pub(in crate::agent) use hook_runner::{build_hook_runner, hook_ambient, hook_run_recorder};
+pub(in crate::agent) use hook_runner::{hook_ambient, hook_session};
 pub use host::{HostContracts, HostLayers, HostSkillDirs};
 
 pub struct Builder {
@@ -570,16 +570,18 @@ impl Builder {
         self.host.compactor = Some(c);
         self
     }
-    pub fn hooks(mut self, h: Arc<HookRunner>) -> Self {
+    /// The hooks this session runs on, shared with the session that handed
+    /// them down; takes the place of [`Builder::hooks_factory`].
+    pub fn hooks(mut self, h: Arc<dyn Hooks>) -> Self {
         self.ext.hooks = Some(h);
         self
     }
-    /// Run the hooks of events whose answer is ignored in `background`, which
-    /// the host drains on its way out ([`hooks::BackgroundHooks::drain`]).
-    /// For the runner this session builds; one handed to [`Builder::hooks`]
-    /// keeps its own.
-    pub fn background_hooks(mut self, background: hooks::BackgroundHooks) -> Self {
-        self.ext.background_hooks = Some(background);
+    /// What builds this session's own hooks from its settings' `hooks`.
+    /// Without one, or [`Builder::hooks`], the session runs on
+    /// [`NoHooks`](base::interface::hooks::NoHooks), and [`Builder::build`]
+    /// refuses settings that configure hooks.
+    pub fn hooks_factory(mut self, f: Arc<dyn base::interface::hooks::HooksFactory>) -> Self {
+        self.ext.hooks_factory = Some(f);
         self
     }
     /// Inject a backing store for session transcript persistence. When set,
@@ -593,15 +595,6 @@ impl Builder {
     /// else rather than persisting nothing.
     pub fn history_store(mut self, store: Arc<dyn history::store::HistoryStore>) -> Self {
         self.host.history_store = Some(store);
-        self
-    }
-    /// When background work completes, something sends `()` on the
-    /// associated sender; the hooks runner picks up the signal and
-    /// re-executes any pending rewake hooks. Without one, a session that
-    /// builds its own hooks runner wakes them when one of its running tasks
-    /// ends.
-    pub fn wake_receiver(mut self, rx: tokio::sync::mpsc::UnboundedReceiver<()>) -> Self {
-        self.ext.wake_rx = Some(rx);
         self
     }
     pub fn session_id(mut self, id: impl Into<String>) -> Self {
@@ -662,15 +655,6 @@ impl Builder {
     /// `InputMessage::HostToolResponse`.
     pub fn host_calls(mut self, host: Arc<dyn base::interface::host_call::HostCalls>) -> Self {
         self.ext.host_calls = Some(host);
-        self
-    }
-
-    /// Hooks host connections register, asked after the settings' through
-    /// [`Builder::host_calls`] and read each time one may fire. Only a
-    /// session that builds its own hook runner takes them; one handed a
-    /// runner with [`Builder::hooks`] has its calls routed on that runner's.
-    pub fn host_hooks(mut self, source: Arc<dyn hooks::HostHookSource>) -> Self {
-        self.ext.host_hooks = Some(source);
         self
     }
 

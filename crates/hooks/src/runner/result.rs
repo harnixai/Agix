@@ -1,8 +1,10 @@
 //! 一次 `run` 的聚合结果 `HookRunResult`：各 hook 的结局，以及合并之后的拦下、批准、
-//! 中止与改写。
+//! 中止与改写，以及合并成引擎读的 `HookVerdict`。
 
 use super::HookOutcome;
+use crate::config::HookEvent;
 use crate::payload::{HookDecision, HookResponse};
+use base::interface::hooks::{HookBlock, HookVerdict};
 
 /// 一次 `run` 的聚合结果。便于上层短路 / 统计。
 #[derive(Debug, Clone, Default)]
@@ -68,5 +70,23 @@ impl HookRunResult {
             );
         }
         Some(first)
+    }
+}
+
+impl HookRunResult {
+    /// The merged answer the engine acts on. A rewrite is read only at the
+    /// events that take one.
+    pub fn verdict(self, event: HookEvent) -> HookVerdict {
+        let rewritable = matches!(event, HookEvent::PreToolUse | HookEvent::UserPromptSubmit);
+        HookVerdict {
+            blocked: self.blocked().map(|r| HookBlock {
+                message: r.message.clone(),
+            }),
+            approved: self.approved().is_some(),
+            discontinued: self.discontinued(),
+            discontinue_message: self.discontinue_message().map(str::to_string),
+            updated_input: rewritable.then(|| self.updated_input().cloned()).flatten(),
+            context: self.context_reminders(event),
+        }
     }
 }

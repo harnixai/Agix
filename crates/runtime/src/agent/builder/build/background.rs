@@ -3,9 +3,9 @@
 use super::*;
 
 pub(super) fn spawn_task_hooks(
-    hooks: &Arc<HookRunner>,
+    hooks: &Arc<dyn Hooks>,
     session_state: &Arc<session_state::SessionState>,
-    hook_ambient: &hooks::payload::Ambient,
+    hook_ambient: &HookAmbient,
     session_ended: &CancellationToken,
     task_wake: Option<mpsc::UnboundedSender<()>>,
 ) {
@@ -27,15 +27,15 @@ pub(super) fn spawn_task_hooks(
                 };
                 match event {
                     Ok(base::context::TaskEvent::Started { task }) => {
-                        if hooks.has_hooks_for(hooks::HookEvent::TaskCreated) {
-                            let input = hooks::HookInput::from_ambient(&ambient, "TaskCreated")
+                        if hooks.has_hooks_for(HookEvent::TaskCreated) {
+                            let input = HookInput::from_ambient(&ambient, "TaskCreated")
                                 .with_reason(serde_json::json!(task).to_string());
                             let _ = hooks.run(HookEvent::TaskCreated, &input, &ended).await;
                         }
                     }
                     Ok(base::context::TaskEvent::Finished { task }) => {
-                        if hooks.has_hooks_for(hooks::HookEvent::TaskCompleted) {
-                            let input = hooks::HookInput::from_ambient(&ambient, "TaskCompleted")
+                        if hooks.has_hooks_for(HookEvent::TaskCompleted) {
+                            let input = HookInput::from_ambient(&ambient, "TaskCompleted")
                                 .with_reason(serde_json::json!(task).to_string());
                             let _ = hooks.run(HookEvent::TaskCompleted, &input, &ended).await;
                         }

@@ -4,6 +4,7 @@ use super::attachments::truncate_at_char_boundary;
 use super::request::{estimate_request_overhead, pair_dangling_tool_uses, ModelRequest};
 use super::SESSION_CONTEXT_OPENING;
 use crate::agent::Agent;
+use base::interface::hooks::HookEvent;
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage, ToolDef};
 use base::interface::scene::ScenePromptContext;
 use base::prompt::PromptBlock;
@@ -525,7 +526,7 @@ impl Agent {
 
         if !instructions.is_empty() {
             let bytes = instructions.len();
-            self.fire_lifecycle_hook(hooks::HookEvent::InstructionsLoaded, |i| {
+            self.fire_lifecycle_hook(HookEvent::InstructionsLoaded, |i| {
                 i.with_reason(format!("{bytes} bytes of project instructions injected"))
             })
             .await;

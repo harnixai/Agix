@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use base::interface::elicitation::{
     ElicitKind, ElicitOutcome, ElicitRequest, Elicitation, McpElicitMode, McpElicitationAnswer,
 };
-use hooks::{HookEvent, HookRunner, McpElicitationHook};
+use base::interface::hooks::{HookAmbient, HookEvent, HookInput, Hooks};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
 
@@ -19,8 +19,8 @@ use tokio_util::sync::CancellationToken;
 /// when no such hook is configured.
 pub(crate) fn hooked(
     inner: Arc<dyn Elicitation>,
-    hooks: &Arc<HookRunner>,
-    ambient: &hooks::payload::Ambient,
+    hooks: &Arc<dyn Hooks>,
+    ambient: &HookAmbient,
     stop: &CancellationToken,
 ) -> Arc<dyn Elicitation> {
     if !hooks.has_hooks_for(HookEvent::Elicitation)
@@ -38,8 +38,8 @@ pub(crate) fn hooked(
 
 struct HookedElicitation {
     inner: Arc<dyn Elicitation>,
-    hooks: Arc<HookRunner>,
-    ambient: hooks::payload::Ambient,
+    hooks: Arc<dyn Hooks>,
+    ambient: HookAmbient,
     stop: CancellationToken,
 }
 
@@ -68,16 +68,18 @@ impl HookedElicitation {
                 tool_input["url"] = json!(url);
             }
         }
-        let asked = McpElicitationHook {
-            server,
-            tool_input,
-            tool_use_id: tool_use_id.as_deref(),
+        let input_of = |event: HookEvent| {
+            let mut input = HookInput::from_ambient(&self.ambient, event.name())
+                .with_tool(format!("mcp_elicitation_{server}"), tool_input.clone());
+            input.tool_use_id = tool_use_id.clone();
+            input
         };
+        let asked = input_of(HookEvent::Elicitation);
         let blocked = self
             .hooks
-            .run_elicitation(&self.ambient, &asked, &self.stop)
+            .run(HookEvent::Elicitation, &asked, &self.stop)
             .await
-            .blocked()
+            .blocked
             .is_some();
         let outcome = if blocked {
             Some(ElicitOutcome::answered(&McpElicitationAnswer::Decline))
@@ -92,8 +94,13 @@ impl HookedElicitation {
             McpElicitationAnswer::Accept { content } => content.as_ref(),
             _ => None,
         };
+        let mut answered = input_of(HookEvent::ElicitationResult);
+        if let Some(tool_input) = answered.tool_input.as_mut() {
+            tool_input["action"] = json!(answer.action());
+        }
+        answered.tool_result = content.cloned();
         self.hooks
-            .run_elicitation_result(&self.ambient, &asked, answer.action(), content, &self.stop)
+            .run(HookEvent::ElicitationResult, &answered, &self.stop)
             .await;
         outcome
     }

@@ -10,6 +10,7 @@ use super::tool_result::{
 };
 use base::context::Session;
 use base::event::AgentEvent;
+use base::interface::hooks::{HookEvent, HookInput, Hooks};
 use base::telemetry::TelemetrySink;
 use std::sync::Arc;
 
@@ -37,7 +38,7 @@ pub(crate) struct ToolExecCtx {
     pub telemetry: Arc<dyn TelemetrySink>,
     pub turn_id: String,
     pub cancel: tokio_util::sync::CancellationToken,
-    pub hooks: Arc<hooks::HookRunner>,
+    pub hooks: Arc<dyn Hooks>,
     /// What this round's calls asked of the turn, read once the round's
     /// results are written.
     pub round_end: Arc<RoundEnd>,
@@ -137,8 +138,8 @@ pub(crate) fn resolve_permission_response(
 /// `has_hooks_for` because this sits on the per-tool-call hot path.
 pub(super) async fn fire_ctx_lifecycle_hook(
     ctx: &ToolExecCtx,
-    event: hooks::HookEvent,
-    build: impl FnOnce(hooks::HookInput) -> hooks::HookInput,
+    event: HookEvent,
+    build: impl FnOnce(HookInput) -> HookInput,
 ) {
     fire_ctx_hook_until(ctx, event, &ctx.cancel, build).await;
 }
@@ -147,20 +148,16 @@ pub(super) async fn fire_ctx_lifecycle_hook(
 /// happened: `stop` is not the turn's, which a cancelled turn has fired.
 pub(super) async fn fire_ctx_hook_until(
     ctx: &ToolExecCtx,
-    event: hooks::HookEvent,
+    event: HookEvent,
     stop: &tokio_util::sync::CancellationToken,
-    build: impl FnOnce(hooks::HookInput) -> hooks::HookInput,
+    build: impl FnOnce(HookInput) -> HookInput,
 ) {
     if !ctx.hooks.has_hooks_for(event) {
         return;
     }
     let input = build(lifecycle_input(ctx, event));
-    let result = ctx.hooks.run(event, &input, stop).await;
-    post_context(ctx, event, &result);
-}
-
-fn post_context(ctx: &ToolExecCtx, event: hooks::HookEvent, result: &hooks::runner::HookRunResult) {
-    post_reminders(ctx, result.context_reminders(event));
+    let verdict = ctx.hooks.run(event, &input, stop).await;
+    post_reminders(ctx, verdict.context);
 }
 
 fn post_reminders(ctx: &ToolExecCtx, reminders: Vec<String>) {
@@ -169,8 +166,8 @@ fn post_reminders(ctx: &ToolExecCtx, reminders: Vec<String>) {
     }
 }
 
-pub(super) fn lifecycle_input(ctx: &ToolExecCtx, event: hooks::HookEvent) -> hooks::HookInput {
-    hooks::HookInput::lifecycle(
+pub(super) fn lifecycle_input(ctx: &ToolExecCtx, event: HookEvent) -> HookInput {
+    HookInput::lifecycle(
         format!("{event:?}"),
         ctx.session_id.clone(),
         ctx.cwd.display().to_string(),
@@ -184,11 +181,11 @@ pub(super) fn lifecycle_input(ctx: &ToolExecCtx, event: hooks::HookEvent) -> hoo
 /// The payload of `PreToolUse` / `PostToolUse` for the call `name(input)`.
 pub(super) fn tool_hook_input(
     ctx: &ToolExecCtx,
-    event: hooks::HookEvent,
+    event: HookEvent,
     name: &str,
     input: serde_json::Value,
-) -> hooks::HookInput {
-    hooks::HookInput {
+) -> HookInput {
+    HookInput {
         hook_event_name: format!("{event:?}"),
         session_id: ctx.session_id.clone(),
         cwd: ctx.cwd.display().to_string(),
@@ -208,14 +205,14 @@ pub(super) fn tool_hook_input(
 /// armed, it fires `PostToolUseFailure` in the background with the error its
 /// tool_result carries.
 struct EndsForTheHooks {
-    hooks: Arc<hooks::HookRunner>,
+    hooks: Arc<dyn Hooks>,
     turn: tokio_util::sync::CancellationToken,
-    input: Option<hooks::HookInput>,
+    input: Option<HookInput>,
 }
 
 impl EndsForTheHooks {
     fn arm(ctx: &ToolExecCtx, name: &str, input: &serde_json::Value) -> Self {
-        let event = hooks::HookEvent::PostToolUseFailure;
+        let event = HookEvent::PostToolUseFailure;
         Self {
             hooks: Arc::clone(&ctx.hooks),
             turn: ctx.cancel.clone(),
@@ -249,7 +246,7 @@ impl Drop for EndsForTheHooks {
         runtime.spawn(async move {
             let _ = hooks
                 .run(
-                    hooks::HookEvent::PostToolUseFailure,
+                    HookEvent::PostToolUseFailure,
                     &input,
                     &tokio_util::sync::CancellationToken::new(),
                 )
@@ -276,7 +273,7 @@ pub(super) async fn notify_host(ctx: &ToolExecCtx, input: &serde_json::Value) {
             turn_id: ctx.turn_id.clone(),
         });
     }
-    fire_ctx_lifecycle_hook(ctx, hooks::HookEvent::Notification, |i| {
+    fire_ctx_lifecycle_hook(ctx, HookEvent::Notification, |i| {
         i.with_tool("PushNotification", input.clone())
             .with_reason(message)
     })
@@ -649,14 +646,14 @@ async fn post_tool_use(
     if let Err(e) = &*outcome {
         let err = e.clone();
         let inp = input_for_post_hook.clone();
-        let (event, stop) = (hooks::HookEvent::PostToolUseFailure, Default::default());
+        let (event, stop) = (HookEvent::PostToolUseFailure, Default::default());
         fire_ctx_hook_until(ctx, event, &stop, |i| {
             i.with_tool(name, inp).with_reason(err)
         })
         .await;
     }
 
-    if ctx.hooks.has_hooks_for(hooks::HookEvent::PostToolUse) {
+    if ctx.hooks.has_hooks_for(HookEvent::PostToolUse) {
         let (result_json, is_error_flag) = match &outcome {
             Ok(a) => (
                 serde_json::Value::String(a.text.clone()),
@@ -664,35 +661,35 @@ async fn post_tool_use(
             ),
             Err(e) => (serde_json::Value::String(e.clone()), true),
         };
-        let post_input = hooks::HookInput {
+        let post_input = HookInput {
             tool_result: Some(result_json),
             is_error: Some(is_error_flag),
             ..tool_hook_input(
                 ctx,
-                hooks::HookEvent::PostToolUse,
+                HookEvent::PostToolUse,
                 name,
                 input_for_post_hook.clone(),
             )
         };
         // Not the turn's token: the tool already ran, and a turn cancelled
         // since still owes its hooks the news.
-        let hook_result = ctx
+        let mut hook_result = ctx
             .hooks
             .run(
-                hooks::HookEvent::PostToolUse,
+                HookEvent::PostToolUse,
                 &post_input,
                 &tokio_util::sync::CancellationToken::new(),
             )
             .await;
-        post_context(ctx, hooks::HookEvent::PostToolUse, &hook_result);
-        if let Some(response) = hook_result.blocked() {
+        post_reminders(ctx, std::mem::take(&mut hook_result.context));
+        if let Some(response) = &hook_result.blocked {
             ctx.release_read();
             *outcome = Err(format!(
                 "Denied by PostToolUse hook: {}",
                 response.message.as_deref().unwrap_or("no reason given")
             ));
         }
-        if hook_result.discontinued() {
+        if hook_result.discontinued {
             ctx.round_end.discontinue();
         }
     }
@@ -715,8 +712,8 @@ async fn fire_tool_lifecycle(
     // worktree that was never created.
     if outcome.is_ok() {
         let lifecycle_event = match name {
-            "EnterWorktree" => Some(hooks::HookEvent::WorktreeCreate),
-            "ExitWorktree" => Some(hooks::HookEvent::WorktreeRemove),
+            "EnterWorktree" => Some(HookEvent::WorktreeCreate),
+            "ExitWorktree" => Some(HookEvent::WorktreeRemove),
             _ => None,
         };
         if let Some(event) = lifecycle_event {

@@ -653,6 +653,7 @@ async fn task_created_fires_when_a_running_task_starts() {
         )))
         .model(Arc::new(DummyModel))
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
@@ -696,6 +697,7 @@ async fn task_completed_fires_when_a_running_task_ends_however_it_ends() {
         )))
         .model(Arc::new(DummyModel))
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
@@ -785,6 +787,7 @@ async fn an_async_rewake_hook_runs_again_once_a_running_task_ends() {
         )))
         .model(Arc::new(FailingModel))
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
@@ -865,6 +868,7 @@ async fn a_tool_hook_is_told_which_tool_use_it_is_about_and_the_live_mode() {
         )))
         .model(model)
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .tools(tools)
         .skip_warmup(true)
         .build()
@@ -918,6 +922,7 @@ async fn post_tool_use_hook_discontinue_ends_the_turn_early() {
         .scene(scene)
         .model(model)
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .tools(tools)
         .skip_warmup(true)
         .build()
@@ -1511,6 +1516,7 @@ async fn user_prompt_submit_hook_block_ends_the_turn_before_any_model_call() {
         .scene(scene)
         .model(model)
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
@@ -1556,6 +1562,7 @@ async fn user_prompt_submit_hook_rewrites_the_message_content() {
         .scene(scene)
         .model(model)
         .settings(Arc::new(settings))
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true)
         .build()
         .expect("build should succeed");

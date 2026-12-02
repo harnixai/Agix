@@ -107,7 +107,7 @@ impl Agent {
         self.tooling.skills().as_ref()
     }
 
-    pub fn hooks(&self) -> &HookRunner {
+    pub fn hooks(&self) -> &Arc<dyn base::interface::hooks::Hooks> {
         self.gate.hooks()
     }
 

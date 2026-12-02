@@ -10,6 +10,10 @@ use settings::Settings;
 #[allow(dead_code)]
 mod telemetry_off;
 
+#[path = "hooks/off.rs"]
+#[allow(dead_code)]
+mod hooks_off;
+
 fn loaded() -> LoadedSettings {
     LoadedSettings::new(
         Settings::defaults_for("test-model"),
@@ -109,5 +113,70 @@ fn the_built_unit_honours_what_the_missing_one_refuses() {
     assert_eq!(
         crate::modules::compiled().contains(&"telemetry"),
         cfg!(feature = "telemetry")
+    );
+}
+
+fn layered(block: serde_json::Value) -> LoadedSettings {
+    let (configured, _) = loaded().overlay(
+        block.as_object().unwrap(),
+        settings::overlay::Subject::Host,
+        &crate::settings_sections::all(),
+    );
+    configured
+}
+
+fn hooks_missing(setting: &str) -> UnitMissing {
+    UnitMissing {
+        unit: "hooks",
+        setting: setting.into(),
+    }
+}
+
+#[test]
+fn configured_hooks_fail_startup_naming_the_unit() {
+    let configured = layered(json!({"hooks": {
+        "PreToolUse": [{"type": "command", "command": "echo hi"}]
+    }}));
+    let missing = hooks_off::ignored_settings(&configured).unwrap_err();
+    assert_eq!(missing, hooks_missing("hooks"));
+    assert!(missing.to_string().contains("`hooks` unit"), "{missing}");
+}
+
+#[test]
+fn absent_or_empty_hooks_start_with_at_most_a_warning() {
+    assert_eq!(hooks_off::ignored_settings(&loaded()), Ok(vec![]));
+    let empty = layered(json!({"hooks": {"PreToolUse": []}}));
+    assert_eq!(hooks_off::ignored_settings(&empty), Ok(vec!["hooks"]));
+}
+
+#[test]
+fn a_write_that_would_configure_hooks_is_refused_and_removing_them_is_not() {
+    let hook = json!([{"type": "command", "command": "echo hi"}]);
+    assert_eq!(
+        hooks_off::check_write("hooks.PreToolUse", &hook),
+        Err(hooks_missing("hooks.PreToolUse"))
+    );
+    assert_eq!(
+        hooks_off::check_write("hooks", &json!({})),
+        Err(hooks_missing("hooks"))
+    );
+    assert_eq!(hooks_off::check_write("hooks", &json!(null)), Ok(()));
+    assert_eq!(hooks_off::check_write("hookshot", &hook), Ok(()));
+}
+
+#[test]
+fn the_built_hooks_unit_honours_what_the_missing_one_refuses() {
+    let configured = layered(json!({"hooks": {
+        "Stop": [{"type": "command", "command": "echo hi"}]
+    }}));
+    assert_eq!(
+        hooks::ignored_settings(&configured).is_ok(),
+        cfg!(feature = "hooks")
+    );
+    assert_eq!(refuse_unbuilt(&configured).is_ok(), cfg!(feature = "hooks"));
+    assert_eq!(compiled().contains(&"hooks"), cfg!(feature = "hooks"));
+    assert_eq!(
+        crate::modules::compiled().contains(&"hooks"),
+        cfg!(feature = "hooks")
     );
 }

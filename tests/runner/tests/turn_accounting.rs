@@ -78,6 +78,7 @@ async fn one_turn_of_two_calls() -> Ran {
 
     let (telemetry_tx, mut telemetry_rx) = tokio::sync::mpsc::channel(64);
     let (mut agent, mut event_rx, input_tx) = Builder::new()
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .scene(Arc::new(scene::harnix::spec()))
         .model(model)
         .tools(registry)

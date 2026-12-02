@@ -5,6 +5,7 @@ use super::TurnLoopState;
 use crate::agent::Agent;
 use crate::turn::process::hook_permission_mode;
 use base::context::Session;
+use base::interface::hooks::{HookEvent, HookInput};
 use base::interface::model::MessageRole;
 use base::interface::model::ModelContentBlock;
 use base::interface::model::ModelMessage;
@@ -52,10 +53,10 @@ impl Agent {
         state: &mut TurnLoopState,
         cancel: &CancellationToken,
     ) -> Option<ControlFlow<StopReason>> {
-        if !self.gate.hooks().has_hooks_for(hooks::HookEvent::Stop) {
+        if !self.gate.hooks().has_hooks_for(HookEvent::Stop) {
             return None;
         }
-        let stop_hook_input = hooks::HookInput {
+        let stop_hook_input = HookInput {
             hook_event_name: "Stop".into(),
             session_id: self.session.session_id.to_string(),
             cwd: self.session_config.working_dir().display().to_string(),
@@ -68,21 +69,21 @@ impl Agent {
         let hook_result = self
             .gate
             .hooks()
-            .run(hooks::HookEvent::Stop, &stop_hook_input, cancel)
+            .run(HookEvent::Stop, &stop_hook_input, cancel)
             .await;
-        if hook_result.discontinued() {
+        if hook_result.discontinued {
             tracing::info!("Stop hook discontinued the turn");
             // `StopFailure` is for exactly this: `Stop` fired but the turn
             // did not finish normally.
-            self.fire_lifecycle_hook(hooks::HookEvent::StopFailure, |i| {
+            self.fire_lifecycle_hook(HookEvent::StopFailure, |i| {
                 i.with_reason("turn discontinued by a Stop hook")
             })
             .await;
             return Some(ControlFlow::Break(StopReason::StopHookDiscontinued(
-                hook_result.discontinue_message().map(str::to_string),
+                hook_result.discontinue_message,
             )));
         }
-        if let Some(blocked) = hook_result.blocked() {
+        if let Some(blocked) = hook_result.blocked {
             let reason = blocked
                 .message
                 .as_deref()

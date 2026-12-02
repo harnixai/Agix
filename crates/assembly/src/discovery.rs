@@ -269,7 +269,6 @@ pub const CAPABILITIES: &[&str] = &[
     "host_tool_progress",
     "host_tool_provider",
     "host_tool_permit",
-    "host_hooks",
     "provider_tiers",
     "host_call_context",
     "config_explain",
@@ -288,6 +287,9 @@ pub const EMBEDDER_CAPABILITIES: &[&str] = &["host_exec", "exec_readable"];
 /// [`CAPABILITIES`], plus those of the modules this build carries.
 pub fn capabilities() -> Vec<&'static str> {
     let mut out = CAPABILITIES.to_vec();
+    if cfg!(feature = "hooks") {
+        out.push("host_hooks");
+    }
     if cfg!(feature = "agents") {
         out.push("host_agents");
         out.push("subagent_provider");

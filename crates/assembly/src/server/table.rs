@@ -231,6 +231,8 @@ mod tests {
                 "telemetry",
                 cfg!(feature = "telemetry"),
             ),
+            ("daemon.setHooks", "hooks", cfg!(feature = "hooks")),
+            ("session.respondHook", "hooks", cfg!(feature = "hooks")),
         ];
         for (name, unit, compiled) in units {
             let info = methods()

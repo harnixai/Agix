@@ -5,6 +5,7 @@ use super::{holds_session_context, CompactSummary, CompactTrigger, NotCompacted,
 use crate::agent::Agent;
 use base::context::Session;
 use base::event::AgentEvent;
+use base::interface::hooks::{HookEvent, HookInput};
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -607,17 +608,13 @@ impl Agent {
             tokens_after,
             ..
         } = *summary;
-        if self
-            .gate
-            .hooks()
-            .has_hooks_for(hooks::config::HookEvent::PostCompact)
-        {
+        if self.gate.hooks().has_hooks_for(HookEvent::PostCompact) {
             let _ = self
                 .gate
                 .hooks()
                 .run(
-                    hooks::config::HookEvent::PostCompact,
-                    &hooks::HookInput {
+                    HookEvent::PostCompact,
+                    &HookInput {
                         hook_event_name: "PostCompact".into(),
                         session_id: self.session.session_id.clone(),
                         cwd: self.session_config.working_dir().display().to_string(),
@@ -646,19 +643,15 @@ impl Agent {
         trigger: CompactTrigger,
         stop: &CancellationToken,
     ) -> bool {
-        if !self
-            .gate
-            .hooks()
-            .has_hooks_for(hooks::config::HookEvent::PreCompact)
-        {
+        if !self.gate.hooks().has_hooks_for(HookEvent::PreCompact) {
             return true;
         }
         let hook_result = self
             .gate
             .hooks()
             .run(
-                hooks::config::HookEvent::PreCompact,
-                &hooks::HookInput {
+                HookEvent::PreCompact,
+                &HookInput {
                     hook_event_name: "PreCompact".into(),
                     session_id: self.session.session_id.clone(),
                     cwd: self.session_config.working_dir().display().to_string(),
@@ -681,11 +674,11 @@ impl Agent {
                 stop,
             )
             .await;
-        if hook_result.discontinued() {
+        if hook_result.discontinued {
             tracing::info!("PreCompact hook discontinued — skipping compaction");
             return false;
         }
-        if hook_result.blocked().is_some() {
+        if hook_result.blocked.is_some() {
             tracing::info!("PreCompact hook blocked — skipping compaction");
             return false;
         }

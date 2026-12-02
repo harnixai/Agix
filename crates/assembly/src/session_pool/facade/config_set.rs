@@ -25,6 +25,10 @@ impl SessionPool {
                 change.changes.len()
             )));
         }
+        crate::units::check_write(&change.changes).map_err(|missing| PoolError::UnitNotBuilt {
+            unit: missing.unit,
+            field: missing.setting,
+        })?;
         let (ops, mut rejected) = changes_to_ops(change.tier, change.changes);
         let refused_already = !rejected.is_empty();
         let touches_connections = ops.iter().any(|op| {

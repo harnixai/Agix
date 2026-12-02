@@ -25,12 +25,6 @@ const FIRE_CALLS: &[&str] = &[
     "fire_subagent_hook",
 ];
 
-/// Wrappers that fire one fixed event without naming it.
-const WRAPPER_DISPATCH: &[(&str, &str)] = &[
-    ("run_elicitation", "Elicitation"),
-    ("run_elicitation_result", "ElicitationResult"),
-];
-
 /// Events chosen in one place and passed to a fire call from another: the
 /// variant, the file that names it, why the fire call cannot.
 const INDIRECT_FIRES: &[(&str, &str, &str)] = &[
@@ -58,7 +52,7 @@ const WIRING_CHECKS: &[(&str, &str)] = &[
     ("tools", "register_web_search"),
     ("tools", "register_cron_tools"),
     ("tools", "register_worktree_tools"),
-    ("hooks", "enable_file_watching"),
+    ("hooks", "start_watching"),
     ("script-host", "bind_into"),
     ("script-host", "bind_lenient"),
 ];
@@ -119,9 +113,6 @@ fn events_fired_in(f: &SourceFile) -> Vec<String> {
                 found.visit_expr(arg);
             }
             out.extend(found.0);
-        }
-        if let Some((_, event)) = WRAPPER_DISPATCH.iter().find(|(w, _)| *w == name) {
-            out.push(event.to_string());
         }
     }
     out
@@ -200,11 +191,11 @@ fn unwired_events_const_matches_what_the_engine_actually_fires() {
 fn is_wired_agrees_with_the_const() {
     for &event in hooks::UNWIRED_EVENTS {
         assert!(
-            !event.is_wired(),
+            !hooks::is_wired(event),
             "{event:?} is in UNWIRED_EVENTS but reports wired"
         );
     }
-    assert!(hooks::HookEvent::PreToolUse.is_wired());
+    assert!(hooks::is_wired(hooks::HookEvent::PreToolUse));
 }
 
 #[test]
@@ -321,22 +312,13 @@ fn a_fire_call_is_told_from_a_question_about_the_event() {
             runner.run(HookEvent::StopFailure, ());
             if runner.has_hooks_for(HookEvent::Stop) {}
             fire_lifecycle_hook(hooks::config::HookEvent::TurnStart, |i| i);
-            runner.run_elicitation(&a, &b, &c);
             tokio::select! { _ = runner.run(HookEvent::PostToolUseFailure, ()) => {} }
         }
     "#;
     let f = guards::source::standalone("fixture.rs", src.to_string()).expect("parses");
     let mut fired = events_fired_in(&f);
     fired.sort();
-    assert_eq!(
-        fired,
-        [
-            "Elicitation",
-            "PostToolUseFailure",
-            "StopFailure",
-            "TurnStart"
-        ]
-    );
+    assert_eq!(fired, ["PostToolUseFailure", "StopFailure", "TurnStart"]);
 }
 
 /// File, why a `model_for(..)` result there needs no wrapping of its own.

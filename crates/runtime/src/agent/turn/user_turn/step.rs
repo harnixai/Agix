@@ -11,6 +11,7 @@ use crate::turn::tool_result::PendingToolImage;
 use crate::turn::TurnError;
 use base::context::Session;
 use base::event::AgentEvent;
+use base::interface::hooks::HookEvent;
 use base::interface::model::MessageRole;
 use base::interface::model::ModelContentBlock;
 use base::interface::model::ModelMessage;
@@ -428,7 +429,7 @@ impl Agent {
         {
             let sr = call.result.stop_reason.clone();
             let out_tokens = call.result.usage.output_tokens;
-            self.fire_turn_hook(hooks::HookEvent::PostSampling, cancel, |i| {
+            self.fire_turn_hook(HookEvent::PostSampling, cancel, |i| {
                 i.with_reason(format!(
                     "model response complete (stop_reason={sr}, output_tokens={out_tokens})"
                 ))

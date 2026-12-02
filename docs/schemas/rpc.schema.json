@@ -11130,6 +11130,7 @@
       }
     },
     "daemon.setHooks": {
+      "module": "hooks",
       "params": {
         "$ref": "#/$defs/SetHooksParams"
       },
@@ -11752,6 +11753,7 @@
       }
     },
     "session.respondHook": {
+      "module": "hooks",
       "params": {
         "$ref": "#/$defs/RespondHookParams"
       },

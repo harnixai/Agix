@@ -295,7 +295,7 @@ impl SessionPool {
         if tokio::time::timeout_at(deadline, all).await.is_err() {
             warn!("some sessions did not stop within the grace period");
         }
-        self.factory.background_hooks().drain(deadline).await;
+        self.factory.hooks().drain(deadline).await;
         futures::future::join_all(
             ledgers
                 .iter()

@@ -2,77 +2,67 @@
 
 use super::*;
 
-#[test]
-fn build_hook_runner_defaults_to_empty_without_hooks_config() {
-    let settings = test_settings();
-    let model: Arc<dyn Model> = Arc::new(DummyModel);
-    let runner = build_hook_runner(
-        &settings::SessionConfig::of(Arc::new(settings)),
-        model,
-        Arc::new(crate::module::LateDelegator::default()),
-        None,
-        hooks::HookExec::nowhere(),
-    );
-    assert!(runner.is_empty());
+fn hooked_settings(hooks: serde_json::Value) -> settings::LoadedSettings {
+    let mut settings = test_settings();
+    settings.values.hooks = Some(hooks);
+    settings
+}
+
+fn build_on(settings: settings::LoadedSettings, factory: bool) -> Result<Agent, EngineError> {
+    let mut builder = Builder::new()
+        .scene(Arc::new(scene::code::spec(
+            scene::code::Interaction::Interactive,
+        )))
+        .model(Arc::new(DummyModel) as Arc<dyn Model>)
+        .settings(Arc::new(settings))
+        .skip_warmup(true);
+    if factory {
+        builder = builder.hooks_factory(Arc::new(hooks::Factory::default()));
+    }
+    builder.build().map(|(agent, _, _)| agent)
 }
 
 #[test]
-fn build_hook_runner_parses_hooks_config_into_real_hooks() {
-    let mut settings = test_settings();
-    settings.values.hooks = Some(serde_json::json!({
-        "PreToolUse": [
-            { "type": "command", "command": "echo hi" }
-        ]
+fn build_refuses_settings_that_configure_hooks_when_no_implementation_is_given() {
+    let configured = hooked_settings(serde_json::json!({
+        "PreToolUse": [{ "type": "command", "command": "echo hi" }]
     }));
-    let model: Arc<dyn Model> = Arc::new(DummyModel);
-    let runner = build_hook_runner(
-        &settings::SessionConfig::of(Arc::new(settings)),
-        model,
-        Arc::new(crate::module::LateDelegator::default()),
-        None,
-        hooks::HookExec::nowhere(),
+    let refused = build_on(configured, false)
+        .err()
+        .expect("build must refuse");
+    assert!(refused.to_string().contains("`hooks`"), "{refused}");
+
+    let nothing_asked = hooked_settings(serde_json::json!({ "PreToolUse": [] }));
+    let agent = build_on(nothing_asked, false).expect("an empty section asks for nothing");
+    assert!(!agent.hooks().has_hooks_for(HookEvent::PreToolUse));
+}
+
+#[tokio::test]
+async fn a_session_without_hooks_runs_a_turn_on_no_hooks() {
+    let events = super::events_and_steering::run_one_turn_with_sinks(Vec::new()).await;
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, AgentEvent::TurnComplete { .. })),
+        "{events:?}"
     );
-    assert!(!runner.is_empty());
-    assert!(runner.has_hooks_for(hooks::HookEvent::PreToolUse));
 }
 
 #[test]
-fn a_config_change_hook_is_an_unknown_event_and_the_rest_still_run() {
-    let mut settings = test_settings();
-    settings.values.hooks = Some(serde_json::json!({
-        "ConfigChange": [
-            { "type": "command", "command": "echo reconfigured" }
-        ],
-        "PreToolUse": [
-            { "type": "command", "command": "echo hi" }
-        ]
+fn the_factory_builds_the_hooks_the_settings_configure() {
+    let agent = build_on(test_settings(), true).unwrap();
+    assert!(!agent.hooks().has_hooks_for(HookEvent::PreToolUse));
+
+    let configured = hooked_settings(serde_json::json!({
+        "ConfigChange": [{ "type": "command", "command": "echo reconfigured" }],
+        "PreToolUse": [{ "type": "command", "command": "echo hi" }]
     }));
-    let model: Arc<dyn Model> = Arc::new(DummyModel);
-    let runner = build_hook_runner(
-        &settings::SessionConfig::of(Arc::new(settings)),
-        model,
-        Arc::new(crate::module::LateDelegator::default()),
-        None,
-        hooks::HookExec::nowhere(),
-    );
-    assert!(runner.has_hooks_for(hooks::HookEvent::PreToolUse));
-    assert_eq!(runner.settings().len(), 1);
-}
+    let agent = build_on(configured, true).unwrap();
+    assert!(agent.hooks().has_hooks_for(HookEvent::PreToolUse));
 
-#[test]
-fn build_hook_runner_degrades_to_empty_on_malformed_hooks_config() {
-    let mut settings = test_settings();
-    // Wrong shape: hooks value must be a map of event -> Vec<HookConfig>.
-    settings.values.hooks = Some(serde_json::json!("not-a-hooks-map"));
-    let model: Arc<dyn Model> = Arc::new(DummyModel);
-    let runner = build_hook_runner(
-        &settings::SessionConfig::of(Arc::new(settings)),
-        model,
-        Arc::new(crate::module::LateDelegator::default()),
-        None,
-        hooks::HookExec::nowhere(),
-    );
-    assert!(runner.is_empty());
+    let malformed = hooked_settings(serde_json::json!("not-a-hooks-map"));
+    let agent = build_on(malformed, true).expect("a malformed section degrades to no hooks");
+    assert!(!agent.hooks().has_hooks_for(HookEvent::PreToolUse));
 }
 
 /// `Builder::build()` enables file watching, so a configured
@@ -90,7 +80,7 @@ async fn build_starts_file_watching_for_the_instruction_file_when_a_hook_wants_i
     }
 
     #[async_trait::async_trait]
-    impl hooks::runner::PromptHookExecutor for RecordingPromptExecutor {
+    impl base::interface::hooks::PromptHookExecutor for RecordingPromptExecutor {
         async fn execute(
             &self,
             _prompt: &str,
@@ -131,7 +121,7 @@ async fn build_starts_file_watching_for_the_instruction_file_when_a_hook_wants_i
         .scene(scene)
         .model(model)
         .settings(Arc::new(test_settings()))
-        .hooks(runner)
+        .hooks(Arc::new(hooks::Shared(runner)))
         .instruction(instruction_path.clone())
         .skip_warmup(true)
         .build()

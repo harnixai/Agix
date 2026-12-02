@@ -146,8 +146,8 @@ const OWN: &[(&str, &str)] = &[
 /// Not given to a delegate.
 const NOT_FOR_DELEGATES: &[(&str, &str)] = &[
     (
-        "host_hooks",
-        "a delegate shares its root's hook runner, which asks the host connections and routes the \
+        "hooks_factory",
+        "a delegate shares its root's hooks, which ask the host connections and route the \
          delegate's calls by its session",
     ),
     (
@@ -170,10 +170,6 @@ const NOT_FOR_DELEGATES: &[(&str, &str)] = &[
     (
         "run_slots",
         "only the root conversation writes programs; one run inside a delegate takes no slot",
-    ),
-    (
-        "wake_rx",
-        "the tree's wake channel is wired on the root's runner",
     ),
     (
         "elicitation",
@@ -210,10 +206,6 @@ const NOT_FOR_DELEGATES: &[(&str, &str)] = &[
         "a host drives the root's goal rounds",
     ),
     ("process_groups", "already in the inherited exec providers"),
-    (
-        "background_hooks",
-        "set on the root's own runner, which its delegates are handed",
-    ),
 ];
 
 fn struct_fields(file: &str, name: &str) -> BTreeSet<String> {

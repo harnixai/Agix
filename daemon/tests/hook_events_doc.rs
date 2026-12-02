@@ -49,7 +49,7 @@ fn the_event_table_matches_the_catalog() {
 /// failing to compile.
 #[test]
 fn the_catalog_lists_every_variant_in_declaration_order() {
-    let declared = guards::scan::enum_variants(guards::ws(), "hooks", "HookEvent");
+    let declared = guards::scan::enum_variants(guards::ws(), "base", "HookEvent");
     let listed: Vec<String> = hooks::HookEvent::ALL.iter().map(|e| e.name()).collect();
     assert_eq!(listed, declared);
 }

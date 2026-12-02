@@ -28,7 +28,7 @@ impl Builder {
         let mut plugins = self.register_plugins(&session, &r.settings, &r.scene)?;
         let (config, exec) =
             self.config_and_exec(&r.session_config, &r.scene, session.session_id_str())?;
-        let mut hooks = self.wire_hooks(&r, &session, &exec);
+        let mut hooks = self.wire_hooks(&r, &session, &exec)?;
         let skill_catalog = crate::module::LateSkillCatalog::default();
 
         let state = self.wire_session_state(

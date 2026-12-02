@@ -26,7 +26,7 @@ permissions   = { workspace = true }
 libc          = { workspace = true }
 scene         = { workspace = true }
 history       = { workspace = true }
-hooks         = { workspace = true }
+hooks         = { workspace = true, optional = true }
 packages      = { workspace = true, optional = true }
 script-host   = { workspace = true, optional = true }
 skills        = { workspace = true, optional = true }
@@ -84,7 +84,7 @@ rpc-schema = []
 #
 #     cargo build -p agixd                                          # QuickJS + packages
 #     cargo build -p agixd --no-default-features --features full    # neither
-default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry"]
+default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "hooks"]
 
 # The modules a session can be assembled with; see `modules.rs`.
 mcp = ["dep:mcp"]
@@ -128,6 +128,10 @@ history-archive = ["dep:zip"]
 # Telemetry events, session recording and replay, startup timing, and
 # `session.calls` / `call` / `callBlob` / `rerunCall`; see `units/`.
 telemetry = ["dep:telemetry"]
+# Lifecycle hooks: the settings' `hooks`, the four executors, the
+# `FileChanged` watcher, the hooks host connections register, and
+# `daemon.setHooks` / `session.respondHook`; see `units/`.
+hooks = ["dep:hooks"]
 
 # ── Everything else ─────────────────────────────────────────────────────
 

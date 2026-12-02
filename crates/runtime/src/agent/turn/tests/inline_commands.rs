@@ -37,13 +37,13 @@ fn turn_in(cwd: &std::path::Path, rules: Vec<PermissionRule>, with_bash: bool) -
         telemetry: Arc::new(base::telemetry::NoTelemetry),
         turn_id: "test-turn".into(),
         cancel: tokio_util::sync::CancellationToken::new(),
-        hooks: Arc::new(hooks::HookRunner::new(
+        hooks: Arc::new(hooks::Shared(Arc::new(hooks::HookRunner::new(
             Default::default(),
             hooks::HookExec {
                 process: exec.process.clone(),
                 network: exec.network.clone(),
             },
-        )),
+        )))),
         round_end: Arc::default(),
         engine_git: Arc::new(config.sandbox.engine_git(&exec, config.project_trust, None)),
         exec,

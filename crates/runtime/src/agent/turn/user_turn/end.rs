@@ -4,6 +4,7 @@ use super::TurnLoopState;
 use crate::agent::Agent;
 use crate::turn::recall::Extraction;
 use crate::turn::TurnOutcome;
+use base::interface::hooks::HookEvent;
 use base::interface::model::MessageRole;
 use base::interface::model::ModelContentBlock;
 use base::interface::model::ModelMessage;
@@ -99,7 +100,7 @@ impl Agent {
             state.tool_calls,
             state.started,
         );
-        self.fire_lifecycle_hook(hooks::HookEvent::TurnComplete, |i| {
+        self.fire_lifecycle_hook(HookEvent::TurnComplete, |i| {
             i.with_turn_id(self.current_turn_id.clone())
                 .with_stop_reason(stop_reason)
         })

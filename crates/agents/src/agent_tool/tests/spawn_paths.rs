@@ -371,6 +371,7 @@ async fn a_fail_closed_agent_hook_does_not_block_its_own_agents_tools() {
             runtime::hook_executors::DelegatorHookExecutor::new(late.clone(), dir.clone()),
         )),
     );
+    let runner: Arc<dyn base::interface::hooks::Hooks> = Arc::new(hooks::Shared(runner));
     let agent_tool = TestParent {
         hooks: Arc::downgrade(&runner),
         permission: Some(PermissionSet::of(Arc::new(

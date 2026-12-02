@@ -8,6 +8,7 @@ use crate::turn::prompt::user_text_fingerprint;
 use crate::turn::TurnOutcome;
 use base::context::Session;
 use base::event::AgentEvent;
+use base::interface::hooks::HookEvent;
 use base::interface::model::MessageRole;
 use base::interface::model::ModelContentBlock;
 use base::interface::model::ModelMessage;
@@ -47,7 +48,7 @@ impl Agent {
 
         // After UserPromptSubmit, so the hook sees the message that will be
         // processed. Notification only: the response is discarded.
-        self.fire_turn_hook(hooks::HookEvent::TurnStart, cancel, |input| {
+        self.fire_turn_hook(HookEvent::TurnStart, cancel, |input| {
             input.with_turn_id(self.current_turn_id.clone())
         })
         .await;

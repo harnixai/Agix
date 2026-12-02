@@ -2,8 +2,7 @@
 //! 宿主工具调用的进度。连接断开时的清扫在 `drop_watcher`。
 
 use crate::session_pool::api::{
-    HookAnswer, HooksSet, HostHookOnError, HostHookOption, HostHookSet, HostToolOption,
-    HostToolsSet, RefusedEntry,
+    HookAnswer, HooksSet, HostHookOption, HostHookSet, HostToolOption, HostToolsSet, RefusedEntry,
 };
 use crate::session_pool::parts::hosts::{HookEntry, MAX_HOOKS_PER_HOST, MAX_TOOLS_PER_HOST};
 use crate::session_pool::*;
@@ -143,6 +142,7 @@ impl SessionPool {
         watcher: Arc<dyn SessionWatcher>,
         entries: Vec<Value>,
     ) -> Result<HooksSet, PoolError> {
+        crate::units::hooks::serves("daemon.setHooks")?;
         let mut refusals = Vec::new();
         let mut taken = Vec::new();
         for (index, entry) in entries.iter().enumerate() {
@@ -191,6 +191,7 @@ impl SessionPool {
         call_id: String,
         answer: HookAnswer,
     ) -> Result<(), PoolError> {
+        crate::units::hooks::serves("session.respondHook")?;
         let input_tx = self
             .answerable(session_id, &call_id, AskKind::HookCall, from)
             .await?;
@@ -260,7 +261,7 @@ fn hook_entry(index: usize, hook: &HostHookOption) -> Result<HookEntry, (&'stati
     }
     let mut events = Vec::new();
     for name in &hook.events {
-        let event = hooks::HOSTED_EVENTS
+        let event = crate::units::hooks::HOSTED_EVENTS
             .iter()
             .find(|e| e.name() == *name)
             .ok_or_else(|| {
@@ -268,7 +269,7 @@ fn hook_entry(index: usize, hook: &HostHookOption) -> Result<HookEntry, (&'stati
                     "events",
                     format!(
                         "`{name}` is not an event a host connection may hook; those are {}",
-                        hooks::HOSTED_EVENTS
+                        crate::units::hooks::HOSTED_EVENTS
                             .iter()
                             .map(|e| e.name())
                             .collect::<Vec<_>>()
@@ -310,9 +311,6 @@ fn hook_entry(index: usize, hook: &HostHookOption) -> Result<HookEntry, (&'stati
             tools
         },
         timeout: std::time::Duration::from_millis(hook.timeout_ms),
-        on_error: match hook.on_error {
-            HostHookOnError::Allow => hooks::OnError::Allow,
-            HostHookOnError::Block => hooks::OnError::Block,
-        },
+        on_error: hook.on_error,
     })
 }

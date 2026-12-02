@@ -35,6 +35,7 @@ use base::interface::exec::{
     Network, Origin, ProcessSpec, Sandbox, SandboxPolicy,
 };
 use base::interface::health::{CheckResult, HealthCheck, HealthChecks, HealthStatus};
+use base::interface::hooks::{HookEvent, HookInput, PromptHookExecutor};
 use base::interface::host_call::{HostCall, HostCallEnd, HostCalls, HostReply, HostToolDecl};
 use base::interface::instruction_provider::RuleProvider;
 use base::interface::instruction_provider::{InstructionDoc, InstructionProvider};
@@ -75,8 +76,7 @@ use base::tool::{Disposer, InMemoryToolRegistry, Tool};
 use compaction::compact::{CompactError, CompactResult, Compactor};
 use compaction::trim::{StaleTrim, StaleTrimInput};
 use history::store::{HistoryStore, InMemoryHistoryStore};
-use hooks::runner::PromptHookExecutor;
-use hooks::{HookEvent, HookInput, HookRunner, HostHook, HostHookSource};
+use hooks::{HookRunner, HostHook, HostHookSource};
 use memory::MemoryStore;
 use runtime::agent::{Builder, HostContracts, InputMessage};
 use runtime::module::{Module, ModuleError, SessionContext};
@@ -508,14 +508,18 @@ const PROBES: &[Probe] = &[
         id: "hooks",
         builder: "hooks",
         plan: Plan::Answer,
-        install: |b, p| b.hooks(p.hook_runner.clone()),
+        install: |b, p| b.hooks(Arc::new(hooks::Shared(p.hook_runner.clone()))),
         used: |p, _| p.seen.was_hit("hooks"),
     },
     Probe {
         id: "hooks.host",
-        builder: "host_hooks",
+        builder: "hooks_factory",
         plan: Plan::Answer,
-        install: |b, p| b.host_hooks(Arc::new(AsksHostHooks(p.seen.clone()))),
+        install: |b, p| {
+            b.hooks_factory(Arc::new(
+                hooks::Factory::default().with_hosts(Arc::new(AsksHostHooks(p.seen.clone()))),
+            ))
+        },
         used: |p, _| p.seen.was_hit("hooks.host"),
     },
 ];

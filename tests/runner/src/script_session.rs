@@ -341,6 +341,7 @@ pub async fn drive(root: &Path, session: Session) -> Ran {
         ))
     });
     let mut builder = Builder::new()
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .scene(scene)
         .module(Arc::new(agents::AgentsModule::new()))
         .module(Arc::new(skills::SkillsModule::new()))

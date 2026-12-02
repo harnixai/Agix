@@ -3,8 +3,8 @@
 use crate::agent::{PendingPermissions, PermissionDecision};
 use crate::elicitation::{PendingMcpAnswers, PendingQuestions};
 use base::interface::elicitation::Elicitation;
+use base::interface::hooks::Hooks;
 use base::interface::permission::PermissionSet;
-use hooks::HookRunner;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
@@ -20,7 +20,7 @@ pub(crate) struct Gate {
     /// Atomic and shared because the input demultiplexer resolves permission
     /// responses off the turn's thread, with no `&mut self`.
     permission_denial_count: Arc<AtomicU32>,
-    hooks: Arc<HookRunner>,
+    hooks: Arc<dyn Hooks>,
     turn_starts: Arc<Vec<crate::plugin::TurnStart>>,
     /// Set before the turn begins and taken once its prompt has been screened;
     /// a turn a hook blocks leaves them for the next one.
@@ -42,7 +42,7 @@ impl Gate {
         pending_permissions: PendingPermissions,
         pending_questions: PendingQuestions,
         pending_mcp: PendingMcpAnswers,
-        hooks: Arc<HookRunner>,
+        hooks: Arc<dyn Hooks>,
         turn_starts: Vec<crate::plugin::TurnStart>,
     ) -> Self {
         Self {
@@ -67,7 +67,7 @@ impl Gate {
         &mut self.permission
     }
 
-    pub(crate) fn hooks(&self) -> &Arc<HookRunner> {
+    pub(crate) fn hooks(&self) -> &Arc<dyn Hooks> {
         &self.hooks
     }
 

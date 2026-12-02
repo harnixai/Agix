@@ -9,6 +9,7 @@
 
 use super::tool_exec::{fire_ctx_lifecycle_hook, ToolExecCtx};
 use base::event::AgentEvent;
+use base::interface::hooks::HookEvent;
 use base::interface::permission::Attendance;
 use base::interface::tool_middleware::ToolOutcome;
 use base::tool::ToolContext;
@@ -170,7 +171,7 @@ async fn notify(ctx: &ToolExecCtx, name: &str, input: &serde_json::Value, line: 
             turn_id: ctx.turn_id.clone(),
         });
     }
-    fire_ctx_lifecycle_hook(ctx, hooks::HookEvent::Notification, |i| {
+    fire_ctx_lifecycle_hook(ctx, HookEvent::Notification, |i| {
         i.with_tool(name, input.clone()).with_reason(line)
     })
     .await;

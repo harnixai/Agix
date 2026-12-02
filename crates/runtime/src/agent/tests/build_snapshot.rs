@@ -289,7 +289,9 @@ async fn build_matches_the_golden_snapshot() {
 
     {
         let seen = fresh();
-        let runner = Arc::new(local_hook_runner(Default::default()));
+        let runner: Arc<dyn base::interface::hooks::Hooks> = Arc::new(hooks::Shared(Arc::new(
+            local_hook_runner(Default::default()),
+        )));
         let builder = builder_for(
             scene_deferring("delegate", &[]),
             template_of(vec![Arc::new(Named("Early"))]),
@@ -304,7 +306,7 @@ async fn build_matches_the_golden_snapshot() {
         writeln!(
             body,
             "hooks_are_the_callers: {}",
-            std::ptr::eq(agent.hooks(), runner.as_ref())
+            Arc::ptr_eq(agent.hooks(), &runner)
         )
         .unwrap();
         section("depth 1 with hooks from outside", body);

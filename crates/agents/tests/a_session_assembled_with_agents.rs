@@ -67,6 +67,7 @@ fn build(settings: settings::LoadedSettings, depth: u32, with_agents: bool) -> A
             t
         })
         .agent_depth(depth)
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .skip_warmup(true);
     if with_agents {
         builder = builder.module(Arc::new(AgentsModule::new()));

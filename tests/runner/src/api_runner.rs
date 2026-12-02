@@ -290,6 +290,7 @@ async fn build_agent(
         ));
 
     let mut builder = Builder::new()
+        .hooks_factory(Arc::new(hooks::Factory::default()))
         .environment(environment)
         .scene(config.scene.clone())
         .model(recorder_model)

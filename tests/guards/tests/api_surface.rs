@@ -389,6 +389,10 @@ const CLOSED_ENUMS: &[(&str, &str)] = &[
     ),
     ("AgentEvent", PROJECTED),
     (
+        "AgentHookError",
+        "how an agent hook ended; the hooks runner turns every variant into the hook's outcome",
+    ),
+    (
         "ApiType",
         "picks the wire protocol; the model adapters and the recorder match it exhaustively",
     ),
@@ -431,6 +435,10 @@ const CLOSED_ENUMS: &[(&str, &str)] = &[
     (
         "HeldRead",
         "how much of a file the model still holds; Read's repeat note matches it, and a new kind needs its own wording",
+    ),
+    (
+        "HookEvent",
+        "`hooks::catalog::spec` matches it exhaustively, so a new event does not build until it has a row",
     ),
     ("ImageSource", PROTOCOL),
     (

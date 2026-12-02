@@ -5,8 +5,8 @@ use super::*;
 pub(super) struct ModuleInputs<'a> {
     pub(super) resolved: &'a Resolved,
     pub(super) config: &'a Arc<base::context::EngineConfig>,
-    pub(super) hooks: &'a Arc<HookRunner>,
-    pub(super) ambient: &'a hooks::payload::Ambient,
+    pub(super) hooks: &'a Arc<dyn Hooks>,
+    pub(super) ambient: &'a HookAmbient,
     pub(super) events: &'a EventWiring,
     pub(super) session: &'a Transcript,
     pub(super) session_state: &'a Arc<session_state::SessionState>,
