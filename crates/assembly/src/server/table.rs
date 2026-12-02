@@ -37,6 +37,13 @@ macro_rules! rpc_methods {
             },
         )*];
 
+        const _: () = {
+            $({
+                #[allow(dead_code)]
+                fn _types(_: Option<$params>, _: Option<$result>) {}
+            })*
+        };
+
         #[allow(unused_variables)]
         pub(in crate::server) async fn dispatch(
             server: &crate::server::DaemonServer,
@@ -121,7 +128,7 @@ macro_rules! namespaces {
         ) -> Option<Result<Value, RpcError>> {
             $(
                 if super::methods::$ns::METHODS.iter().any(|m| m.name == cx.method) {
-                    return super::methods::$ns::dispatch(server, cx, params).await;
+                    return Box::pin(super::methods::$ns::dispatch(server, cx, params)).await;
                 }
             )*
             None
@@ -184,6 +191,50 @@ impl DaemonServer {
                 result: None,
                 error: Some(error),
             },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::methods;
+
+    #[test]
+    fn a_method_of_an_optional_unit_names_its_unit_and_follows_its_feature() {
+        let units = [
+            ("schedule.create", "schedule", cfg!(feature = "schedule")),
+            ("config.get", "admin-rpc", cfg!(feature = "admin-rpc")),
+            ("project.status", "admin-rpc", cfg!(feature = "admin-rpc")),
+            ("import.list", "admin-rpc", cfg!(feature = "admin-rpc")),
+            ("scene.list", "admin-rpc", cfg!(feature = "admin-rpc")),
+            ("daemon.doctor", "admin-rpc", cfg!(feature = "admin-rpc")),
+            (
+                "session.export",
+                "history-archive",
+                cfg!(feature = "history-archive"),
+            ),
+            (
+                "session.import",
+                "history-archive",
+                cfg!(feature = "history-archive"),
+            ),
+            (
+                "session.search",
+                "history-archive",
+                cfg!(feature = "history-archive"),
+            ),
+        ];
+        for (name, unit, compiled) in units {
+            let info = methods()
+                .find(|m| m.name == name)
+                .unwrap_or_else(|| panic!("{name} is listed in every build"));
+            assert_eq!(info.module, Some(unit), "{name}");
+            assert_eq!(info.compiled, compiled, "{name}");
+            assert_eq!(
+                crate::modules::compiled().contains(&unit),
+                compiled,
+                "{unit} in daemon.ping's modules"
+            );
         }
     }
 }

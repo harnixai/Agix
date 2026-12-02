@@ -23,7 +23,7 @@ impl SessionPool {
         let settings = self.bindings.pool_settings().await;
         check_source(
             &request.path,
-            &super::history_rpc::guarded_dirs(&settings, store.as_ref(), &request.path),
+            &super::session_export::guarded_dirs(&settings, store.as_ref(), &request.path),
         )?;
         let source = request.path.clone();
         let product = settings.paths.layout.product_name().to_string();

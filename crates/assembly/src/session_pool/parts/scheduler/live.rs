@@ -1,18 +1,13 @@
-//! 定时任务的调度者 `Scheduler`：持有所有会话的定时任务表，每分钟把到期的任务
+//! 编进 `schedule` 时的 `Scheduler`：持有所有会话的定时任务表，每分钟把到期的任务
 //! 交给 [`TurnLauncher`]。它不认识会话，一个任务怎么变成会话的一轮由门面决定。
 //!
 //! 不持锁：任务表 `CronStore` 自己管并发。
 
+use super::TurnLauncher;
 use crate::session_pool::api::{NewSchedule, PoolError};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tools::cron::{CronJob, CronStore, NewCronJob};
-
-/// Runs a due job as a turn of its session.
-#[async_trait::async_trait]
-pub(in crate::session_pool) trait TurnLauncher: Send + Sync {
-    async fn launch_scheduled(&self, job: CronJob);
-}
 
 pub(in crate::session_pool) struct Scheduler {
     store: Arc<CronStore>,

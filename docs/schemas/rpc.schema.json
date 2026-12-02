@@ -11042,6 +11042,7 @@
       }
     },
     "config.explain": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigExplainParams"
       },
@@ -11050,6 +11051,7 @@
       }
     },
     "config.get": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigGetParams"
       },
@@ -11058,6 +11060,7 @@
       }
     },
     "config.getProvider": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigGetProviderParams"
       },
@@ -11066,6 +11069,7 @@
       }
     },
     "config.listModels": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigListModelsParams"
       },
@@ -11074,6 +11078,7 @@
       }
     },
     "config.reload": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigTarget"
       },
@@ -11082,6 +11087,7 @@
       }
     },
     "config.set": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigSetParams"
       },
@@ -11090,6 +11096,7 @@
       }
     },
     "config.setProvider": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigSetProviderParams"
       },
@@ -11098,6 +11105,7 @@
       }
     },
     "daemon.doctor": {
+      "module": "admin-rpc",
       "params": {
         "description": "no params; anything sent is ignored",
         "type": [
@@ -11190,6 +11198,7 @@
       }
     },
     "import.list": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigTarget"
       },
@@ -11198,6 +11207,7 @@
       }
     },
     "import.run": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ImportRunParams"
       },
@@ -11412,6 +11422,7 @@
       }
     },
     "project.status": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ConfigTarget"
       },
@@ -11420,6 +11431,7 @@
       }
     },
     "project.trust": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/ProjectTrustParams"
       },
@@ -11428,6 +11440,7 @@
       }
     },
     "scene.activate": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/SceneRef"
       },
@@ -11436,6 +11449,7 @@
       }
     },
     "scene.deactivate": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/SceneRef"
       },
@@ -11444,6 +11458,7 @@
       }
     },
     "scene.describe": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/SceneDescribeParams"
       },
@@ -11452,6 +11467,7 @@
       }
     },
     "scene.list": {
+      "module": "admin-rpc",
       "params": {
         "description": "no params; anything sent is ignored",
         "type": [
@@ -11464,6 +11480,7 @@
       }
     },
     "scene.register": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/SceneRegisterParams"
       },
@@ -11472,6 +11489,7 @@
       }
     },
     "scene.reload": {
+      "module": "admin-rpc",
       "params": {
         "description": "no params; anything sent is ignored",
         "type": [
@@ -11484,6 +11502,7 @@
       }
     },
     "scene.unregister": {
+      "module": "admin-rpc",
       "params": {
         "$ref": "#/$defs/SceneRef"
       },
@@ -11492,6 +11511,7 @@
       }
     },
     "schedule.create": {
+      "module": "schedule",
       "params": {
         "$ref": "#/$defs/ScheduleCreateParams"
       },
@@ -11500,6 +11520,7 @@
       }
     },
     "schedule.delete": {
+      "module": "schedule",
       "params": {
         "$ref": "#/$defs/ScheduleDeleteParams"
       },
@@ -11508,6 +11529,7 @@
       }
     },
     "schedule.list": {
+      "module": "schedule",
       "params": {
         "$ref": "#/$defs/ScheduleListParams"
       },
@@ -11620,6 +11642,7 @@
       }
     },
     "session.export": {
+      "module": "history-archive",
       "params": {
         "$ref": "#/$defs/ExportParams"
       },
@@ -11660,6 +11683,7 @@
       }
     },
     "session.import": {
+      "module": "history-archive",
       "params": {
         "$ref": "#/$defs/ImportParams"
       },
@@ -11772,6 +11796,7 @@
       }
     },
     "session.search": {
+      "module": "history-archive",
       "params": {
         "$ref": "#/$defs/SearchParams"
       },

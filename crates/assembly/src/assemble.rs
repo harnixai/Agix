@@ -215,6 +215,7 @@ pub async fn pool(
     pool.connect_mcp_servers_in_background();
 
     pool.start_janitor();
+    #[cfg(feature = "watch")]
     pool.start_config_watcher();
     pool.start_scheduler();
 
@@ -328,7 +329,7 @@ fn default_anthropic_client(
             if !url.ends_with('/') {
                 url.push('/');
             }
-            let url = reqwest::Url::parse(&url)
+            let url = url::Url::parse(&url)
                 .map_err(|e| anyhow::anyhow!("invalid ANTHROPIC_BASE_URL: {e}"))?;
             model::client::messages_url(&url)
                 .map_err(|e| anyhow::anyhow!("invalid ANTHROPIC_BASE_URL: {e}"))?;
@@ -348,7 +349,7 @@ fn default_anthropic_client(
 /// fails with `no_credentials` before anything is sent.
 fn keyed_default_client(
     host: Option<&dyn CredentialSource>,
-    base: Option<reqwest::Url>,
+    base: Option<url::Url>,
     user_agent: &str,
 ) -> Built {
     let none = base::provider::ProviderConfig::default();

@@ -1,15 +1,19 @@
 //! `import.*`。
 
+#[cfg(feature = "admin-rpc")]
 use super::*;
 use crate::rpc::methods::import::{ImportRunParams, ImportSourceList};
 use crate::rpc::methods::ConfigTarget;
 use crate::session_pool::api::ImportRun;
 
 rpc_methods! {
-    "import.list" => list(ConfigTarget) -> ImportSourceList;
-    "import.run" => run(ImportRunParams) -> ImportRun;
+    #[cfg(feature = "admin-rpc")]
+    "import.list" => list(ConfigTarget) -> ImportSourceList ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "import.run" => run(ImportRunParams) -> ImportRun ["admin-rpc", cfg!(feature = "admin-rpc")];
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn list(
     s: &DaemonServer,
     _: &Call,
@@ -21,6 +25,7 @@ async fn list(
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn run(s: &DaemonServer, _: &Call, params: ImportRunParams) -> Result<ImportRun, PoolError> {
     let (project_root, _scene) = s.target_of(params.target);
     s.pool

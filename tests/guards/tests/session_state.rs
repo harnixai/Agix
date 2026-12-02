@@ -517,7 +517,7 @@ const HOLDS_THE_POOL: &[(&str, &str)] = &[
          round runs; it ends with the round",
     ),
     (
-        "crates/assembly/src/session_pool/parts/scheduler.rs::Scheduler::start",
+        "crates/assembly/src/session_pool/parts/scheduler/live.rs::Scheduler::start",
         "one minute's due jobs run as turns of the pool; the task ends with them, \
          and the loop around it holds only a `Weak`",
     ),

@@ -177,14 +177,25 @@ pub fn bind_output_schema(reg: &base::tool::InMemoryToolRegistry, schema: &serde
 /// dropping one-shots), and the caller is responsible for feeding those
 /// prompts back into the engine — see `Builder::build()`, which spawns a
 /// once-a-minute ticker doing exactly that.
+///
+/// Registers nothing in a build without the `cron` tools.
 pub fn register_cron_tools(
     reg: &std::sync::Arc<base::tool::InMemoryToolRegistry>,
     store: Arc<crate::cron::CronStore>,
 ) {
-    reg.register(Arc::new(crate::cron::CronCreateTool::new(store.clone())));
-    reg.register(Arc::new(crate::cron::CronDeleteTool::new(store.clone())));
-    reg.register(Arc::new(crate::cron::CronListTool::new(store)));
+    #[cfg(not(feature = "cron"))]
+    let _ = (reg, store);
+    #[cfg(feature = "cron")]
+    {
+        reg.register(Arc::new(crate::cron::CronCreateTool::new(store.clone())));
+        reg.register(Arc::new(crate::cron::CronDeleteTool::new(store.clone())));
+        reg.register(Arc::new(crate::cron::CronListTool::new(store)));
+    }
 }
+
+/// Whether this build has the cron tools, so a session that would only
+/// carry a job table for them can skip it.
+pub const CRON_TOOLS: bool = cfg!(feature = "cron");
 
 /// Register `EnterWorktree` / `ExitWorktree` against a session-scoped registry.
 ///

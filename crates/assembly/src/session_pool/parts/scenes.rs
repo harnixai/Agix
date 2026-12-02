@@ -107,6 +107,7 @@ impl SceneCatalog {
         read(&self.active).contains_key(scene_id)
     }
 
+    #[cfg(feature = "admin-rpc")]
     /// The default scene and every active one; the default may be among the
     /// active ones too.
     pub(in crate::session_pool) fn served(&self) -> Vec<Arc<SceneSpec>> {

@@ -39,15 +39,15 @@ schemars      = { workspace = true }
 thiserror     = { workspace = true }
 anyhow        = { workspace = true }
 tracing       = { workspace = true }
-tracing-subscriber = { workspace = true }
 async-trait   = { workspace = true }
-reqwest       = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
+reqwest       = { workspace = true, optional = true }
 time          = { workspace = true }
 futures       = { workspace = true }
 telemetry     = { workspace = true }
-notify        = { workspace = true }
+notify        = { workspace = true, optional = true }
 url           = { workspace = true }
-zip           = { workspace = true }
+zip           = { workspace = true, optional = true }
 sha2          = { workspace = true }
 hex           = { workspace = true }
 base64        = { workspace = true }
@@ -84,7 +84,7 @@ rpc-schema = []
 #
 #     cargo build -p agixd                                          # QuickJS + packages
 #     cargo build -p agixd --no-default-features --features full    # neither
-default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox"]
+default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "schedule", "watch", "admin-rpc", "history-archive"]
 
 # The modules a session can be assembled with; see `modules.rs`.
 mcp = ["dep:mcp"]
@@ -107,6 +107,22 @@ scripts = ["dep:script-host"]
 # through the parts of the engine that already exist.
 plugin-packages = ["dep:packages"]
 
+# `logging::log_filter`, the `RUST_LOG` filter that holds rmcp's secret-bearing
+# targets at `info`. For whoever installs a tracing subscriber: `agixd`, and
+# embedders through `agix::process::log_filter`.
+log-filter = ["dep:tracing-subscriber"]
+
+# Scheduled prompts: `schedule.*`, the pool's scheduler and the cron tools.
+schedule = ["runtime/cron"]
+# File watching: settings, skill and agent-type changes picked up without
+# `config.reload`.
+watch = ["dep:notify"]
+# `config.*`, `project.*`, `import.*`, `scene.*`, `daemon.doctor`, and the
+# startup scan for importable settings.
+admin-rpc = []
+# `session.export`, `session.import`, `session.search` and the archive format.
+history-archive = ["dep:zip"]
+
 # ── Everything else ─────────────────────────────────────────────────────
 
 # The OS process sandbox around `Bash` — see `platform`'s feature of the same name.
@@ -118,4 +134,4 @@ sandbox = ["platform/sandbox"]
 # Fan session telemetry out to an OTLP collector in addition to the per-session
 # JSONL file. Off by default: the OTLP SDK is a large dependency tree and the
 # file recorder is what makes a run debuggable out of the box.
-otel = ["opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "opentelemetry-http", "tonic"]
+otel = ["dep:reqwest", "opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "opentelemetry-http", "tonic"]

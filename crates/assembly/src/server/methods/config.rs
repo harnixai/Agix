@@ -1,5 +1,6 @@
 //! `config.*`。
 
+#[cfg(feature = "admin-rpc")]
 use super::*;
 use crate::rpc::methods::config::{
     ConfigExplainParams, ConfigGetParams, ConfigGetProviderParams, ConfigListModelsParams,
@@ -7,20 +8,29 @@ use crate::rpc::methods::config::{
 };
 use crate::rpc::methods::ConfigTarget;
 use crate::session_pool::api::{
-    ConfigTier, ExplainTarget, ModelList, ProviderConfigView, ProviderPatch, ProviderSaved,
-    SettingsChange, SettingsReloaded, SettingsWritten,
+    ConfigTier, ModelList, ProviderConfigView, ProviderSaved, SettingsReloaded, SettingsWritten,
 };
+#[cfg(feature = "admin-rpc")]
+use crate::session_pool::api::{ExplainTarget, ProviderPatch, SettingsChange};
 
 rpc_methods! {
-    "config.get" => get(ConfigGetParams) -> ConfigTier;
-    "config.explain" => explain(ConfigExplainParams) -> settings::explain::SettingExplanation;
-    "config.set" => set(ConfigSetParams) -> SettingsWritten;
-    "config.getProvider" => get_provider(ConfigGetProviderParams) -> ProviderConfigView;
-    "config.setProvider" => set_provider(ConfigSetProviderParams) -> ProviderSaved;
-    "config.listModels" => list_models(ConfigListModelsParams) -> ModelList;
-    "config.reload" => reload(ConfigTarget) -> SettingsReloaded;
+    #[cfg(feature = "admin-rpc")]
+    "config.get" => get(ConfigGetParams) -> ConfigTier ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "config.explain" => explain(ConfigExplainParams) -> settings::explain::SettingExplanation ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "config.set" => set(ConfigSetParams) -> SettingsWritten ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "config.getProvider" => get_provider(ConfigGetProviderParams) -> ProviderConfigView ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "config.setProvider" => set_provider(ConfigSetProviderParams) -> ProviderSaved ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "config.listModels" => list_models(ConfigListModelsParams) -> ModelList ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "config.reload" => reload(ConfigTarget) -> SettingsReloaded ["admin-rpc", cfg!(feature = "admin-rpc")];
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn get(s: &DaemonServer, _: &Call, params: ConfigGetParams) -> Result<ConfigTier, PoolError> {
     s.pool
         .config_tier(
@@ -32,6 +42,7 @@ async fn get(s: &DaemonServer, _: &Call, params: ConfigGetParams) -> Result<Conf
         .await
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn explain(
     s: &DaemonServer,
     _: &Call,
@@ -58,6 +69,7 @@ async fn explain(
         .await
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn set(
     s: &DaemonServer,
     _: &Call,
@@ -78,6 +90,7 @@ async fn set(
         .await
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn get_provider(
     s: &DaemonServer,
     _: &Call,
@@ -95,6 +108,7 @@ async fn get_provider(
 }
 
 /// Abandoned when the connection that asked goes away, or the daemon stops.
+#[cfg(feature = "admin-rpc")]
 async fn list_models(
     s: &DaemonServer,
     cx: &Call,
@@ -111,6 +125,7 @@ async fn list_models(
     }
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn set_provider(
     s: &DaemonServer,
     _: &Call,
@@ -134,6 +149,7 @@ async fn set_provider(
 
 /// Re-reads all three settings.json tiers from disk as they are, for a
 /// person (or another process) who edited a file by hand.
+#[cfg(feature = "admin-rpc")]
 async fn reload(
     s: &DaemonServer,
     _: &Call,

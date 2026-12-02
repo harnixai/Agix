@@ -156,6 +156,7 @@ impl McpHub {
         }
     }
 
+    #[cfg(feature = "admin-rpc")]
     /// The policy's own diagnostics, for `daemon.doctor`.
     pub(in crate::session_pool) fn health_check(
         &self,

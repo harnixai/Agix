@@ -220,6 +220,7 @@ impl SessionCore {
         *self.context.lock().unwrap_or_else(|e| e.into_inner()) = Some(context);
     }
 
+    #[cfg(feature = "admin-rpc")]
     pub(in crate::session_pool) fn last_failure(&self) -> Option<base::event::FailureKind> {
         *self.last_failure.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -560,6 +561,7 @@ impl LiveSessions {
         self.idle_timeout
     }
 
+    #[cfg(feature = "admin-rpc")]
     /// How many engines taken out of the table have not stopped yet.
     pub(in crate::session_pool) fn stopping_engines(&self) -> usize {
         self.stopping

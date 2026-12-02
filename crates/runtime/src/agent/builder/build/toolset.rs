@@ -110,6 +110,11 @@ impl Builder {
             }
             _ => (None, false),
         };
+        let (cron_store, fire_jobs_here) = if tools::CRON_TOOLS {
+            (cron_store, fire_jobs_here)
+        } else {
+            (None, false)
+        };
         if let Some(store) = &cron_store {
             tools::register_cron_tools(tools, store.clone());
         }

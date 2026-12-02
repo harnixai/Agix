@@ -484,6 +484,16 @@ fn every_optional_module_s_methods_are_listed_with_their_module() {
             Some("mcp")
         } else if *name == "session.startAgent" {
             Some("agents")
+        } else if name.starts_with("schedule.") {
+            Some("schedule")
+        } else if ["config.", "project.", "import.", "scene."]
+            .iter()
+            .any(|ns| name.starts_with(ns))
+            || *name == "daemon.doctor"
+        {
+            Some("admin-rpc")
+        } else if ["session.export", "session.import", "session.search"].contains(name) {
+            Some("history-archive")
         } else {
             None
         };

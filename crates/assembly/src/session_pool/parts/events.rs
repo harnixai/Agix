@@ -83,6 +83,7 @@ impl DaemonEvents {
             .clone()
     }
 
+    #[cfg(feature = "admin-rpc")]
     pub(in crate::session_pool) fn import_answered(&self) {
         self.channel
             .import_question

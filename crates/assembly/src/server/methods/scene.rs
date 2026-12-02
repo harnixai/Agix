@@ -1,28 +1,39 @@
 //! `scene.*`。
 
+#[cfg(feature = "admin-rpc")]
 use super::*;
 use crate::rpc::methods::scene::{
     SceneActivated, SceneDeactivated, SceneDescribeParams, SceneList, SceneRef,
     SceneRegisterParams, SceneRegistered,
 };
+use crate::rpc::NoParams;
 use crate::session_pool::api::{SceneDescription, SceneReload};
 
 rpc_methods! {
-    "scene.list" => list(NoParams) -> SceneList;
-    "scene.describe" => describe(SceneDescribeParams) -> SceneDescription;
-    "scene.activate" => activate(SceneRef) -> SceneActivated;
-    "scene.deactivate" => deactivate(SceneRef) -> SceneDeactivated;
-    "scene.register" => register(SceneRegisterParams) -> SceneRegistered;
-    "scene.unregister" => unregister(SceneRef) -> SceneRegistered;
-    "scene.reload" => reload(NoParams) -> SceneReload;
+    #[cfg(feature = "admin-rpc")]
+    "scene.list" => list(NoParams) -> SceneList ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "scene.describe" => describe(SceneDescribeParams) -> SceneDescription ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "scene.activate" => activate(SceneRef) -> SceneActivated ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "scene.deactivate" => deactivate(SceneRef) -> SceneDeactivated ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "scene.register" => register(SceneRegisterParams) -> SceneRegistered ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "scene.unregister" => unregister(SceneRef) -> SceneRegistered ["admin-rpc", cfg!(feature = "admin-rpc")];
+    #[cfg(feature = "admin-rpc")]
+    "scene.reload" => reload(NoParams) -> SceneReload ["admin-rpc", cfg!(feature = "admin-rpc")];
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn list(s: &DaemonServer, _: &Call, _: NoParams) -> Result<SceneList, PoolError> {
     Ok(SceneList {
         scenes: s.pool.list_scenes().await,
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn describe(
     s: &DaemonServer,
     _: &Call,
@@ -37,6 +48,7 @@ async fn describe(
         .await
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn activate(
     s: &DaemonServer,
     _: &Call,
@@ -49,6 +61,7 @@ async fn activate(
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn deactivate(
     s: &DaemonServer,
     _: &Call,
@@ -60,6 +73,7 @@ async fn deactivate(
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn register(
     s: &DaemonServer,
     _: &Call,
@@ -75,6 +89,7 @@ async fn register(
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn unregister(
     s: &DaemonServer,
     _: &Call,
@@ -87,6 +102,7 @@ async fn unregister(
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn reload(s: &DaemonServer, _: &Call, _: NoParams) -> Result<SceneReload, PoolError> {
     Ok(s.pool.reload_scenes().await)
 }

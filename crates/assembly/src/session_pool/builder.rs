@@ -199,6 +199,7 @@ impl SessionPoolBuilder {
             scheduler,
             this: this.clone(),
             events,
+            #[cfg(feature = "admin-rpc")]
             health: std::sync::RwLock::new(base::interface::health::HealthChecks::new()),
             plugins,
             bindings,

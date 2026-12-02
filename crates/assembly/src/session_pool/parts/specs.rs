@@ -387,6 +387,7 @@ impl SpecStore {
 }
 
 /// Whether `entry` is a recorded spec.
+#[cfg(feature = "history-archive")]
 pub(in crate::session_pool) fn is_spec(entry: &history::entry::LogEntry) -> bool {
     matches!(entry, history::entry::LogEntry::Extension { ns, event, .. }
         if ns == SPEC_NS && event == SPEC_EVENT)

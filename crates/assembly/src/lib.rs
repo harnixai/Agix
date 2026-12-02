@@ -17,9 +17,12 @@ pub mod discovery;
 pub mod doctor;
 pub mod doctor_posture;
 pub mod embed;
+#[cfg(feature = "history-archive")]
 pub mod export;
 pub mod health_bound;
+#[cfg(feature = "history-archive")]
 pub mod import;
+#[cfg(feature = "log-filter")]
 pub mod logging;
 pub mod model_router;
 pub mod modules;

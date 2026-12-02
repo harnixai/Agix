@@ -1,13 +1,8 @@
-//! `WatchHub` — one process-level file watcher shared by every `(scene,
-//! project)` binding, instead of one `notify` thread per session or per
-//! binding.
-//!
-//! The hard invariant this module exists to hold: watched **directories** are
-//! `1 + M + P` (global + one per scene + one per project), never
-//! `O(会话数)` and never `O(M×P)` — subscriptions to the same path are
-//! deduplicated and refcounted so N subscribers of one directory still cost
-//! exactly one `notify` registration.
+//! The live `WatchHub`: one `notify` watcher thread behind refcounted, debounced subscriptions.
 
+use super::WatchKey;
+#[cfg(test)]
+use super::{Tier, WatchTarget};
 use notify::event::Event;
 use notify::{recommended_watcher, RecursiveMode, Watcher};
 use std::collections::HashMap;
@@ -15,35 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use tokio::sync::broadcast;
-
-/// Which config-layer tier a watched directory belongs to.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Tier {
-    Global,
-    Scene(String),
-    Project(PathBuf),
-    /// A skill directory a host listed for some sessions, by where it
-    /// resolves; no binding is merged from it.
-    Host(PathBuf),
-}
-
-/// What kind of resource under that tier's directory changed — carried back
-/// in the notification so the subscriber knows what to rebuild without
-/// re-deriving it from the path.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum WatchTarget {
-    Settings,
-    Skills,
-    Agents,
-    Plugins,
-    RulesHooks,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct WatchKey {
-    pub tier: Tier,
-    pub target: WatchTarget,
-}
 
 /// Debounce window: collapses the burst of events one "save" produces
 /// (editors writing a temp file then renaming it over the target, `vim`'s

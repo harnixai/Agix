@@ -188,6 +188,7 @@ pub struct SessionPool {
     scenes: SceneCatalog,
     /// MCP: the connections per `(project, scene)`, sign-ins and the policy
     /// servers are admitted by. A stub in a build without the `mcp` module.
+    #[allow(dead_code)]
     mcp: McpHub,
     /// The plugin subsystem — see `crate::plugins`. Everything plugins
     /// contribute arrives through it, and in a build without the `plugins`
@@ -204,6 +205,7 @@ pub struct SessionPool {
     /// Daemon-level notifications (`daemon.subscribeEvents`) and the
     /// pool-level telemetry.
     events: DaemonEvents,
+    #[cfg(feature = "admin-rpc")]
     /// Process-scope diagnostics, reported by `daemon.doctor` — the plugin
     /// fault records, plus whatever a plugin registers. Not the same set as a
     /// session's: a session's checks come and go with the session, and one

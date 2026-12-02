@@ -6,10 +6,11 @@ use crate::rpc::methods::history::{
     AppendEntryParams, CallBlobParams, CallParams, CallsParams, EntriesParams, ExportParams,
     HistoryParams, ImportParams, RerunCallParams, SearchParams, SystemEditParam,
 };
+#[cfg(feature = "history-archive")]
+use crate::session_pool::api::SearchRequest;
 use crate::session_pool::api::{
     BlockSelector, CallBlob, CallDetail, CallList, EntryList, EntryView, ExportSummary,
-    HistoryPage, ImportSummary, RerunEdits, RerunRequest, RerunResult, SearchRequest, SearchResult,
-    SystemEdit,
+    HistoryPage, ImportSummary, RerunEdits, RerunRequest, RerunResult, SearchResult, SystemEdit,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -17,13 +18,16 @@ rpc_methods! {
     "session.history" => history(HistoryParams) -> HistoryPage;
     "session.appendEntry" => append_entry(AppendEntryParams) -> EntryView;
     "session.entries" => entries(EntriesParams) -> EntryList;
-    "session.export" => export(ExportParams) -> ExportSummary;
-    "session.import" => import(ImportParams) -> ImportSummary;
+    #[cfg(feature = "history-archive")]
+    "session.export" => export(ExportParams) -> ExportSummary ["history-archive", cfg!(feature = "history-archive")];
+    #[cfg(feature = "history-archive")]
+    "session.import" => import(ImportParams) -> ImportSummary ["history-archive", cfg!(feature = "history-archive")];
     "session.calls" => calls(CallsParams) -> CallList;
     "session.call" => call(CallParams) -> CallDetail;
     "session.callBlob" => call_blob(CallBlobParams) -> CallBlob;
     "session.rerunCall" => rerun_call(RerunCallParams) -> RerunResult;
-    "session.search" => search(SearchParams) -> SearchResult;
+    #[cfg(feature = "history-archive")]
+    "session.search" => search(SearchParams) -> SearchResult ["history-archive", cfg!(feature = "history-archive")];
 }
 
 /// Page size when the caller does not say: big enough for a typical
@@ -75,6 +79,7 @@ async fn entries(
         .await
 }
 
+#[cfg(feature = "history-archive")]
 async fn export(
     s: &DaemonServer,
     _: &Call,
@@ -94,6 +99,7 @@ async fn export(
         .await
 }
 
+#[cfg(feature = "history-archive")]
 async fn import(
     s: &DaemonServer,
     _: &Call,
@@ -203,6 +209,7 @@ fn system_edit(at: usize, edit: SystemEditParam) -> Result<SystemEdit, PoolError
     Ok(SystemEdit { block, text })
 }
 
+#[cfg(feature = "history-archive")]
 async fn search(
     s: &DaemonServer,
     _: &Call,

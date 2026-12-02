@@ -1,18 +1,24 @@
 //! `schedule.*`。
 
+#[cfg(feature = "schedule")]
 use super::*;
 use crate::rpc::methods::schedule::{
     ScheduleCreateParams, ScheduleCreated, ScheduleDeleteParams, ScheduleDeleted, ScheduleList,
     ScheduleListParams,
 };
+#[cfg(feature = "schedule")]
 use crate::session_pool::api::NewSchedule;
 
 rpc_methods! {
-    "schedule.create" => create(ScheduleCreateParams) -> ScheduleCreated;
-    "schedule.list" => list(ScheduleListParams) -> ScheduleList;
-    "schedule.delete" => delete(ScheduleDeleteParams) -> ScheduleDeleted;
+    #[cfg(feature = "schedule")]
+    "schedule.create" => create(ScheduleCreateParams) -> ScheduleCreated ["schedule", cfg!(feature = "schedule")];
+    #[cfg(feature = "schedule")]
+    "schedule.list" => list(ScheduleListParams) -> ScheduleList ["schedule", cfg!(feature = "schedule")];
+    #[cfg(feature = "schedule")]
+    "schedule.delete" => delete(ScheduleDeleteParams) -> ScheduleDeleted ["schedule", cfg!(feature = "schedule")];
 }
 
+#[cfg(feature = "schedule")]
 async fn create(
     s: &DaemonServer,
     _: &Call,
@@ -31,6 +37,7 @@ async fn create(
     Ok(ScheduleCreated { job })
 }
 
+#[cfg(feature = "schedule")]
 async fn list(
     s: &DaemonServer,
     _: &Call,
@@ -41,6 +48,7 @@ async fn list(
     })
 }
 
+#[cfg(feature = "schedule")]
 async fn delete(
     s: &DaemonServer,
     _: &Call,

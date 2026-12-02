@@ -366,6 +366,7 @@ impl Embedded {
         if let Some(groups) = &groups {
             platform::orphans::persist_to(groups.file.clone());
         }
+        #[cfg(feature = "admin-rpc")]
         spawn_import_detection(pool.clone());
         record_startup(&pool, &startup, config_loaded, pool_built);
 
@@ -708,6 +709,7 @@ impl Instance {
 /// Nobody is connected yet to be asked "import from X?", so detection
 /// emits `import_detected` instead; the `.imported.json` marker keeps it from
 /// asking on every start.
+#[cfg(feature = "admin-rpc")]
 fn spawn_import_detection(pool: Arc<SessionPool>) {
     let cwd = pool.cwd().to_path_buf();
     let layout = pool.layout();

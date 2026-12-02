@@ -10,7 +10,8 @@ use crate::session_pool::api::{HooksSet, HostToolsSet};
 rpc_methods! {
     "daemon.status" => status(NoParams) -> DaemonStatus;
     "daemon.ping" => ping(NoParams) -> Pong;
-    "daemon.doctor" => doctor(NoParams) -> crate::doctor::DoctorReport;
+    #[cfg(feature = "admin-rpc")]
+    "daemon.doctor" => doctor(NoParams) -> crate::doctor::DoctorReport ["admin-rpc", cfg!(feature = "admin-rpc")];
     "daemon.subscribeEvents" => subscribe_events(NoParams) -> EventsSubscribed;
     "daemon.setHostTools" => set_host_tools(SetHostToolsParams) -> HostToolsSet;
     "daemon.setHooks" => set_hooks(SetHooksParams) -> HooksSet;
@@ -33,6 +34,7 @@ async fn ping(s: &DaemonServer, cx: &Call, _: NoParams) -> Result<Pong, PoolErro
     })
 }
 
+#[cfg(feature = "admin-rpc")]
 async fn doctor(
     s: &DaemonServer,
     _: &Call,

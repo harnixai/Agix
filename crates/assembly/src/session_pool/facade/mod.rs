@@ -6,6 +6,7 @@ mod bindings;
 mod config_explain;
 mod config_set;
 mod create;
+#[cfg(feature = "admin-rpc")]
 mod doctor;
 mod given_id;
 mod goal;
@@ -14,6 +15,7 @@ pub(super) mod history_rpc;
 pub(super) mod host_call;
 mod host_connections;
 mod host_exec;
+#[cfg(feature = "admin-rpc")]
 mod import;
 mod listing;
 mod permission_mode;
@@ -25,7 +27,11 @@ mod rerun_rpc;
 mod resume;
 mod rewind;
 mod scenes;
+#[cfg(feature = "history-archive")]
 mod search_rpc;
+#[cfg(feature = "history-archive")]
+mod session_export;
+#[cfg(feature = "history-archive")]
 mod session_import;
 mod session_ops;
 pub(super) mod settings_reload;

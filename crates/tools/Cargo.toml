@@ -39,11 +39,14 @@ base64        = { workspace = true }
 time = { workspace = true }
 
 [features]
-default = ["web", "structured-output"]
+default = ["web", "structured-output", "cron"]
 # WebFetch and WebSearch.
 web = ["dep:html2text"]
 # StructuredOutput, which validates the model's final answer against a schema.
 structured-output = ["dep:jsonschema"]
+# CronCreate, CronList and CronDelete. The job table and cron parser are always
+# there: scheduling a job from outside the model needs them without the tools.
+cron = []
 
 [dev-dependencies]
 session-state = { workspace = true, features = ["testing"] }

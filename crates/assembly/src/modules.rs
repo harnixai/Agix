@@ -35,6 +35,16 @@ pub fn compiled() -> Vec<&'static str> {
     if cfg!(feature = "plugin-packages") {
         out.push("plugin-packages");
     }
+    for (compiled, unit) in [
+        (cfg!(feature = "schedule"), "schedule"),
+        (cfg!(feature = "watch"), "watch"),
+        (cfg!(feature = "admin-rpc"), "admin-rpc"),
+        (cfg!(feature = "history-archive"), "history-archive"),
+    ] {
+        if compiled {
+            out.push(unit);
+        }
+    }
     out
 }
 
@@ -50,6 +60,9 @@ pub fn unassembled_settings(settings: &Settings) -> Vec<(&'static str, &'static 
         .get("team")
         .and_then(|team| team.get("enabled"))
         .and_then(serde_json::Value::as_bool);
+    if !cfg!(feature = "schedule") && settings.schedule != settings::ScheduleSettings::default() {
+        out.push(("schedule", "schedule"));
+    }
     if !cfg!(feature = "agents") && team_enabled == Some(true) {
         out.push(("team.enabled", "agents"));
     }
@@ -454,10 +467,15 @@ mod tests {
         settings
             .sections
             .insert("team".into(), serde_json::json!({"enabled": true}));
+        settings.schedule.max_model_jobs = 3;
         let named = unassembled_settings(&settings);
         assert_eq!(
             named.contains(&("mcp.servers", "mcp")),
             !cfg!(feature = "mcp")
+        );
+        assert_eq!(
+            named.contains(&("schedule", "schedule")),
+            !cfg!(feature = "schedule")
         );
         assert_eq!(
             named.contains(&("team.enabled", "agents")),

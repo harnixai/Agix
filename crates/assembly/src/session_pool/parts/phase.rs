@@ -56,6 +56,7 @@ pub(in crate::session_pool) struct RunningTurn {
     pub(in crate::session_pool) origin: Option<WatcherId>,
     /// The turn's `turn_complete` or `error` frame has gone out.
     pub(in crate::session_pool) terminated: bool,
+    #[cfg_attr(not(feature = "admin-rpc"), allow(dead_code))]
     pub(in crate::session_pool) started: std::time::Instant,
 }
 

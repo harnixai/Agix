@@ -30,7 +30,7 @@ tracing       = { workspace = true }
 tracing-subscriber = { workspace = true }
 lexopt        = "0.3"
 serde_json    = { workspace = true }
-assembly      = { workspace = true }
+assembly      = { workspace = true, features = ["log-filter"] }
 # Only for the extension-point docs test, which reads the carrier's bindable points.
 script-host   = { workspace = true, optional = true }
 
@@ -75,7 +75,7 @@ assembly = { workspace = true, features = ["rpc-schema"] }
 #     cargo build -p agixd                                            # full + scripts + packages
 #     cargo build -p agixd --no-default-features --features coding,scripts
 #     cargo build -p agixd --no-default-features                      # minimal: the kernel
-default = ["full", "scripts", "plugin-packages", "sandbox"]
+default = ["full", "scripts", "plugin-packages", "sandbox", "schedule", "watch", "admin-rpc", "history-archive"]
 coding = ["mcp", "mcp-oauth-jwt", "agents", "skills", "web", "structured-output", "ptc"]
 full = ["coding", "ws"]
 mcp = ["assembly/mcp"]
@@ -90,6 +90,10 @@ ptc = ["runtime/ptc"]
 scripts = ["assembly/scripts", "dep:script-host"]
 plugin-packages = ["assembly/plugin-packages"]
 sandbox = ["assembly/sandbox"]
+schedule = ["assembly/schedule"]
+watch = ["assembly/watch"]
+admin-rpc = ["assembly/admin-rpc"]
+history-archive = ["assembly/history-archive"]
 otel = ["assembly/otel"]
 
 [[test]]

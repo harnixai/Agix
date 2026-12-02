@@ -282,6 +282,7 @@ impl BindingCache {
         &self.paths
     }
 
+    #[cfg(feature = "admin-rpc")]
     pub(in crate::session_pool) fn managed_settings_path(&self) -> &Path {
         &self.layers.managed.path
     }

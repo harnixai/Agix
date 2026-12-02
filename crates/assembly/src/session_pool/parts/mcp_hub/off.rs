@@ -33,6 +33,7 @@ impl McpHub {
         Self
     }
 
+    #[cfg(feature = "admin-rpc")]
     pub(in crate::session_pool) fn health_check(
         &self,
     ) -> Option<Arc<dyn base::interface::health::HealthCheck>> {
