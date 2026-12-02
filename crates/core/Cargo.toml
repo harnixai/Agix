@@ -33,7 +33,6 @@ libc          = { workspace = true }
 
 [dev-dependencies]
 tempfile   = { workspace = true }
-session-state = { workspace = true, features = ["testing"] }
 
 [lints.clippy]
 unwrap_used = "warn"
