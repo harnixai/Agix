@@ -51,6 +51,13 @@ pub trait Model: Send + Sync {
         None
     }
 
+    /// Whether each call is charged to the `usage_tap` it is given here (a
+    /// router does, per attempt). A session meters a model that is not; a
+    /// wrapper answers for the model it wraps.
+    fn meters_its_calls(&self) -> bool {
+        false
+    }
+
     /// Stream a response from the LLM.
     ///
     /// Returns a stream of `ModelEvent`s (text deltas, tool use blocks).

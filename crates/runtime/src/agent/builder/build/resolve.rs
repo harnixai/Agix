@@ -3,17 +3,18 @@
 use super::*;
 
 impl Builder {
-    /// The model, its calls counted once: a routed model is counted by its
-    /// router, and a delegate's bare model is the parent's, counted already.
+    /// The model, its calls counted once: a model that meters its own calls
+    /// (a routed one, or the parent's a delegate is handed) is counted where
+    /// it is, any other here.
     fn counted_model(&mut self) -> Result<Arc<dyn Model>, EngineError> {
         let model = self
             .spec
             .model
             .take()
             .ok_or_else(|| EngineError::Internal("model required".into()))?;
-        Ok(match (&self.host.task_router, self.spec.agent_depth) {
-            (None, 0) => Arc::new(crate::agent::turn::Metered(model)),
-            _ => model,
+        Ok(match model.meters_its_calls() {
+            true => model,
+            false => Arc::new(crate::agent::turn::Metered(model)),
         })
     }
 

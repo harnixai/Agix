@@ -528,6 +528,10 @@ impl Model for RecorderModel {
         self.inner.provenance()
     }
 
+    fn meters_its_calls(&self) -> bool {
+        self.inner.meters_its_calls()
+    }
+
     async fn stream(
         &self,
         prompt_blocks: Vec<PromptBlock>,

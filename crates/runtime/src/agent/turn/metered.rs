@@ -1,6 +1,6 @@
-//! A session's model when nothing routes it, metered as a routed call is:
-//! what its calls spend is charged where their tap says. Without it, a
-//! session built on a bare client would count nothing.
+//! A session's model that does not meter its own calls, metered as a routed
+//! call is: what its calls spend is charged where their tap says. Without it,
+//! a session built on a bare client would count nothing.
 
 use std::sync::Arc;
 
@@ -19,6 +19,10 @@ impl Model for Metered {
 
     fn provenance(&self) -> Option<String> {
         self.0.provenance()
+    }
+
+    fn meters_its_calls(&self) -> bool {
+        true
     }
 
     async fn stream(

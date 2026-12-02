@@ -782,3 +782,89 @@ async fn a_turn_the_log_did_not_take_completes_unpersisted_and_a_flush_catches_t
     agent.process_turn(user("t2"), cancel()).await.unwrap();
     assert!(completed_persisted(&mut events));
 }
+
+/// Routes every task to one model it was handed, metering nothing itself.
+struct OneModelRouter(Arc<dyn base::interface::model::Model>);
+impl base::provider::TaskRouting for OneModelRouter {
+    fn model_for(&self, _task: &str) -> Arc<dyn base::interface::model::Model> {
+        self.0.clone()
+    }
+    fn model_name_for(&self, _task: &str) -> Option<String> {
+        Some("test-model".into())
+    }
+    fn resolve_model(&self, name: &str) -> String {
+        name.to_string()
+    }
+    fn observe(&self, _observer: Arc<dyn base::provider::RouteObserver>) {}
+    fn starting_at(&self, provider: &str) -> Result<Arc<dyn base::provider::TaskRouting>, String> {
+        Err(format!("no provider {provider}"))
+    }
+    fn in_order(&self, _provider: &str) -> bool {
+        false
+    }
+    fn home_of(&self, _model: &str) -> Option<String> {
+        None
+    }
+    fn destination(&self, _task: &str, model: &str) -> base::provider::Destination {
+        base::provider::Destination {
+            provider: "test".into(),
+            model: model.into(),
+        }
+    }
+}
+
+/// A bare client handed in beside a task router is metered all the same:
+/// whether the session meters its model depends on the model, not on
+/// whether a router came with it.
+#[tokio::test]
+async fn a_bare_model_beside_a_task_router_is_metered() {
+    #[derive(Default)]
+    struct Recording(std::sync::Mutex<Vec<base::interface::budget_policy::Spend>>);
+    impl base::interface::budget_policy::BudgetPolicy for Recording {
+        fn on_usage(
+            &self,
+            spend: &base::interface::budget_policy::Spend,
+        ) -> base::interface::budget_policy::Spending {
+            self.0.lock().unwrap().push(*spend);
+            base::interface::budget_policy::Spending::WithinBudget
+        }
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let reported = base::interface::model::Usage {
+        input_tokens: 800,
+        output_tokens: 300,
+        ..Default::default()
+    };
+    let model: Arc<dyn base::interface::model::Model> =
+        Arc::new(FixedUsageModel { usage: reported });
+    let policy = Arc::new(Recording::default());
+    let (mut agent, _event_rx, _input_tx) = crate::agent::Builder::new()
+        .scene(Arc::new(scene::code::spec(
+            scene::code::Interaction::Interactive,
+        )))
+        .model(model.clone())
+        .task_router(Arc::new(OneModelRouter(model)))
+        .settings(Arc::new(recall_test_settings(tmp.path())))
+        .budget_policy(policy.clone())
+        .skip_warmup(true)
+        .build()
+        .expect("build should succeed");
+
+    agent
+        .process_turn(
+            InputMessage::User {
+                content: "hello".into(),
+                attachments: vec![],
+                turn_id: "t1".into(),
+            },
+            tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .expect("process_turn should succeed");
+    assert_eq!(
+        policy.0.lock().unwrap().as_slice(),
+        [base::interface::budget_policy::Spend::from(reported)],
+        "the turn's call was not counted, or was counted twice"
+    );
+}

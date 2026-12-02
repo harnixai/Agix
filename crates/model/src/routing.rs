@@ -438,6 +438,10 @@ impl Model for RoutedModel {
         self.route.head().client.api_type()
     }
 
+    fn meters_its_calls(&self) -> bool {
+        true
+    }
+
     async fn stream(
         &self,
         prompt_blocks: Vec<PromptBlock>,
