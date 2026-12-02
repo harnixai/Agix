@@ -710,7 +710,16 @@ async fn recorded_worktree(
 /// A sidechain whose sub-agent, an engine of this process, still writes it:
 /// bringing it back would be a second writer of the same log.
 fn written_by_a_sub_agent(session_id: &str, log: &[history::entry::EnvelopedEntry]) -> bool {
-    !log.is_empty() && !is_primary(log) && history::writing::is_written(session_id)
+    let sidechain = log.iter().any(|env| {
+        matches!(
+            &env.entry,
+            history::entry::LogEntry::Meta {
+                session_kind: history::entry::SessionKind::Sidechain,
+                ..
+            }
+        )
+    });
+    sidechain && history::writing::is_written(session_id)
 }
 
 fn is_primary(log: &[history::entry::EnvelopedEntry]) -> bool {
