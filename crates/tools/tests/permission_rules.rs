@@ -40,6 +40,7 @@ fn permission(rules: Vec<PermissionRule>, mode: PermissionMode) -> Judged {
     tools::register_builtin_tools(&tools);
     tools::register_coding_tools(&tools);
     tools::register_plan_mode_tools(&tools);
+    tools::register_web_fetch(&tools, None);
     Judged {
         rules: Policy::new(RuleSet::new(rules)),
         tools,

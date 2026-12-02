@@ -287,6 +287,7 @@ mod register_builtin_tools_tests {
         let reg = Arc::new(base::tool::InMemoryToolRegistry::new());
         register_builtin_tools(&reg);
         register_coding_tools(&reg);
+        register_web_fetch(&reg, None);
         let names: std::collections::HashSet<String> = reg
             .list()
             .into_iter()

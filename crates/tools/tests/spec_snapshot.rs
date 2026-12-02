@@ -32,6 +32,10 @@ fn builtin_tools() -> Vec<Arc<dyn Tool>> {
     tools::register_plan_mode_tools(&reg);
     tools::register_cron_tools(&reg, Arc::new(tools::cron::CronStore::new()));
     tools::register_worktree_tools(&reg);
+    tools::register_web_fetch(&reg, None);
+    reg.register(Arc::new(
+        tools::structured_output::StructuredOutputTool::default(),
+    ));
     reg.register(Arc::new(tools::web_search::WebSearchTool::new(Box::new(
         NoSearch,
     ))));
