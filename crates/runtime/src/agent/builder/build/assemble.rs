@@ -42,7 +42,7 @@ impl Builder {
                 w.resolved.model,
                 task_router,
                 recovery_policy,
-                chains.model_interceptors,
+                (w.resolved.side, chains.model_interceptors),
             ),
             tooling: Tooling::new(
                 w.resolved.tools,

@@ -62,6 +62,10 @@ impl Builder {
         {
             let session_id = session.session_id_str().to_string();
             let host = self.host_contracts(resolved, session, exec, host_layers);
+            let side_model = resolved.side.decorate(
+                crate::side_model::SideSource::Own(model.clone()),
+                crate::side_model::SideSpend::Caller,
+            );
             let mut cx = crate::module::SessionContext {
                 tools,
                 template_tools: template,
@@ -70,6 +74,7 @@ impl Builder {
                 config,
                 scene,
                 model,
+                side_model: &side_model,
                 pending_permissions: &events.pending_permissions,
                 pending_mcp_answers: self.spec.mcp_prompts.then_some(&events.pending_mcp),
                 elicitation: self.ext.elicitation.as_ref(),

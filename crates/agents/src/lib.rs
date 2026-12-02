@@ -134,7 +134,7 @@ impl Module for AgentsModule {
                     .with_events(cx.events.unbounded_bridge())
                     .with_telemetry(cx.host.telemetry.clone());
             cx.tools.register(Arc::new(team::tool::TeamCreateTool::new(
-                cx.model.clone(),
+                cx.side_model.clone(),
                 cx.config.clone(),
                 Box::new(coordinator),
             )));

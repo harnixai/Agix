@@ -13,6 +13,7 @@ mod embed_surface;
 mod engine_dirs;
 mod facade;
 mod layering;
+mod model_calls;
 mod module_order;
 mod permissions;
 mod process_state;

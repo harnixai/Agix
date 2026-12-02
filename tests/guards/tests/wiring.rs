@@ -352,6 +352,7 @@ fn is_accounting_call(c: &Call) -> bool {
         Callee::Path(p) => {
             p.last().is_some_and(|s| s == "accounted")
                 || matches!(p.as_slice(), [.., t, n] if t == "TelemetryModel" && n == "new")
+                || matches!(p.as_slice(), [.., t, n] if t == "SideSource" && n == "Routed")
         }
     }
 }
@@ -389,8 +390,8 @@ fn a_model_from_the_task_router_is_accounted_where_it_is_fetched() {
         "wiring::UNWRAPPED_MODEL_FOR",
         found,
         UNWRAPPED_MODEL_FOR,
-        "wrap the model in `TelemetryModel::new`, or fetch it through \
-         `Agent::model_for_task`; list the file only when `Builder::model` wraps it",
+        "hand the model to `SideModels::decorate` as `SideSource::Routed`, or fetch it \
+         through `Agent::model_for_task`; list the file only when `Builder::model` wraps it",
     );
 }
 

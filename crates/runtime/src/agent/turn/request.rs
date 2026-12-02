@@ -14,7 +14,9 @@ pub(crate) struct ModelRoute {
     /// background calls (memory extraction, web tasks) route the same way.
     task_router: Option<Arc<dyn base::provider::TaskRouting>>,
     recovery_policy: Arc<dyn base::interface::recovery_policy::RecoveryPolicy>,
-    model_interceptors: Arc<Vec<Arc<dyn base::interface::model_interceptor::ModelInterceptor>>>,
+    /// How the session's side calls reach a model, and the model
+    /// interceptors its own calls go through too.
+    side: crate::side_model::SideModels,
     /// What the next call's input is estimated from; outlives the turn, as
     /// the provider's cache does.
     pub(crate) last_call: Option<super::call_input::LastCall>,
@@ -25,13 +27,17 @@ impl ModelRoute {
         model: Arc<dyn base::interface::model::Model>,
         task_router: Option<Arc<dyn base::provider::TaskRouting>>,
         recovery_policy: Arc<dyn base::interface::recovery_policy::RecoveryPolicy>,
-        model_interceptors: Vec<Arc<dyn base::interface::model_interceptor::ModelInterceptor>>,
+        (side, interceptors): (
+            crate::side_model::SideModels,
+            Vec<Arc<dyn base::interface::model_interceptor::ModelInterceptor>>,
+        ),
     ) -> Self {
+        side.interceptors().set(interceptors);
         Self {
             model,
             task_router,
             recovery_policy,
-            model_interceptors: Arc::new(model_interceptors),
+            side,
             last_call: None,
         }
     }
@@ -43,7 +49,7 @@ impl ModelRoute {
     pub(crate) fn interceptors(
         &self,
     ) -> &[Arc<dyn base::interface::model_interceptor::ModelInterceptor>] {
-        &self.model_interceptors
+        self.side.interceptors().get()
     }
 }
 
@@ -284,49 +290,33 @@ impl Agent {
     /// conversation's own without a router. Always accounted to this
     /// session's telemetry.
     pub fn model_for_task(&self, task: &str) -> (Arc<dyn base::interface::model::Model>, String) {
+        use crate::side_model::SideSource;
         match &self.llm.task_router {
             Some(router) => (
-                self.spent_in_turn(self.accounted(router.model_for(task))),
+                self.side_model(SideSource::Routed(router.model_for(task))),
                 router
                     .model_name_for(task)
                     .unwrap_or_else(|| self.session_config.model_name().to_string()),
             ),
             None => (
-                self.spent_in_turn(self.llm.model.clone()),
+                self.side_model(SideSource::Own(self.llm.model.clone())),
                 self.session_config.model_name().to_string(),
             ),
         }
     }
 
-    /// `model`, its calls spent into the turn in progress; into the session's
-    /// node between turns.
-    pub(crate) fn spent_in_turn(
+    /// `source` for a side call, its calls spent into the turn in progress;
+    /// into the session's node between turns.
+    pub(crate) fn side_model(
         &self,
-        model: Arc<dyn base::interface::model::Model>,
+        source: crate::side_model::SideSource,
     ) -> Arc<dyn base::interface::model::Model> {
-        match self.open_turn.side_call_node() {
-            Some(turn) => super::SpentModel::into_turn(model, turn),
-            None => model,
-        }
-    }
-
-    /// A model this session did not build, made to account for itself.
-    ///
-    /// `Builder::build` wraps the session's own model once, so everything
-    /// that reaches the provider through it is counted. A task model comes
-    /// from the router instead — pool-level, shared, built before any session
-    /// existed — so a call routed to one is the single kind that would still
-    /// arrive nowhere. Wrapping it here costs one allocation per auxiliary
-    /// call and closes that.
-    pub(super) fn accounted(
-        &self,
-        model: Arc<dyn base::interface::model::Model>,
-    ) -> Arc<dyn base::interface::model::Model> {
-        Arc::new(crate::telemetry_model::TelemetryModel::new(
-            model,
-            self.telemetry.sink().clone(),
-            self.session_config.model_name().to_string(),
-        ))
+        use crate::side_model::SideSpend;
+        let spend = match self.open_turn.side_call_node() {
+            Some(turn) => SideSpend::Turn(turn),
+            None => SideSpend::Caller,
+        };
+        self.llm.side.decorate(source, spend)
     }
 
     /// Assemble a step's request and account for what it costs before any
@@ -427,7 +417,7 @@ impl Agent {
         // per chunk — see `base::interface::model_interceptor`.
         let mut request = request;
         base::interface::model_interceptor::intercept_request(
-            &self.llm.model_interceptors,
+            self.llm.interceptors(),
             &mut request,
         );
         open_conversation_with_user_blocks(&mut request);

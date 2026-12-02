@@ -32,6 +32,7 @@ pub mod blob;
 pub mod format;
 pub mod override_doc;
 pub mod pack;
+mod private;
 pub mod reader;
 pub mod rerun;
 mod stream;
@@ -54,27 +55,10 @@ use format::{
     now_ms, CallRecord, Header, Outcome, Record, RecordedError, RecordedParams, FORMAT_VERSION,
 };
 use pack::RunPacker;
+pub(crate) use private::{private_dir, private_file};
 use reader::Recording;
 use stream::{write_end, RecordingStream};
 use writer::RecordingWriter;
-
-/// A recording directory, created readable by its owner only.
-pub(crate) fn private_dir(dir: &std::path::Path) -> std::io::Result<()> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(dir)
-}
-
-/// A recording file, created readable by its owner only.
-pub(crate) fn private_file(path: &std::path::Path) -> std::io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.create(true).write(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(path)
-}
 
 /// The recording a call belongs to, or nothing.
 ///

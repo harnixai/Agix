@@ -24,9 +24,13 @@ impl Builder {
                     task_wake = Some(tx);
                     rx
                 });
+                let model = r.side.decorate(
+                    crate::side_model::SideSource::Own(r.model.clone()),
+                    crate::side_model::SideSpend::Caller,
+                );
                 factory.build(hook_session(
                     session_config,
-                    r.model.clone(),
+                    model,
                     Arc::new(delegator.clone()),
                     session.session_id_str().to_string(),
                     hook_exec(

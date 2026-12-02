@@ -44,11 +44,7 @@ impl Builder {
         );
         let settings = session_config.settings().clone();
 
-        let telemetry = self
-            .host
-            .telemetry_override
-            .take()
-            .unwrap_or_else(|| Arc::new(base::telemetry::NoTelemetry));
+        let telemetry = self.telemetry_sink();
         // Wrapped before the sub-agent spawner takes its own copy of the
         // model, so a sub-agent's calls are accounted for too.
         let model: Arc<dyn Model> = Arc::new(crate::telemetry_model::TelemetryModel::new(
@@ -81,7 +77,12 @@ impl Builder {
             .memory_store
             .take()
             .unwrap_or_else(|| Arc::new(base::interface::memory_contracts::NoMemory));
+        let side = crate::side_model::SideModels::new(
+            telemetry.clone(),
+            session_config.model_name().to_string(),
+        );
         Ok(Resolved {
+            side,
             scene,
             modules,
             model,
@@ -99,6 +100,13 @@ impl Builder {
             memory_store,
             attended,
         })
+    }
+
+    fn telemetry_sink(&mut self) -> Arc<dyn TelemetrySink> {
+        self.host
+            .telemetry_override
+            .take()
+            .unwrap_or_else(|| Arc::new(base::telemetry::NoTelemetry))
     }
 
     pub(super) fn instruction_context(

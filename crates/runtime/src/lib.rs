@@ -16,6 +16,7 @@ pub mod plugin_call;
 pub mod prompt_assembly;
 mod repeat_guard;
 pub mod saved_results;
+mod side_model;
 pub mod steering;
 pub mod streaming;
 mod telemetry_model;

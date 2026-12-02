@@ -11,10 +11,9 @@ impl Builder {
     /// `web_search` task with another model than the conversation's tier.
     fn web_search_model(
         &self,
-        model_name: &str,
-        model: &Arc<dyn Model>,
-        telemetry: &Arc<dyn TelemetrySink>,
+        r: &Resolved,
         session_state: &Arc<session_state::SessionState>,
+        open_turn: &crate::turn::OpenTurn,
     ) -> (Arc<dyn Model>, Arc<dyn Fn() -> String + Send + Sync>) {
         let routed = self
             .host
@@ -27,24 +26,27 @@ impl Builder {
                     .as_ref()
                     != Some(name)
             });
+        let spend = || crate::side_model::SideSpend::Open(open_turn.clone());
         if let Some((router, name)) = routed {
             let name = name.to_string();
-            let model = crate::telemetry_model::TelemetryModel::new(
-                router.model_for(WEB_SEARCH_TASK),
-                telemetry.clone(),
-                model_name.to_string(),
+            let model = r.side.decorate(
+                crate::side_model::SideSource::Routed(router.model_for(WEB_SEARCH_TASK)),
+                spend(),
             );
-            return (Arc::new(model), Arc::new(move || name.clone()));
+            return (model, Arc::new(move || name.clone()));
         }
         let state = Arc::downgrade(session_state);
-        let configured = model_name.to_string();
+        let configured = r.session_config.model_name().to_string();
         let asked_for = move || {
             state
                 .upgrade()
                 .and_then(|state| base::context::Session::model_choice(&*state))
                 .unwrap_or_else(|| configured.clone())
         };
-        (model.clone(), Arc::new(asked_for))
+        let model = r
+            .side
+            .decorate(crate::side_model::SideSource::Own(r.model.clone()), spend());
+        (model, Arc::new(asked_for))
     }
 
     pub(super) fn register_session_tools(
@@ -53,31 +55,21 @@ impl Builder {
         session_state: &Arc<session_state::SessionState>,
         open_turn: &crate::turn::OpenTurn,
     ) -> CronWiring {
-        let (tools, settings, telemetry) = (&r.tools, &r.settings, &r.telemetry);
+        let (tools, settings) = (&r.tools, &r.settings);
         register_task_tools(tools);
         let agent_depth = self.spec.agent_depth;
-        let (search_model, search_model_name) = self.web_search_model(
-            r.session_config.model_name(),
-            &r.model,
-            telemetry,
-            session_state,
-        );
-        let search_model = crate::turn::SpentModel::into_open(search_model, open_turn.clone());
+        let (search_model, search_model_name) = self.web_search_model(r, session_state, open_turn);
         tools::register_web_search(tools, search_model, search_model_name);
 
         // Extraction runs only on a model routed for it: the session's own
         // model is too costly to spend reading whole pages.
         let fetch_extraction = self.host.task_router.as_ref().and_then(|router| {
             let name = router.model_name_for(WEB_FETCH_TASK)?;
-            let model = Arc::new(crate::telemetry_model::TelemetryModel::new(
-                router.model_for(WEB_FETCH_TASK),
-                telemetry.clone(),
-                r.session_config.model_name().to_string(),
-            )) as Arc<dyn Model>;
-            Some((
-                crate::turn::SpentModel::into_open(model, open_turn.clone()),
-                name.to_string(),
-            ))
+            let model = r.side.decorate(
+                crate::side_model::SideSource::Routed(router.model_for(WEB_FETCH_TASK)),
+                crate::side_model::SideSpend::Open(open_turn.clone()),
+            );
+            Some((model, name.to_string()))
         });
         tools::register_web_fetch(tools, fetch_extraction);
 

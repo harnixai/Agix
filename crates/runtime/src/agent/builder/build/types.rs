@@ -21,6 +21,8 @@ pub(super) struct Resolved {
     pub(super) rules: Arc<dyn base::interface::instruction_provider::RuleProvider>,
     pub(super) memory_store: Arc<dyn DurableStore>,
     pub(super) attended: bool,
+    /// How every side call's model is decorated.
+    pub(super) side: crate::side_model::SideModels,
 }
 
 pub(super) struct SessionWiring {

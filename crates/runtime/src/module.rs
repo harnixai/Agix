@@ -80,8 +80,11 @@ pub struct SessionContext<'a> {
     pub config: &'a Arc<EngineConfig>,
     pub scene: &'a Arc<SceneSpec>,
     /// Already wrapped for telemetry: what a module calls through it is
-    /// accounted to this session.
+    /// accounted to this session. What a delegate of the session is built on.
     pub model: &'a Arc<dyn Model>,
+    /// `model` for the module's own calls (a team's judge): decorated as
+    /// every side call is, its interceptors included.
+    pub side_model: &'a Arc<dyn Model>,
     pub pending_permissions: &'a PendingPermissions,
     /// Where an MCP server's question waits for the host's answer, when the
     /// host answers those: a delegate's go to its parent's host the same way.

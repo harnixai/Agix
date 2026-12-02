@@ -28,10 +28,10 @@ impl Agent {
                     model_name: self.session_config.model_name().to_string(),
                     session_id: self.session.session_id.clone(),
                 };
-                Some(
-                    self.memory
-                        .start_recall(self.spent_in_turn(self.llm.model().clone()), ask),
-                )
+                Some(self.memory.start_recall(
+                    self.side_model(crate::side_model::SideSource::Own(self.llm.model().clone())),
+                    ask,
+                ))
             };
         let started_at = std::time::Instant::now();
         handle.map(|handle| PendingRecall { handle, started_at })
