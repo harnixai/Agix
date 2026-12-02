@@ -317,6 +317,10 @@ impl Model for BlockingModel {
         _cancel: tokio_util::sync::CancellationToken,
     ) -> Result<base::interface::model::ModelStream, base::interface::model::ModelError> {
         use std::sync::atomic::Ordering::SeqCst;
+        // The other sub-agent may sit in this worker's LIFO slot, which no
+        // other worker steals from; blocking without yielding first would
+        // starve it however the two are spawned.
+        tokio::task::yield_now().await;
         let now = self.in_flight.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
         while self.peak.load(SeqCst) < 2 && !self.released.load(SeqCst) {

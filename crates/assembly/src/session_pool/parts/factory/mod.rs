@@ -226,6 +226,7 @@ impl EngineFactory {
             .tools(self.tools.clone())
             .session_config((*session_config).clone())
             .permission(permission)
+            .memory_store(crate::units::memory::store_for(&settings_snapshot))
             .session_id(session_id.to_string())
             .session_state(req.seed.state, req.seed.generation.get())
             .steering(req.seed.steer)

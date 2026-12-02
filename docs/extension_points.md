@@ -917,9 +917,8 @@ let agent = Builder::new()./* … */.history_store(store).environment(env).build
 从那里起、按墙上时钟走的 `ShiftedEnvironment`;回放时不给也从录像开录的时刻起(见
 daemon_rpc_protocol.md 的 `session.create`)。
 
-builder 会把同一个 environment 交给它自己创建的记忆 store,所以长期记忆也是照着它
-变旧的——而这决定了它们中哪些会被端到模型面前。用 `Builder::memory_store` 传进来的
-store 由造它的人自己配:`MemoryStore::new(user, local).with_environment(env)`。
+builder 自己不造记忆 store:没给 `Builder::memory_store` 的会话没有长期记忆
+(`NoMemory`);经 assembly 建的会话由 `memory` 单元装上 `MemoryStore`。
 
 ### skill 从哪来 — `skill.source`
 

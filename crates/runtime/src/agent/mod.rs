@@ -2,13 +2,13 @@
 
 use base::event::AgentEvent;
 use base::interface::hooks::{HookAmbient, HookEvent, HookInput, Hooks};
+use base::interface::memory_contracts::DurableStore;
 use base::interface::model::Model;
 use base::interface::permission::PermissionSet;
 use base::interface::scene::SceneSpec;
 use base::telemetry::TelemetrySink;
 use base::tool::InMemoryToolRegistry;
 use compaction::compact::{Compactor, DefaultCompactor};
-use memory::MemoryStore;
 use session::session_memory::SessionMemory;
 use session::transcript::Transcript;
 use settings::LoadedSettings;

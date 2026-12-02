@@ -28,7 +28,7 @@ pub struct HostContracts {
     pub telemetry: Arc<dyn TelemetrySink>,
     pub task_router: Option<Arc<dyn base::provider::TaskRouting>>,
     pub scene_registry: Option<Arc<scene::SceneRegistry>>,
-    pub memory_store: Arc<MemoryStore>,
+    pub memory_store: Arc<dyn DurableStore>,
     /// `None` is the engine's own retriever.
     pub memory_retriever: Option<Arc<dyn MemoryRetriever>>,
     pub retrieval_hooks: Vec<Arc<dyn RetrievalHook>>,

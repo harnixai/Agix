@@ -18,6 +18,10 @@ pub(crate) mod permissions;
 #[cfg_attr(not(feature = "telemetry"), path = "telemetry/off.rs")]
 pub(crate) mod telemetry;
 
+#[cfg_attr(feature = "memory", path = "memory/live.rs")]
+#[cfg_attr(not(feature = "memory"), path = "memory/off.rs")]
+pub(crate) mod memory;
+
 /// A setting or option that only a unit this build does not include can honour.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct UnitMissing {
@@ -43,6 +47,7 @@ pub(crate) fn compiled() -> Vec<&'static str> {
     [
         (cfg!(feature = "telemetry"), "telemetry"),
         (cfg!(feature = "hooks"), "hooks"),
+        (cfg!(feature = "memory"), "memory"),
         (cfg!(feature = "permissions"), "permissions"),
     ]
     .into_iter()
@@ -56,6 +61,7 @@ pub(crate) fn check(settings: &LoadedSettings) -> Result<(), UnitMissing> {
     for (unit, ignored) in [
         ("telemetry", telemetry::ignored_settings(settings)?),
         ("hooks", hooks::ignored_settings(settings)?),
+        ("memory", memory::ignored_settings(settings)?),
         ("permissions", permissions::ignored_settings(settings)?),
     ] {
         for section in ignored {

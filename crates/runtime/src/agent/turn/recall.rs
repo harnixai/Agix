@@ -1,9 +1,9 @@
 //! 会话的持久记忆：回合开场的召回任务、召回记账，以及回合结束后的后台抽取。
 
 use super::memory_extraction::{extract_memories_after_turn, finish_within, Report};
+use base::interface::memory_contracts::DurableStore;
 use base::interface::memory_contracts::{MemoryRetriever, RetrievalHook};
 use base::interface::model::{Model, ModelMessage};
-use memory::MemoryStore;
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -32,7 +32,7 @@ pub(super) struct Extraction {
 
 /// Durable memory and how a turn recalls from it.
 pub(crate) struct Memory {
-    memory_store: Arc<MemoryStore>,
+    memory_store: Arc<dyn DurableStore>,
     memory_retriever: Arc<dyn MemoryRetriever>,
     retrieval_hooks: Arc<Vec<Arc<dyn RetrievalHook>>>,
     extract_after_turn: bool,
@@ -46,7 +46,7 @@ pub(crate) struct Memory {
 
 impl Memory {
     pub(crate) fn new(
-        memory_store: Arc<MemoryStore>,
+        memory_store: Arc<dyn DurableStore>,
         memory_retriever: Arc<dyn MemoryRetriever>,
         retrieval_hooks: Vec<Arc<dyn RetrievalHook>>,
         extract_after_turn: bool,
@@ -61,8 +61,26 @@ impl Memory {
         }
     }
 
-    pub(crate) fn store(&self) -> &Arc<MemoryStore> {
+    pub(crate) fn store(&self) -> &Arc<dyn DurableStore> {
         &self.memory_store
+    }
+
+    pub(super) fn keeps(&self) -> bool {
+        self.memory_store.keeps()
+    }
+
+    /// The store's index as the prompt shows it, read off the async workers.
+    pub(crate) fn index_for_prompt(
+        &self,
+    ) -> impl std::future::Future<Output = Option<String>> + Send + 'static {
+        let store = self.keeps().then(|| self.memory_store.clone());
+        async move {
+            let store = store?;
+            tokio::task::spawn_blocking(move || store.index_for_prompt())
+                .await
+                .ok()
+                .flatten()
+        }
     }
 
     pub(super) fn start_recall(
@@ -110,7 +128,7 @@ impl Memory {
     }
 
     pub(super) fn extracts_after_turn(&self) -> bool {
-        self.extract_after_turn
+        self.extract_after_turn && self.keeps()
     }
 
     pub(super) fn defer_extraction(&mut self, job: Extraction) {

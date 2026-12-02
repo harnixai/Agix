@@ -8,11 +8,12 @@
 //! - Secret scan before a write, the memory system prompt, and the LLM
 //!   selection call behind recall
 
+mod durable;
 mod prompt;
 mod secrets;
 mod select;
 
-pub use prompt::{build_memory_prompt, index_for_prompt, memory_prompt};
+pub use prompt::{build_memory_prompt, memory_prompt};
 pub use secrets::{scan_for_secrets, SecretPattern};
 pub use select::{select_memories_from, LlmRetriever};
 

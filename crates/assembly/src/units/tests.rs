@@ -14,6 +14,10 @@ mod telemetry_off;
 #[allow(dead_code)]
 mod hooks_off;
 
+#[path = "memory/off.rs"]
+#[allow(dead_code)]
+mod memory_off;
+
 fn loaded() -> LoadedSettings {
     LoadedSettings::new(
         Settings::defaults_for("test-model"),
@@ -366,4 +370,59 @@ fn the_built_permissions_unit_honours_what_the_missing_one_refuses() {
         crate::modules::compiled().contains(&"permissions"),
         cfg!(feature = "permissions")
     );
+}
+
+fn with_memory_block() -> LoadedSettings {
+    loaded()
+        .overlay(
+            json!({"memory": {"enabled": true}}).as_object().unwrap(),
+            settings::overlay::Subject::Host,
+            &crate::settings_sections::all(),
+        )
+        .0
+}
+
+#[test]
+fn a_set_memory_block_is_ignored_with_a_warning_and_the_session_keeps_nothing() {
+    assert_eq!(memory_off::ignored_settings(&loaded()), Ok(vec![]));
+    let configured = with_memory_block();
+    assert_eq!(
+        memory_off::ignored_settings(&configured),
+        Ok(vec!["memory"])
+    );
+    let store = memory_off::store_for(&configured);
+    assert!(!store.keeps());
+    assert_eq!(store.room(), 0);
+    assert_eq!(store.system_prompt(), None);
+}
+
+#[test]
+fn a_session_asking_for_memory_has_it_dropped_and_keeps_the_rest() {
+    let mut options = SessionOptions {
+        settings: Some(
+            json!({"memory": {"extract": false}, "model": {"effort": "low"}})
+                .as_object()
+                .unwrap()
+                .clone(),
+        ),
+        ..Default::default()
+    };
+    memory_off::screen_options(&mut options);
+    let settings = options.settings.unwrap();
+    assert!(!settings.contains_key("memory"));
+    assert!(settings.contains_key("model"));
+}
+
+#[test]
+fn the_built_memory_unit_keeps_what_the_missing_one_drops() {
+    let configured = with_memory_block();
+    assert_eq!(
+        memory::ignored_settings(&configured).unwrap().is_empty(),
+        cfg!(feature = "memory")
+    );
+    assert_eq!(
+        memory::store_for(&configured).keeps(),
+        cfg!(feature = "memory")
+    );
+    assert_eq!(compiled().contains(&"memory"), cfg!(feature = "memory"));
 }

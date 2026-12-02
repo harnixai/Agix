@@ -71,11 +71,11 @@ impl Builder {
             .rule_provider
             .clone()
             .unwrap_or_else(|| Arc::new(prompt_files::rule_tiers(&settings.paths)));
-        let memory_store = self.host.memory_store.take().unwrap_or_else(|| {
-            Arc::new(MemoryStore::for_paths(
-                &base::paths::ConfigPaths::from_settings(&settings.paths),
-            ))
-        });
+        let memory_store = self
+            .host
+            .memory_store
+            .take()
+            .unwrap_or_else(|| Arc::new(base::interface::memory_contracts::NoMemory));
         Ok(Resolved {
             scene,
             modules,

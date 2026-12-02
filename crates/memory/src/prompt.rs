@@ -1,7 +1,6 @@
 //! The memory system prompt: how to write and use memories, plus the index.
 
 use crate::{MemoryStore, INDEX_FILE};
-use base::paths::ConfigPaths;
 use std::path::Path;
 
 /// Build the memory system prompt: how to write and use memories, followed by
@@ -172,13 +171,10 @@ const TRUSTING_RECALL_SECTION: &str = r#"## Before recommending from memory
 
 A memory naming a file, function or flag says it existed *when written*; it may have been renamed, removed or never merged. Check a path exists or grep for the name before recommending it, and always verify first when the user is about to act on it. A memory summarizing repo state is a snapshot: for *recent* or *current* state, prefer `git log` or the code."#;
 
-/// The `MEMORY.md` index of the session's two directories as the prompt shows
+/// The `MEMORY.md` index of `store`'s two directories as the prompt shows
 /// it: `None` when there is none, truncated to the entrypoint caps.
-pub async fn index_for_prompt(paths: &ConfigPaths) -> Option<String> {
-    let paths = paths.clone();
-    tokio::task::spawn_blocking(move || MemoryStore::for_paths(&paths).load_index())
-        .await
-        .ok()
+pub(crate) fn index_for_prompt(store: &MemoryStore) -> Option<String> {
+    Some(store.load_index())
         .filter(|index| !index.trim().is_empty())
         .map(|index| truncate_entrypoint_content(&index).content)
 }

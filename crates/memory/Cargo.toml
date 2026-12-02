@@ -19,12 +19,10 @@ regex       = { workspace = true }
 futures     = { workspace = true }
 async-trait = { workspace = true }
 tracing     = { workspace = true }
-tokio       = { workspace = true }
 tokio-util  = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio    = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 libc = { workspace = true }

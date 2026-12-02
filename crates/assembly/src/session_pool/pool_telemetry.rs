@@ -33,6 +33,7 @@ pub(super) fn options_to_keep(
         return Ok(None);
     };
     crate::units::telemetry::screen_options(&mut options).map_err(CreateError::UnitNotBuilt)?;
+    crate::units::memory::screen_options(&mut options);
     if let Some(recorder) = options.recorder.as_mut().filter(|r| r.records()) {
         if recorder.dir.is_none() {
             recorder.dir = Some(recordings_root(settings, None).display().to_string());

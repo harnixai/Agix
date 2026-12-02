@@ -374,6 +374,7 @@ async fn parent_agents_md_reaches_the_prompt_with_nearest_last() {
             Default::default(),
             Default::default(),
         ),
+        None,
     )
     .await;
     let mut settings = test_settings(dir.path());
@@ -434,6 +435,7 @@ async fn single_instruction_file_is_injected_verbatim() {
             Default::default(),
             Default::default(),
         ),
+        None,
     )
     .await;
     let mut settings = test_settings(dir.path());

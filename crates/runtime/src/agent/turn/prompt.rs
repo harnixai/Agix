@@ -599,10 +599,10 @@ impl Agent {
         ctx.attended = self.identity.attended();
         let rules = self.prompt.rules.rules();
         let values = &self.settings().values;
-        let memory_prompt: Option<String> = values
+        let memory_prompt = values
             .memory
             .enabled
-            .then(|| memory::memory_prompt(self.memory.store()));
+            .then(|| self.memory.store().system_prompt());
         let blocks = self.prompt.prompt_assembler.assemble(
             &base::interface::prompt_assembler::AssemblyRequest {
                 registry: self.prompt.registry().as_ref(),
@@ -610,7 +610,7 @@ impl Agent {
                 prompt_override: values.prompt.override_text.as_deref(),
                 prompt_append: &self.settings().prompt_append_blocks(),
                 managed_append: &self.settings().managed_prompt_append(),
-                memory_prompt: memory_prompt.as_deref(),
+                memory_prompt: memory_prompt.flatten().as_deref(),
                 ctx: &ctx,
                 rules: &rules,
                 skills_text: skills_ref,

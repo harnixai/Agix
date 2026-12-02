@@ -48,6 +48,7 @@
 //! | [`prompt_assembly::AssemblyHook`] | a last pass over the assembled prompt |
 //! | [`script::ScriptEngine`] | running the operator's own code at a hook point |
 //! | [`memory_contracts::MemoryStorage`] | where durable memories are kept |
+//! | [`memory_contracts::DurableStore`] | the session's memory as a turn uses it |
 //! | [`memory_contracts::MemoryRetriever`] | which of them a turn sees |
 //! | [`skill_provider::SkillProvider`] | where a session's skills come from |
 //! | [`instruction_provider::InstructionProvider`] | where standing instructions come from |

@@ -7,19 +7,23 @@
 //! vector index, a project whose recall should be deterministic in tests —
 //! none had anywhere to plug in.
 //!
-//! Three seams, matching the things that are actually separable:
+//! The seams, matching the things that are actually separable:
 //!
 //! * [`MemoryStorage`] — where the memories are.
+//! * [`DurableStore`] — the session's memory as the turn uses it: recall
+//!   bookkeeping, what extraction may add, the prompt and the index.
 //! * [`MemoryRetriever`] — which ones this turn should see.
 //! * [`RetrievalHook`] — a look at the question before, and the answer after.
 //!
 //! # The defaults
 //!
-//! The `memory` crate's `MemoryStore` implements the storage trait over the
-//! session's memory directories, and its `LlmRetriever` is an LLM selection
-//! call. A session that registers nothing gets those two.
+//! A session given no store has [`NoMemory`]. The `memory` crate's
+//! `MemoryStore` implements both store traits over the session's memory
+//! directories, and its retriever is an LLM selection call; the assembly
+//! injects it when the `memory` unit is built.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 
@@ -45,6 +49,82 @@ pub trait MemoryStorage: Send + Sync {
 
     /// Forget one by name; `false` if it was not there.
     fn remove(&self, name: &str) -> Result<bool, MemoryError>;
+}
+
+/// A session's durable memory as the turn recalls from it and adds to it.
+pub trait DurableStore: MemoryStorage {
+    /// `false`: recall, extraction, the memory prompt and the index are off
+    /// whatever the settings say.
+    fn keeps(&self) -> bool {
+        true
+    }
+
+    fn record_recalled(&self, names: &[String]) -> Result<(), MemoryError>;
+
+    /// How many more an extraction may add; 0 skips extraction before any
+    /// model call.
+    fn room(&self) -> usize;
+
+    /// Keep what extraction found: secrets refused, `MemoryType::Project`
+    /// with the project, the rest globally, no more than there is room for.
+    /// How many were written.
+    fn save_extracted(&self, found: Vec<DurableMemory>) -> Result<u32, MemoryError>;
+
+    fn system_prompt(&self) -> Option<String>;
+
+    fn index_for_prompt(&self) -> Option<String>;
+
+    /// The retriever a session uses when the host gave none.
+    fn retriever(&self) -> Arc<dyn MemoryRetriever> {
+        Arc::new(SubstringRetriever)
+    }
+}
+
+/// No durable memory: nothing recalled, nothing kept, nothing in the prompt.
+pub struct NoMemory;
+
+impl MemoryStorage for NoMemory {
+    fn load_all(&self) -> Vec<DurableMemory> {
+        Vec::new()
+    }
+
+    fn search(&self, _query: &str) -> Vec<DurableMemory> {
+        Vec::new()
+    }
+
+    fn persist_batch(&self, _memories: Vec<DurableMemory>) -> Result<usize, MemoryError> {
+        Ok(0)
+    }
+
+    fn remove(&self, _name: &str) -> Result<bool, MemoryError> {
+        Ok(false)
+    }
+}
+
+impl DurableStore for NoMemory {
+    fn keeps(&self) -> bool {
+        false
+    }
+
+    fn record_recalled(&self, _names: &[String]) -> Result<(), MemoryError> {
+        Ok(())
+    }
+
+    fn room(&self) -> usize {
+        0
+    }
+
+    fn save_extracted(&self, _found: Vec<DurableMemory>) -> Result<u32, MemoryError> {
+        Ok(0)
+    }
+
+    fn system_prompt(&self) -> Option<String> {
+        None
+    }
+
+    fn index_for_prompt(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Memories held in memory. The second implementation, and what a test that
@@ -197,7 +277,6 @@ pub async fn retrieve_with_hooks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
 
     fn memory(name: &str, content: &str) -> DurableMemory {
         DurableMemory {

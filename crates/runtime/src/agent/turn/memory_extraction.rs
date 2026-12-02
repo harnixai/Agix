@@ -2,9 +2,9 @@
 
 use base::event::{AgentEvent, ExtractionOutcome};
 use base::interface::budget_policy::SpendNode;
+use base::interface::memory_contracts::DurableStore;
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage};
 use base::memory::{DurableMemory, MemoryType};
-use memory::MemoryStore;
 use std::sync::Arc;
 
 /// What an extraction tells the host once it has asked a model, however it
@@ -56,8 +56,6 @@ impl Drop for Report {
     }
 }
 
-const CAP: usize = memory::MAX_MEMORIES;
-
 /// How long a stopping session waits for its memory extractions. Under the
 /// daemon's grace for a stopping engine, so a session brought back right away
 /// is not refused for one.
@@ -85,7 +83,7 @@ pub(crate) async fn finish_within(
 }
 
 /// Extract durable memories from recent conversation messages using a lightweight
-/// model call, then persist them to the MemoryStore. Runs asynchronously after
+/// model call, then keep them in `store`. Runs asynchronously after
 /// each complete turn — failures are silently logged, never block the user.
 ///
 /// `model`/`model_name` are resolved by the caller — normally via
@@ -96,7 +94,7 @@ pub(crate) async fn finish_within(
 /// task type. `prompt_intro` is the scene's override, if any — see
 /// `SceneSpec::memory_extraction_intro`.
 pub(crate) async fn extract_memories_after_turn(
-    store: Arc<MemoryStore>,
+    store: Arc<dyn DurableStore>,
     messages: &[ModelMessage],
     asking: Asking<'_>,
     environment: &dyn base::interface::environment::Environment,
@@ -107,16 +105,11 @@ pub(crate) async fn extract_memories_after_turn(
         return;
     }
 
-    let counting = store.clone();
-    let held = tokio::task::spawn_blocking(move || counting.count())
+    let asking_room = store.clone();
+    let room = tokio::task::spawn_blocking(move || asking_room.room())
         .await
         .unwrap_or(0);
-    if held >= CAP {
-        tracing::warn!(
-            held,
-            cap = CAP,
-            "the memory store is full; no new memories are extracted until some are removed"
-        );
+    if room == 0 {
         return;
     }
 
@@ -131,23 +124,11 @@ pub(crate) async fn extract_memories_after_turn(
         return;
     };
     let memories = parse_memories(&full_text, environment);
-    // A conversation that quoted a key is no reason to keep the key.
-    let memories: Vec<DurableMemory> = memories
-        .into_iter()
-        .filter(|memory| {
-            let found = memory::scan_for_secrets(memory);
-            if !found.is_empty() {
-                let kinds: Vec<&str> = found.iter().map(|f| f.kind).collect();
-                tracing::warn!(memory = %memory.name, ?kinds, "not saving an extracted memory that holds a secret");
-            }
-            found.is_empty()
-        })
-        .collect();
     if memories.is_empty() {
         report.end(ExtractionOutcome::Empty, 0);
         return;
     }
-    match persist_memories(store, memories).await {
+    match save(store, memories).await {
         Some(0) => report.end(ExtractionOutcome::Empty, 0),
         Some(saved) => report.end(ExtractionOutcome::Saved, saved),
         None => report.end(ExtractionOutcome::Failed, 0),
@@ -309,48 +290,8 @@ fn parse_memories(
 }
 
 /// How many it wrote, `None` when writing failed.
-async fn persist_memories(store: Arc<MemoryStore>, memories: Vec<DurableMemory>) -> Option<u32> {
-    // Route by the type the model was asked to classify each memory with.
-    // `project` memories are about *this* working directory ("the merge
-    // freeze starts Thursday", "the auth rewrite is compliance-driven") and
-    // belong in the project-local directory; everything else describes the
-    // user or external resources and is global. Persisting the whole batch
-    // globally — which is what the unscoped `persist_batch` does for new
-    // names — leaked one project's context into every other project.
-    let scoped: Vec<memory::ScopedMemory> = memories
-        .into_iter()
-        .map(|memory| {
-            let scope = match memory.memory_type {
-                MemoryType::Project => memory::MemoryScope::Local,
-                _ => memory::MemoryScope::User,
-            };
-            memory::ScopedMemory { memory, scope }
-        })
-        .collect();
-    let persisted = tokio::task::spawn_blocking(move || {
-        let held: std::collections::HashSet<String> =
-            store.load_all().into_iter().map(|m| m.name).collect();
-        let mut room = CAP.saturating_sub(held.len());
-        let (admitted, refused): (Vec<_>, Vec<_>) = scoped.into_iter().partition(|sm| {
-            held.contains(&sm.memory.name)
-                || (room > 0 && {
-                    room -= 1;
-                    true
-                })
-        });
-        if !refused.is_empty() {
-            tracing::warn!(
-                refused = refused.len(),
-                cap = CAP,
-                "the memory store is full; new memories past the cap are not saved"
-            );
-        }
-        let saved = u32::try_from(admitted.len()).unwrap_or(u32::MAX);
-        store.persist_batch_scoped(admitted)?;
-        Ok::<_, base::memory::MemoryError>(saved)
-    })
-    .await;
-    match persisted {
+async fn save(store: Arc<dyn DurableStore>, memories: Vec<DurableMemory>) -> Option<u32> {
+    match tokio::task::spawn_blocking(move || store.save_extracted(memories)).await {
         Ok(Ok(saved)) => Some(saved),
         Ok(Err(e)) => {
             tracing::debug!(error = %e, "auto memory extraction: persist failed");
