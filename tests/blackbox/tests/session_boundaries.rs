@@ -833,7 +833,9 @@ async fn task_of_kind(run: &mut LiveRun, session: &str, kind: &str) -> anyhow::R
 #[tokio::test(flavor = "multi_thread")]
 async fn an_interrupt_sent_between_turns_reaches_the_turn_it_was_sent_for() -> anyhow::Result<()> {
     let stub = ProviderStub::start().await?;
-    let scratch = tempfile::tempdir()?;
+    // Not under `/tmp`: on Linux the monitor's sandbox gives it a `/tmp` of
+    // its own, where it would never see `go`.
+    let scratch = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))?;
     let (go, stalled, release) = (
         scratch.path().join("go"),
         scratch.path().join("stalled"),

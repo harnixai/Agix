@@ -529,8 +529,9 @@ async fn spawn_command(
 ///
 /// `AGIX_TEST_DAEMON_BIN` first, because the carrier matrix is exactly the
 /// case where the binary under test is *not* the one this test binary was
-/// built alongside. Otherwise the sibling of this test executable, which is
-/// where cargo puts it.
+/// built alongside. Otherwise the nearest `agixd` in or above the test
+/// executable's directory: cargo puts test executables in `deps/` or, with a
+/// separate build directory, deeper under `build/`, and the daemon above them.
 pub fn daemon_binary() -> anyhow::Result<PathBuf> {
     if let Ok(path) = std::env::var("AGIX_TEST_DAEMON_BIN") {
         let path = PathBuf::from(path);
@@ -543,22 +544,19 @@ pub fn daemon_binary() -> anyhow::Result<PathBuf> {
     }
 
     let exe = std::env::current_exe()?;
-    let mut dir = exe
+    let dir = exe
         .parent()
         .ok_or_else(|| anyhow::anyhow!("test executable has no directory"))?;
-    if dir.file_name().is_some_and(|n| n == "deps") {
-        dir = dir
-            .parent()
-            .ok_or_else(|| anyhow::anyhow!("`deps` has no parent"))?;
-    }
-    let candidate = dir.join("agixd");
-    anyhow::ensure!(
-        candidate.exists(),
-        "no daemon binary at {} — build one with `cargo build -p agixd`, \
-         or point AGIX_TEST_DAEMON_BIN at the one to test",
-        candidate.display()
-    );
-    Ok(candidate)
+    dir.ancestors()
+        .map(|d| d.join("agixd"))
+        .find(|candidate| candidate.is_file())
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "no daemon binary next to {} or above it — build one with `cargo build -p \
+                 agixd`, or point AGIX_TEST_DAEMON_BIN at the one to test",
+                dir.display()
+            )
+        })
 }
 
 /// A daemon built with features this test binary was not built with.
