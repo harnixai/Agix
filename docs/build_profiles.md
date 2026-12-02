@@ -10,8 +10,14 @@
    每个可选单元在 `base` 里有一份契约和一个什么都不做的实现，装配层按 feature 选真实现或空实现。
    主循环的每一步照常调用，单元没编进来时调到的是空实现：hook 不执行、不召回记忆、不记遥测、
    权限交给失败关闭的 `PermitAll`（§2）。已有的先例是 `LateDelegator`、MCP 的 `live.rs` / `off.rs` 与 `Builder` 的注入口。
-2. **feature 只在装配层与外壳里出现。** `assembly`、`agix`、`daemon` 声明并转发；内核 crate 只有
-   工具分组这一类 feature（`tools` 的 `web`、`structured-output`、`coding`），由 `assembly` 转发。
+2. **feature 只在装配层与外壳里出现。** `assembly`、`agix`、`daemon` 声明并转发，`agix`、`daemon`
+   一律经 `assembly` 转发。内核 crate 只有工具分组这一类 feature（`tools` 的 `web`、`structured-output`、
+   `cron`、`coding`，`runtime` 的同名开关与 `ptc`），它们只决定代码编不编进来；会话注册哪些工具由
+   `assembly` 的 feature 决定——构建图里任何一个 crate 都能把内核 crate 的开关打开。编码工具经
+   `assembly::modules::session_tools()` 只在 `coding-tools` 下注册；网页工具、`StructuredOutput`、
+   cron 工具、`RunCode` / `RunExt` 由 `assembly::modules::tool_groups()` 按 `web`、`structured-output`、
+   `schedule`、`ptc` 交给 `Builder::tool_groups`（`crates/assembly/tests/session_tools.rs`，
+   CI 在只打开内核 crate 开关的构建里跑它）。
    可选单元的实现 crate 只被 `assembly` 以 `dep:<crate>` 选用，内核 crate 不依赖它们
    （`tests/guards/tests/deps.rs`、`layering.rs`）。
 3. **按能力端到端地切。** 一个单元同时管住它的工具、RPC 方法、池里的后台任务与设置段，不存在
@@ -35,7 +41,7 @@
 | `memory` | 文件式长期记忆：召回、抽取、提示词片段、团队记忆 | — | `memory` 段 warn 并忽略 |
 | `permissions` | 规则引擎（allow / ask / deny、权限模式、managed 规则）、写路径守卫与 plan mode（它的只读约束由规则引擎执行，`EnterPlanMode` / `ExitPlanMode` 随它注册） | `session.setPermissionMode`、`exec.*` | 没有权限层，内核用 `base` 的 `PermitAll`：PreToolUse hook 的拦截、工具自己的拒绝、找不到的工具、读不懂的委派规则、任何写法的凭据路径一律拒绝；宿主策略的 deny 照旧；宿主工具声明 `ask` 的，有人值守时照常询问、无人值守时拒绝（改声明 `allow` 或编入 `permissions`）；其余放行。需要护栏的内建工具（`tools::GUARDED_TOOLS`）没有策略时不能注册，`build()` 失败。配了权限规则、模式或 managed 规则 → 启动失败；`session.create` 指定权限模式 → `INVALID_PARAMS`；`EmbedConfig.host_exec` → 启动失败 |
 | `coding-tools` | Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具，以及它们的安全原语（shell 解析、读写判定与凭据排除） | — | 场景里点名这些工具的不注册（与未注册的工具名同样处理）；没有 Read 时长结果不外置成文件，交给单条预算截断 |
-| `schedule` | 池级调度器、cron 工具 | `schedule.*` | `scheduled_tasks` 不加载，warn |
+| `schedule` | 池级调度器、cron 工具 | `schedule.*` | `scheduled_tasks` 不加载，warn；会话里没有 cron 工具（没有调度器去触发它收下的任务） |
 | `watch` | 设置与 skill 的文件监听（`WatchHub`、配置监听） | — | 磁盘上的改动不自动生效，`config.reload` 等显式重读照常 |
 | `admin-rpc` | 运维与配置面：配置读写与溯源、项目信任、外部配置导入（含启动时的探测）、场景注册、`daemon.doctor` | `config.*`、`project.*`、`import.*`、`scene.*`、`daemon.doctor` | 方法 `METHOD_NOT_FOUND`；启动时不探测导入 |
 | `history-archive` | 会话导出、导入与搜索 | `session.export` / `import` / `search` | 方法 `METHOD_NOT_FOUND` |

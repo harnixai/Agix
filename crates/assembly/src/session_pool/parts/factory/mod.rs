@@ -220,7 +220,7 @@ impl EngineFactory {
         let permission = self.permission_of(&session_config)?;
 
         let mut builder = self
-            .sharing_scripts(Builder::new())
+            .sharing_scripts(Builder::new().tool_groups(crate::modules::tool_groups()))
             .scene(scene)
             .model(model)
             .tools(self.tools.clone())

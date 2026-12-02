@@ -142,11 +142,15 @@ jobs:
 
       # The minimal assembly reports no capability of a unit it lacks, and
       # with `agix-tools/coding` switched on by another crate (no
-      # `coding-tools`) its sessions still get none of the guarded tools.
+      # `coding-tools`) its sessions still get none of the guarded tools; nor,
+      # with the web, cron, structured-output and ptc switches of `tools` and
+      # `runtime` on but the assembly's `web`, `schedule`, `structured-output`
+      # and `ptc` off, any of the tools those bring (UNIT-TOOLS).
       - name: minimal assembly
         run: |
           cargo test -p agix-assembly --no-default-features --test capabilities
           cargo test -p agix-assembly --no-default-features --features tools/coding --test session_tools
+          cargo test -p agix-assembly --no-default-features --features tools/web,tools/cron,tools/structured-output,runtime/web,runtime/cron,runtime/ptc,runtime/structured-output --test session_tools
 
       # The middle tier, with the carrier and without.
       - name: coding tier

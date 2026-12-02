@@ -23,7 +23,6 @@ path = "src/main.rs"
 [dependencies]
 settings          = { workspace = true }
 platform      = { workspace = true }
-runtime       = { workspace = true }
 tokio         = { workspace = true, features = ["full"] }
 anyhow        = { workspace = true }
 tracing       = { workspace = true }
@@ -35,6 +34,7 @@ assembly      = { workspace = true, features = ["log-filter"] }
 script-host   = { workspace = true, optional = true }
 
 [dev-dependencies]
+runtime       = { workspace = true }
 base          = { workspace = true }
 scene         = { workspace = true }
 tokio-util    = { workspace = true }
@@ -83,10 +83,10 @@ mcp-oauth-jwt = ["assembly/mcp-oauth-jwt"]
 agents = ["assembly/agents"]
 skills = ["assembly/skills"]
 ws = ["assembly/ws"]
-web = ["runtime/web"]
-structured-output = ["runtime/structured-output"]
+web = ["assembly/web"]
+structured-output = ["assembly/structured-output"]
 # RunCode (docs/ptc.md). Independent of the script carrier, though both run QuickJS.
-ptc = ["runtime/ptc"]
+ptc = ["assembly/ptc"]
 scripts = ["assembly/scripts", "dep:script-host"]
 plugin-packages = ["assembly/plugin-packages"]
 sandbox = ["assembly/sandbox"]

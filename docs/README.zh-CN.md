@@ -410,9 +410,10 @@ let pool = agix::pool::assemble(
 | **程序** | `RunCode`(一段调用本会话工具的 JavaScript 程序,只把返回值交回)、`RunExt`(已装插件回答的一行命令;有插件声明了命令才有) |
 | **编辑 / 元 / 诊断** | `NotebookEdit` · `ToolSearch` · `Ping` `Sleep` |
 
-`tools::register_builtin_tools` 装上其中 21 个自给自足的;Bash、Read、Write、Edit 等编码工具由
-`tools::register_coding_tools` 在 `coding-tools` 单元下装;其余需要会话状态,由 builder
-或模块注册。延迟加载的工具只报名字,要用时经 `ToolSearch` 取 schema。`code` 场景不提供
+`tools::register_builtin_tools` 装上其中 19 个自给自足的;Bash、Read、Write、Edit 等编码工具由
+`tools::register_coding_tools` 在 `coding-tools` 单元下装;网页工具、`StructuredOutput`、cron 工具、`RunCode`
+随宿主要的工具组进来(`Builder::tool_groups`,对应 `web`、`structured-output`、`schedule`、`ptc` 几个 feature);
+其余需要会话状态,由 builder 或模块注册。延迟加载的工具只报名字,要用时经 `ToolSearch` 取 schema。`code` 场景不提供
 `NotebookEdit`、worktree 两个工具、`Ping`、`Sleep` 和 `PushNotification`;
 `StructuredOutput` 只在宿主给了输出 schema 时才有。场景分有人值守
 (有人应答提示)和无人值守:`harnix`、`mini` 无人值守,`code` 创建时二选一,会话也能用 `options.attended` 改场景的缺省。无人值守的会话

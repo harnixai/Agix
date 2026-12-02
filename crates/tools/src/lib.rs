@@ -79,11 +79,10 @@ use std::sync::Arc;
 /// registered by whoever assembles one.
 ///
 /// None of [`GUARDED_TOOLS`] is among them: those come from
-/// [`register_coding_tools`] and [`register_worktree_tools`].
-///
-/// `WebFetchTool` is registered here without page extraction;
-/// [`register_web_fetch`] swaps in the extracting one when a session routes
-/// `model.tasks.web_fetch` to a tier.
+/// [`register_coding_tools`] and [`register_worktree_tools`]. Nor is a tool of
+/// a group the session builder registers only when its host asks for the
+/// group: `WebFetch` ([`register_web_fetch`]) and `StructuredOutput`
+/// ([`bind_output_schema`]).
 pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegistry>) {
     let simple: Vec<Arc<dyn Tool>> = vec![
         Arc::new(crate::todo_write::TodoWriteTool),
@@ -98,12 +97,6 @@ pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegis
     for t in simple {
         reg.register(t);
     }
-    #[cfg(feature = "web")]
-    reg.register(Arc::new(crate::web_fetch::WebFetchTool::new()));
-    #[cfg(feature = "structured-output")]
-    reg.register(Arc::new(
-        crate::structured_output::StructuredOutputTool::default(),
-    ));
     // Needs the same registry it searches over — registered last so it sees
     // every tool registered above (it reads `reg.list()` at call time via the
     // `Arc`, so registration order doesn't actually matter for correctness,

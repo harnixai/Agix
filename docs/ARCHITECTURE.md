@@ -906,7 +906,7 @@ provider 路由不通,启动校验就失败;`config.getProvider` 的 `credential
 `Builder::new`,它先 `.inherit(env.host.clone())`(`DLG-1`)。`HostContracts` 是宿主为这台机器
 与部署答出的那一整份:`exec`、`token_counter`、`rules`、`environment`、`permission`、
 `history_store`、`telemetry`、`task_router`、`scene_registry`、记忆(存储、召回、召回钩子)、
-`instruction_provider`、`plugins`、`modules`、`attended`、`skill_dirs`、`ext_commands`、`host_js_libs`,
+`instruction_provider`、`plugins`、`modules`、`attended`、`skill_dirs`、`ext_commands`、`host_js_libs`、`tool_groups`,
 以及 `HostLayers`(工具与提示中间件、结果变换、模型拦截、恢复策略、预算策略、压缩器)。`Builder::build` 解析一次,交给每个模块看(`SessionContext::host`),
 `inherit` 把这一整份设到子会话的 builder 上。
 

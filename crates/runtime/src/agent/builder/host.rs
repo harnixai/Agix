@@ -45,6 +45,76 @@ pub struct HostContracts {
     pub ext_commands: Vec<base::command::ExtCommand>,
     /// See [`Builder::host_js_libs`].
     pub host_js_libs: Arc<[base::interface::host_js::HostJsLib]>,
+    /// See [`Builder::tool_groups`].
+    pub tool_groups: ToolGroups,
+}
+
+/// The groups of the engine's own tools a session registers — see
+/// [`Builder::tool_groups`]. A group registers only where this build of the
+/// runtime has its code too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ToolGroups {
+    /// `WebSearch` and `WebFetch`.
+    pub web: bool,
+    /// `StructuredOutput`, bound to a host's output schema.
+    pub structured_output: bool,
+    /// `CronCreate`, `CronDelete`, `CronList`.
+    pub cron: bool,
+    /// `RunCode`, and `RunExt` for packages' commands.
+    pub programs: bool,
+}
+
+impl ToolGroups {
+    /// Every group whose code this build of the runtime has.
+    pub fn compiled() -> Self {
+        Self {
+            web: cfg!(feature = "web"),
+            structured_output: cfg!(feature = "structured-output"),
+            cron: cfg!(feature = "cron"),
+            programs: cfg!(feature = "ptc"),
+        }
+    }
+
+    pub fn none() -> Self {
+        Self {
+            web: false,
+            structured_output: false,
+            cron: false,
+            programs: false,
+        }
+    }
+
+    pub fn with_web(mut self, on: bool) -> Self {
+        self.web = on;
+        self
+    }
+
+    pub fn with_structured_output(mut self, on: bool) -> Self {
+        self.structured_output = on;
+        self
+    }
+
+    pub fn with_cron(mut self, on: bool) -> Self {
+        self.cron = on;
+        self
+    }
+
+    pub fn with_programs(mut self, on: bool) -> Self {
+        self.programs = on;
+        self
+    }
+
+    /// These groups, narrowed to those this build has the code for.
+    pub(crate) fn built(self) -> Self {
+        let compiled = Self::compiled();
+        Self {
+            web: self.web && compiled.web,
+            structured_output: self.structured_output && compiled.structured_output,
+            cron: self.cron && compiled.cron,
+            programs: self.programs && compiled.programs,
+        }
+    }
 }
 
 /// The host's skill directories as the permission checks see them — see
@@ -122,6 +192,7 @@ impl Builder {
             skill_dirs,
             ext_commands,
             host_js_libs,
+            tool_groups,
         } = host;
         self.host.exec = Some(exec);
         self.host.token_counter = Some(token_counter);
@@ -149,6 +220,7 @@ impl Builder {
         self.host.skill_dirs = skill_dirs;
         self.host.ext_commands = ext_commands;
         self.host.host_js_libs = host_js_libs;
+        self.host.tool_groups = tool_groups;
         self
     }
 }

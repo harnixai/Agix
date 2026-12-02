@@ -513,9 +513,11 @@ sight. It is the one Rust surface 0.x keeps stable ([`docs/agix-sdk.md`](docs/ag
 | **Programs** | `RunCode` (a JavaScript program that calls the session's tools; only its return value comes back), `RunExt` (a command line an installed plugin answers; present when one declares a command) |
 | **Editor / Meta / Diagnostics** | `NotebookEdit` · `ToolSearch` · `Ping` `Sleep` |
 
-`tools::register_builtin_tools` installs the 21 self-contained ones; Bash, Read,
+`tools::register_builtin_tools` installs the 19 self-contained ones; Bash, Read,
 Write, Edit and the other coding tools come from `tools::register_coding_tools`
-under the `coding-tools` unit; the rest need per-session state and are registered by the builder or by a module.
+under the `coding-tools` unit; the web tools, `StructuredOutput`, the cron tools and `RunCode` come with the
+tool groups the host asks for (`Builder::tool_groups`; the `web`, `structured-output`, `schedule` and `ptc`
+features); the rest need per-session state and are registered by the builder or by a module.
 Deferred tools are advertised by name and fetched with `ToolSearch` when needed.
 The `code` scene leaves out `NotebookEdit`, the worktree tools, `Ping`, `Sleep`
 and `PushNotification`; `StructuredOutput` is there only

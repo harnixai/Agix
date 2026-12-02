@@ -8,7 +8,7 @@ mod hook_runner;
 mod host;
 use fields::{ExtSetup, HostSetup, SpecSetup};
 pub(in crate::agent) use hook_runner::{hook_ambient, hook_session};
-pub use host::{HostContracts, HostLayers, HostSkillDirs};
+pub use host::{HostContracts, HostLayers, HostSkillDirs, ToolGroups};
 
 pub struct Builder {
     host: HostSetup,
@@ -698,6 +698,17 @@ impl Builder {
     /// behavior exactly — sub-agents always use the parent's model.
     pub fn task_router(mut self, r: Arc<dyn base::provider::TaskRouting>) -> Self {
         self.host.task_router = Some(r);
+        self
+    }
+
+    /// Which groups of the engine's own tools the session registers: the web
+    /// tools, `StructuredOutput`, the cron tools, `RunCode` / `RunExt`.
+    /// Unset, every group this build of the runtime has the code for. A host
+    /// that decides its tools by its own features sets this, since any crate
+    /// in the build graph can switch the runtime's and `tools`' features on.
+    /// A delegate registers the groups its session did.
+    pub fn tool_groups(mut self, groups: ToolGroups) -> Self {
+        self.host.tool_groups = groups;
         self
     }
 

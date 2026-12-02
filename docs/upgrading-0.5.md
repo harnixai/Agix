@@ -65,7 +65,9 @@
 `agixd --no-default-features`(`agix` 的 `default-features = false`)现在是纯内核:模型、turn loop、场景、
 会话、宿主工具、`AskUserQuestion`、`TodoWrite`、goal。**没有 Bash、Read、Write、Edit、Grep、Glob**,也没有
 遥测、hooks、记忆、权限。靠它做"只有宿主工具的引擎"的应用不受影响;以前指望最小档里有文件与 shell 工具的,
-要打开 `coding-tools`(它隐含 `permissions`)。
+要打开 `coding-tools`(它隐含 `permissions`)。`WebSearch` / `WebFetch`、`StructuredOutput`、cron 工具、`RunCode`
+同样只随 `web`、`structured-output`、`schedule`、`ptc` 进来——别的 crate 打开了 `agix-tools` 或 `agix-runtime`
+的同名开关也不会带进来。
 
 ## 直接用 `Builder` 的应用
 
@@ -74,4 +76,7 @@
 - 设置里配了 hooks 而既没给 `Hooks` 也没给 `HooksFactory`:`build()` 失败。
 - `Builder::telemetry`、`hooks_factory`、`memory_store` 取代 `telemetry_handle`、`wake_receiver`、
   `background_hooks`、`host_hooks` 与旧的 `memory_store`;`register_builtin_tools` 不再注册编码工具,
-  要用 `register_coding_tools`。类型与函数的逐项变化见 `agix-sdk.md` 的 0.5.0 条。
+  要用 `register_coding_tools`,也不再注册 `WebFetch`、`StructuredOutput`,它们随 `Builder::tool_groups`
+  (缺省是 runtime 编进来的全部组)由 `build()` 注册。
+- 给了 `task_router` 也照样计量裸客户端:会话按 `Model::meters_its_calls()` 决定包不包计量,自己包装
+  路由模型的要转发这个方法,否则会被计两次。类型与函数的逐项变化见 `agix-sdk.md` 的 0.5.0 条。

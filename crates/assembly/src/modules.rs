@@ -64,6 +64,18 @@ pub fn session_tools() -> Arc<base::tool::InMemoryToolRegistry> {
     tools
 }
 
+/// The groups of the engine's own tools a session of this build registers,
+/// each with the feature that brings it — not with the runtime's or `tools`'
+/// own, which any crate in the build graph can switch on. Without
+/// `schedule` there is no cron tool: nothing would fire the jobs it took.
+pub fn tool_groups() -> runtime::agent::ToolGroups {
+    runtime::agent::ToolGroups::none()
+        .with_web(cfg!(feature = "web"))
+        .with_structured_output(cfg!(feature = "structured-output"))
+        .with_cron(cfg!(feature = "schedule"))
+        .with_programs(cfg!(feature = "ptc"))
+}
+
 /// The settings that configure a module this build does not carry, named
 /// so a section that will be ignored says so instead of doing nothing.
 pub fn unassembled_settings(settings: &Settings) -> Vec<(&'static str, &'static str)> {

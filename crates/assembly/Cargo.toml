@@ -117,6 +117,9 @@ log-filter = ["dep:tracing-subscriber"]
 coding-tools = ["runtime/coding", "permissions"]
 # Scheduled prompts: `schedule.*`, the pool's scheduler and the cron tools.
 schedule = ["runtime/cron"]
+web = ["runtime/web"]
+structured-output = ["runtime/structured-output"]
+ptc = ["runtime/ptc"]
 # File watching: settings, skill and agent-type changes picked up without
 # `config.reload`.
 watch = ["dep:notify"]

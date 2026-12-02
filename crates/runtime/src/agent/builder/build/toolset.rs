@@ -49,15 +49,13 @@ impl Builder {
         (model, Arc::new(asked_for))
     }
 
-    pub(super) fn register_session_tools(
+    fn register_web_tools(
         &self,
         r: &Resolved,
         session_state: &Arc<session_state::SessionState>,
         open_turn: &crate::turn::OpenTurn,
-    ) -> CronWiring {
-        let (tools, settings) = (&r.tools, &r.settings);
-        register_task_tools(tools);
-        let agent_depth = self.spec.agent_depth;
+    ) {
+        let tools = &r.tools;
         let (search_model, search_model_name) = self.web_search_model(r, session_state, open_turn);
         tools::register_web_search(tools, search_model, search_model_name);
 
@@ -72,6 +70,21 @@ impl Builder {
             Some((model, name.to_string()))
         });
         tools::register_web_fetch(tools, fetch_extraction);
+    }
+
+    pub(super) fn register_session_tools(
+        &self,
+        r: &Resolved,
+        session_state: &Arc<session_state::SessionState>,
+        open_turn: &crate::turn::OpenTurn,
+    ) -> CronWiring {
+        let (tools, settings) = (&r.tools, &r.settings);
+        let groups = self.host.tool_groups.built();
+        register_task_tools(tools);
+        let agent_depth = self.spec.agent_depth;
+        if groups.web {
+            self.register_web_tools(r, session_state, open_turn);
+        }
 
         if !super::resolve::guarded_tools(tools.as_ref()).is_empty() {
             tools::register_worktree_tools(tools);
@@ -100,7 +113,7 @@ impl Builder {
             }
             _ => (None, false),
         };
-        let (cron_store, fire_jobs_here) = if tools::CRON_TOOLS {
+        let (cron_store, fire_jobs_here) = if groups.cron {
             (cron_store, fire_jobs_here)
         } else {
             (None, false)
@@ -133,6 +146,12 @@ impl Builder {
         let host_schema = self.spec.output_schema.clone();
         let tool_policy = Arc::new(self.tool_policy(scene, plugin_tool_owners, host_names));
 
+        if host_schema.is_some() && !self.host.tool_groups.built().structured_output {
+            return Err(EngineError::OutputSchema(format!(
+                "the session has an output schema, but its host leaves out \
+                 {STRUCTURED_OUTPUT}, the tool its structured output is handed back with"
+            )));
+        }
         match &host_schema {
             Some(schema) => tools::bind_output_schema(tools, schema),
             None => {
@@ -166,7 +185,10 @@ impl Builder {
         // with. Only the root session writes programs: a sub-agent is already
         // one delegation down.
         #[cfg(feature = "ptc")]
-        if self.spec.agent_depth == 0 && tool_policy.scene_permits(ptc::TOOL_NAME) {
+        if self.host.tool_groups.programs
+            && self.spec.agent_depth == 0
+            && tool_policy.scene_permits(ptc::TOOL_NAME)
+        {
             tools.register(self.run_code_for(tools.as_ref(), layout));
         }
 
@@ -228,7 +250,7 @@ impl Builder {
     /// admitted with a collision check, so none of them can take its name.
     fn register_run_ext(&self, tools: &InMemoryToolRegistry, layout: &base::paths::Layout) {
         #[cfg(feature = "ptc")]
-        if !self.host.ext_commands.is_empty() {
+        if self.host.tool_groups.programs && !self.host.ext_commands.is_empty() {
             let run_ext = ptc::RunExtTool::new(self.host.ext_commands.clone())
                 .with_library(ptc::Library::for_engine(layout.engine()))
                 .with_host_libraries(ptc::HostLibraries::new(self.host.host_js_libs.clone()));

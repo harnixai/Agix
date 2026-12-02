@@ -85,6 +85,7 @@ const INHERITED: &[(&str, &str)] = &[
     ("skill_dirs", "skill_dirs"),
     ("ext_commands", "ext_commands"),
     ("host_js_libs", "host_js_libs"),
+    ("tool_groups", "tool_groups"),
 ];
 
 /// Decided per delegate by whoever spawns it.
