@@ -133,6 +133,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@v2
 
       # Tested, not just checked: the plugins-disabled RPC answers compile
@@ -211,7 +213,8 @@ jobs:
           EMBED_MIN_ALONE: "1"
         run: cargo test -p embed-min
 
-      # Each unit off with everything else on. A feature that implies the unit
+      # Each unit off with everything else on, tests included and linted as
+      # the workspace is. A feature that implies the unit
       # (`permissions` under hooks, coding-tools, mcp, agents, plugin-packages;
       # `memory` under agents) goes with it, so each line is the build that
       # leaves out exactly that unit.
@@ -235,7 +238,7 @@ jobs:
               case "$off" in *" $f "*) ;; *) features="$features,$f" ;; esac
             done
             echo "== without $unit: ${features#,}"
-            cargo check -p agix-assembly --no-default-features --features "${features#,}"
+            cargo clippy -p agix-assembly --no-default-features --features "${features#,}" --all-targets -- -D warnings
           done
 
       # The assembly's own tests in the build with no unit at all: what a unit

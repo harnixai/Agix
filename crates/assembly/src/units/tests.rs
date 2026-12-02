@@ -1,4 +1,5 @@
-//! 单元没编进来时对设置与 `options` 的裁决。`off.rs` 在任何构建里都编进这里测，缺省构建也测得到。
+//! 单元没编进来时对设置与 `options` 的裁决。`off.rs` 在任何构建里都在这里测：单元编进来时按路径
+//! 另编一份，没编进来时它就是 `units::<单元>` 本身。
 
 use super::*;
 use crate::session_pool::api::{PoolError, RecorderOptions, SessionOptions, TelemetryOptions};
@@ -6,17 +7,26 @@ use base::recorder::{Divergence, RecorderConfig, RecorderMode};
 use serde_json::json;
 use settings::Settings;
 
+#[cfg(feature = "telemetry")]
 #[path = "telemetry/off.rs"]
 #[allow(dead_code)]
 mod telemetry_off;
+#[cfg(not(feature = "telemetry"))]
+use super::telemetry as telemetry_off;
 
+#[cfg(feature = "hooks")]
 #[path = "hooks/off.rs"]
 #[allow(dead_code)]
 mod hooks_off;
+#[cfg(not(feature = "hooks"))]
+use super::hooks as hooks_off;
 
+#[cfg(feature = "memory")]
 #[path = "memory/off.rs"]
 #[allow(dead_code)]
 mod memory_off;
+#[cfg(not(feature = "memory"))]
+use super::memory as memory_off;
 
 fn loaded() -> LoadedSettings {
     LoadedSettings::new(
@@ -185,9 +195,12 @@ fn the_built_hooks_unit_honours_what_the_missing_one_refuses() {
     );
 }
 
+#[cfg(feature = "permissions")]
 #[path = "permissions/off.rs"]
 #[allow(dead_code)]
 mod permissions_off;
+#[cfg(not(feature = "permissions"))]
+use super::permissions as permissions_off;
 
 fn permissions_missing(setting: &str) -> UnitMissing {
     UnitMissing {

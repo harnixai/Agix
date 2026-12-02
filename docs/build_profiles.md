@@ -80,7 +80,7 @@
 | 缺省 | `default` | `default` | 全部单元 + `coding` + 脚本、包、沙箱 |
 | 最小（`embed-min`） | `default-features = false` | `--no-default-features` | 只有内核：宿主工具、`AskUserQuestion`、会话的建跑恢复 |
 
-CI 完整测试缺省与最小两档，并逐个关掉单元做 `cargo check`。最小档有一个冒烟用例 crate `tests/embed-min`，
+CI 完整测试缺省与最小两档，并逐个关掉单元做 `cargo clippy --all-targets -- -D warnings`。最小档有一个冒烟用例 crate `tests/embed-min`，
 经 `embed` 入口跑一轮会话；工作区构建会统一 feature，所以它要单独跑：`EMBED_MIN_ALONE=1 cargo test -p embed-min`
 （不设这个变量时只做到 `daemon.ping` 为止，免得在统一了 feature 的工作区构建里误报）。
 `tests/guards` 断言最小档的依赖图里没有 `notify`、`zip`、`ignore`、`similar` 与四个单元 crate（`telemetry`、
