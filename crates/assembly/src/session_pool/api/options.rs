@@ -264,6 +264,9 @@ impl SessionOptions {
         let layer = serde_json::Value::Object(layer.clone());
         let mut problems =
             settings::overlay::session_layer_problems(&layer, &crate::settings_sections::all());
+        if let serde_json::Value::Object(own) = &layer {
+            problems.extend(crate::units::permissions::settings_problems(own));
+        }
         let thinking = layer
             .pointer("/model/thinking")
             .and_then(|v| serde_json::from_value(v.clone()).ok());

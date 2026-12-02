@@ -577,7 +577,11 @@ async fn a_slash_command_expands_through_the_catalog_and_grants_for_its_turn() {
             Box::pin(async move {
                 Some(Ok(base::interface::skill_catalog::SkillExpansion {
                     text: format!("EXPANDED for {args}"),
-                    grants: vec![("Bash".into(), Some("make".into()))],
+                    grants: vec![base::interface::permission::Grant::new(
+                        "Bash",
+                        Some("make".into()),
+                        base::interface::permission::GrantScope::Turn,
+                    )],
                 }))
             })
         }

@@ -192,6 +192,7 @@ fn the_hook_and_telemetry_counts_are_the_enums() {
 fn the_self_contained_tool_count_is_what_registration_installs() {
     let reg = std::sync::Arc::new(base::tool::InMemoryToolRegistry::new());
     tools::register_builtin_tools(&reg);
+    tools::register_plan_mode_tools(&reg);
 
     claims(
         &readme(),

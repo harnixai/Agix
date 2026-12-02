@@ -64,6 +64,7 @@ fn build(settings: settings::LoadedSettings, depth: u32, with_agents: bool) -> A
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .agent_depth(depth)
@@ -302,6 +303,7 @@ async fn delegate_once(
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .skip_warmup(true)

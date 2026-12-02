@@ -22,7 +22,6 @@ tools         = { workspace = true }
 compaction    = { workspace = true }
 session       = { workspace = true }
 scene         = { workspace = true }
-permissions   = { workspace = true }
 memory        = { workspace = true }
 prompt-files  = { workspace = true }
 tokio         = { workspace = true }
@@ -59,6 +58,7 @@ required-features = ["coding"]
 [dev-dependencies]
 session-state = { workspace = true, features = ["testing"] }
 hooks         = { workspace = true }
+permissions   = { workspace = true }
 anyhow        = { workspace = true }
 uuid          = { workspace = true }
 url      = { workspace = true }

@@ -22,7 +22,7 @@ runtime       = { workspace = true }
 agents        = { workspace = true, optional = true }
 model         = { workspace = true }
 mcp           = { workspace = true, optional = true }
-permissions   = { workspace = true }
+permissions   = { workspace = true, optional = true }
 libc          = { workspace = true }
 scene         = { workspace = true }
 history       = { workspace = true }
@@ -84,15 +84,15 @@ rpc-schema = []
 #
 #     cargo build -p agixd                                          # QuickJS + packages
 #     cargo build -p agixd --no-default-features --features full    # neither
-default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "hooks"]
+default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "hooks", "permissions"]
 
 # The modules a session can be assembled with; see `modules.rs`.
-mcp = ["dep:mcp"]
+mcp = ["dep:mcp", "permissions"]
 # `oauth.private_key_jwt` for MCP servers; see `mcp`'s feature of the same name.
 mcp-oauth-jwt = ["mcp", "mcp/mcp-oauth-jwt"]
 # The WebSocket listener.
 ws = ["dep:tokio-tungstenite"]
-agents = ["dep:agents"]
+agents = ["dep:agents", "permissions"]
 skills = ["dep:skills"]
 
 # The script carrier. Off means no JavaScript engine is compiled into the
@@ -105,7 +105,7 @@ scripts = ["dep:script-host"]
 # disclosure, enable state. It runs nothing itself: a package's `[[mcp]]`
 # servers, `[[script]]` bindings, scene directory and agent types are honored
 # through the parts of the engine that already exist.
-plugin-packages = ["dep:packages"]
+plugin-packages = ["dep:packages", "permissions"]
 
 # `logging::log_filter`, the `RUST_LOG` filter that holds rmcp's secret-bearing
 # targets at `info`. For whoever installs a tracing subscriber: `agixd`, and
@@ -114,7 +114,7 @@ log-filter = ["dep:tracing-subscriber"]
 
 # Bash, Read, Write, Edit, Grep, Glob, NotebookEdit, Monitor and the worktree
 # tools. Without them a scene that names one simply does not get it.
-coding-tools = ["runtime/coding"]
+coding-tools = ["runtime/coding", "permissions"]
 # Scheduled prompts: `schedule.*`, the pool's scheduler and the cron tools.
 schedule = ["runtime/cron"]
 # File watching: settings, skill and agent-type changes picked up without
@@ -131,7 +131,13 @@ telemetry = ["dep:telemetry"]
 # Lifecycle hooks: the settings' `hooks`, the four executors, the
 # `FileChanged` watcher, the hooks host connections register, and
 # `daemon.setHooks` / `session.respondHook`; see `units/`.
-hooks = ["dep:hooks"]
+hooks = ["dep:hooks", "permissions"]
+# The permission engine: rules, modes, the managed layer's rules, the engine's
+# write-path judgments, plan mode and its tools, `session.setPermissionMode`
+# and `exec.*`. Without it every call runs unless a hook, the tool itself or
+# the host refuses it, and settings that configure permissions fail startup;
+# see `units/`.
+permissions = ["dep:permissions"]
 
 # ── Everything else ─────────────────────────────────────────────────────
 

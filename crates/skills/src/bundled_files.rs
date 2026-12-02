@@ -69,7 +69,7 @@ async fn read_bundled_file(
             absolute.display()
         )
     })?;
-    if !permissions::path_rule::is_within_root_lexical(&real_path, canonical_skill_dir) {
+    if !real_path.starts_with(canonical_skill_dir) {
         return Err(format!(
             "Skill '{skill_name}' declares bundled file `{relative}` which resolves \
              outside the skill's own folder ({}): {} — rejected.",

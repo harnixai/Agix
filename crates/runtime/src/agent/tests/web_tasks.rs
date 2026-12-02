@@ -224,6 +224,7 @@ pub(super) async fn fetch_once(agent: &Agent, url: &str) -> String {
 pub(super) fn templated() -> Arc<InMemoryToolRegistry> {
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     template
 }
 

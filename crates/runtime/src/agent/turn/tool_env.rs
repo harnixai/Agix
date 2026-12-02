@@ -164,7 +164,13 @@ impl base::interface::tool_dispatch::ToolDispatch for SubCallDispatcher {
     ) -> Option<Arc<dyn base::interface::tool_dispatch::ToolDispatch>> {
         let mut ctx = self.ctx.clone();
         let asked_from = self.asker.as_ref().map(|_| self.prefix.as_str());
-        let calls = CommandCalls::new(scope, &ctx.cwd, self.by_host, asked_from);
+        let calls = CommandCalls::new(
+            scope,
+            &ctx.cwd,
+            ctx.permission.paths.clone(),
+            self.by_host,
+            asked_from,
+        );
         if let (Some(asker), Some(_)) = (&self.asker, &calls.asks_as) {
             ctx.elicitation = Arc::new(PermissionsOnly(Arc::clone(asker)));
         }

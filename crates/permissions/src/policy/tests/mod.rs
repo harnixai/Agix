@@ -18,6 +18,7 @@ mod answering;
 mod contract;
 mod host_permit;
 mod judging;
+mod narrow_grants;
 mod requests;
 
 /// The context the runtime runs a call of `session`'s with, and what `tool`

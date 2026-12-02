@@ -185,6 +185,47 @@ fn rule_text_problem(tool: &str) -> Option<&'static str> {
         .then_some("rule names no tool before the parens")
 }
 
+const DOTTED_LISTS: [&str; 4] = [
+    "permissions.allow",
+    "permissions.allow_exact",
+    "permissions.ask",
+    "permissions.deny",
+];
+
+impl crate::LoadedSettings {
+    /// The first permission setting, dotted, that only a permission engine
+    /// can honour: a mode other than `default`, a rule in any tier, or a
+    /// managed layer that holds rules, sets a mode or cannot be read.
+    pub fn permission_setting_in_force(&self) -> Option<&'static str> {
+        let block = &self.values.permissions;
+        if block.mode != PermissionMode::Default {
+            return Some("permissions.mode");
+        }
+        let in_values = [&block.allow, &block.allow_exact, &block.ask, &block.deny];
+        for (((_, action, matching), listed), dotted) in
+            RULE_LISTS.iter().zip(in_values).zip(DOTTED_LISTS)
+        {
+            let in_tiers = self
+                .rules
+                .iter()
+                .any(|r| r.rule.action == *action && r.rule.matching == *matching);
+            if in_tiers || !listed.is_empty() {
+                return Some(dotted);
+            }
+        }
+        let managed = self.managed.as_ref()?;
+        let mode = managed
+            .values
+            .get(KEY)
+            .and_then(|block| block.get("mode"))
+            .is_some_and(|mode| mode != "default");
+        if mode {
+            return Some("managed permissions.mode");
+        }
+        (managed.error.is_some() || !managed.rules.is_empty()).then_some("managed permissions")
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

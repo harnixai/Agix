@@ -14,6 +14,7 @@ pub(super) mod helpers;
 pub(super) mod history_rpc;
 pub(super) mod host_call;
 mod host_connections;
+#[cfg(feature = "permissions")]
 mod host_exec;
 #[cfg(feature = "admin-rpc")]
 mod import;

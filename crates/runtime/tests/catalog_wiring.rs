@@ -176,6 +176,7 @@ const PROBES: &[Probe] = &[
         install: |b, p| {
             let builtins = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&builtins);
+            tools::register_plan_mode_tools(&builtins);
             b.exec(p.exec.clone())
                 .tools(builtins)
                 .permission(PermissionSet::without_grants(Arc::new(Permits(
@@ -377,11 +378,9 @@ const PROBES: &[Probe] = &[
         builder: "permission",
         plan: Plan::Answer,
         install: |b, p| {
-            b.permission(PermissionSet {
-                policy: Arc::new(Permits(p.seen.clone())),
-                grants: Some(Arc::new(KeepsGrants(p.seen.clone()))),
-                path_denials: None,
-            })
+            let mut set = PermissionSet::without_grants(Arc::new(Permits(p.seen.clone())));
+            set.grants = Some(Arc::new(KeepsGrants(p.seen.clone())));
+            b.permission(set)
         },
         used: |p, _| p.seen.was_hit("permission.grants"),
     },
@@ -608,6 +607,7 @@ impl Probes {
 
         let tools = Arc::new(InMemoryToolRegistry::new());
         tools::register_builtin_tools(&tools);
+        tools::register_plan_mode_tools(&tools);
         let _ = tools.register(Arc::new(ProbeTool(seen.clone())));
 
         let mut registrations = Vec::new();

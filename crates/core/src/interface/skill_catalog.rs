@@ -12,12 +12,12 @@ use crate::interface::tool::ToolContext;
 use crate::skill::SkillEntry;
 
 /// One invocation's worth of a skill: the text the conversation receives,
-/// and the `(tool, pattern)` grants its `allowed-tools` makes for the rest of
-/// the turn — already narrowed to what its source may grant.
+/// and the turn grants its `allowed-tools` makes for the rest of the turn,
+/// each narrow-only where its source may only narrow a tool.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SkillExpansion {
     pub text: String,
-    pub grants: Vec<(String, Option<String>)>,
+    pub grants: Vec<crate::interface::permission::Grant>,
 }
 
 pub trait SkillCatalog: Send + Sync {

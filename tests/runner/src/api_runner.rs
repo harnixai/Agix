@@ -295,6 +295,7 @@ async fn build_agent(
         .scene(config.scene.clone())
         .model(recorder_model)
         .tools(tools_registry)
+        .permission(crate::engine_permission(&settings, false))
         .settings(settings.clone())
         .session_id(session_id)
         .skip_warmup(true);
@@ -521,5 +522,6 @@ fn make_tools() -> Arc<InMemoryToolRegistry> {
     // `tools::register_builtin_tools`).
     let reg = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&reg);
+    tools::register_plan_mode_tools(&reg);
     reg
 }

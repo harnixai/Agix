@@ -438,10 +438,10 @@ impl Model for OneCallModel {
     }
 }
 
-/// A session built with `elicitation` and no permission of its own runs
-/// one `touch` — a call the mode asks about — and reports what it was told
-/// and every permission prompt it raised.
-async fn touch_with_the_default_permission(
+/// A session built with `elicitation` and the engine's own policy runs one
+/// `touch` — a call the mode asks about — and reports what it was told and
+/// every permission prompt it raised.
+async fn touch_under_the_engine_policy(
     elicitation: Option<Arc<dyn base::interface::elicitation::Elicitation>>,
 ) -> (String, usize) {
     let dir = tempfile::tempdir().unwrap();
@@ -449,6 +449,7 @@ async fn touch_with_the_default_permission(
     settings.paths.workspace = base::paths::Workspace::Project(dir.path().to_path_buf());
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let model: Arc<dyn Model> = Arc::new(OneCallModel {
         calls: Default::default(),
         name: "Bash",
@@ -459,6 +460,7 @@ async fn touch_with_the_default_permission(
             scene::code::Interaction::Interactive,
         )))
         .model(model)
+        .permission(policy_for(&settings, elicitation.is_some()))
         .settings(Arc::new(settings))
         .tools(template)
         .skip_warmup(true);
@@ -492,12 +494,11 @@ async fn touch_with_the_default_permission(
     (told.expect("no Bash result"), prompts)
 }
 
-/// Given neither a permission nor anyone to ask, a session judges its calls
-/// by the engine's own policy and refuses what would be asked, saying how
-/// to allow it; it does not let it through.
+/// Judged by the engine's own policy with nobody to ask, a session refuses
+/// what would be asked, saying how to allow it; it does not let it through.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_with_no_host_refuses_what_it_would_ask_and_says_how_to_allow_it() {
-    let (told, prompts) = touch_with_the_default_permission(None).await;
+    let (told, prompts) = touch_under_the_engine_policy(None).await;
     assert_eq!(prompts, 0, "{told}");
     assert!(told.contains("no host to ask"), "{told}");
     assert!(told.contains("permissions.allow"), "{told}");
@@ -509,9 +510,55 @@ async fn a_session_with_an_elicitation_handler_asks_it() {
     let asked = base::interface::elicitation::FixedElicitation::new(
         base::interface::elicitation::ElicitOutcome::declined("the test host says no"),
     );
-    let (told, _) = touch_with_the_default_permission(Some(asked.clone())).await;
+    let (told, _) = touch_under_the_engine_policy(Some(asked.clone())).await;
     assert_eq!(asked.asked().len(), 1, "{told}");
     assert!(told.contains("the test host says no"), "{told}");
+}
+
+/// Given no permission, a session whose settings configure none has nothing
+/// to judge its calls by: the same `touch` runs, nobody asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_given_no_permission_runs_its_calls_on_permit_all() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut settings = test_settings();
+    settings.paths.workspace = base::paths::Workspace::Project(dir.path().to_path_buf());
+    let template = Arc::new(InMemoryToolRegistry::new());
+    tools::register_builtin_tools(&template);
+    let model: Arc<dyn Model> = Arc::new(OneCallModel {
+        calls: Default::default(),
+        name: "Bash",
+        input: serde_json::json!({"command": "touch ran-unjudged.txt"}),
+    });
+    let (mut agent, mut event_rx, _input_tx) = Builder::new()
+        .scene(Arc::new(scene::code::spec(
+            scene::code::Interaction::Interactive,
+        )))
+        .model(model)
+        .settings(Arc::new(settings))
+        .tools(template)
+        .skip_warmup(true)
+        .build()
+        .expect("build should succeed");
+    assert!(agent.permission().paths.is_none());
+    agent
+        .process_turn(
+            InputMessage::User {
+                content: "go".into(),
+                attachments: vec![],
+                turn_id: "t1".into(),
+            },
+            CancellationToken::new(),
+        )
+        .await
+        .expect("the turn runs");
+    let mut prompts = 0;
+    while let Ok(event) = event_rx.try_recv() {
+        if let AgentEvent::PermissionPrompt { .. } = event {
+            prompts += 1;
+        }
+    }
+    assert_eq!(prompts, 0);
+    assert!(dir.path().join("ran-unjudged.txt").exists());
 }
 
 #[cfg(feature = "ptc")]
@@ -552,6 +599,7 @@ pub(super) async fn run_code_result(
 ) -> (String, bool) {
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let model: Arc<dyn Model> = Arc::new(OneCallModel {
         calls: Default::default(),
         name: "RunCode",

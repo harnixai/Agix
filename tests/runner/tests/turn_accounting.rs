@@ -82,6 +82,7 @@ async fn one_turn_of_two_calls() -> Ran {
         .scene(Arc::new(scene::harnix::spec()))
         .model(model)
         .tools(registry)
+        .permission(test_runner::engine_permission(&settings, false))
         .settings(Arc::new(settings))
         .telemetry(Arc::new(telemetry::TelemetryHandle::new(telemetry_tx)))
         .skip_warmup(true)

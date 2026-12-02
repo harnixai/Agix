@@ -4,6 +4,7 @@ pub mod dangerous;
 mod dangerous_variable;
 pub mod error;
 pub mod invocation;
+pub mod path_guard;
 pub mod path_rule;
 pub mod path_safety;
 pub mod policy;

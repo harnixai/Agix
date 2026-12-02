@@ -113,6 +113,11 @@ const POLICIES: &[(&str, &str)] = &[
         "crates/runtime/src/agent/turn/host_runner.rs::WithRules",
         "a host call's own rules, handed to the session's policy as a delegation's",
     ),
+    (
+        "crates/core/src/interface/permission/permit_all.rs::PermitAll",
+        "a build without the permission engine: a hook's block, the tool's refusal, the \
+         host's policy and a delegation's rules still refuse the call",
+    ),
 ];
 
 #[test]
@@ -177,6 +182,11 @@ const PERMITS: &[(&str, &str)] = &[
         "crates/runtime/src/agent/turn/tool_permission.rs::permitted_by_person",
         "the answering step: the person the runtime asked approved the call, or typed the \
          plugin command it is",
+    ),
+    (
+        "crates/core/src/interface/permission/permit_all.rs::PermitAll::decide",
+        "a build without the permission engine, once nothing that reaches a policy as data \
+         refused the call",
     ),
 ];
 

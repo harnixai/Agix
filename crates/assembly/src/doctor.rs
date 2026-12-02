@@ -425,8 +425,8 @@ impl ManagedSettingsCheck {
         Self {
             path,
             managed: settings.managed.clone(),
-            unreadable: permissions::policy::ManagedLayer::from(&settings.managed)
-                .unreadable()
+            unreadable: crate::units::permissions::managed_unreadable(&settings.managed)
+                .as_deref()
                 .map(crate::redact::scrub_url),
         }
     }

@@ -95,6 +95,10 @@ const PUTS_A_CALL_TO_THE_POLICY: &[(&str, &str)] = &[
         "crates/permissions/src/policy/host.rs::HostSays::of",
         "the engine's policy asking the host's, as one of its rules",
     ),
+    (
+        "crates/core/src/interface/permission/permit_all.rs::PermitAll::decide",
+        "a build without the permission engine asking the host's policy, whose refusal stands",
+    ),
 ];
 
 fn is_a_request(arg: &syn::Expr) -> bool {

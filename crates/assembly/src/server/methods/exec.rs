@@ -7,10 +7,12 @@ use crate::rpc::RpcError;
 use crate::session_pool::api::HostExecResult;
 
 rpc_methods! {
-    "exec.run" => run(ExecRunParams) -> HostExecResult;
-    "exec.cancel" => cancel(ExecCancelParams) -> ExecCancelled;
+    #[cfg(feature = "permissions")]
+    "exec.run" => run(ExecRunParams) -> HostExecResult ["permissions", cfg!(feature = "permissions")];
+    "exec.cancel" => cancel(ExecCancelParams) -> ExecCancelled ["permissions", cfg!(feature = "permissions")];
 }
 
+#[cfg(feature = "permissions")]
 async fn run(s: &DaemonServer, cx: &Call, p: ExecRunParams) -> Result<HostExecResult, RpcError> {
     let run_id = p.run_id.clone();
     let request = p.into_request();

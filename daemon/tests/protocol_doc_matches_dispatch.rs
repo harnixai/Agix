@@ -505,6 +505,8 @@ fn every_optional_module_s_methods_are_listed_with_their_module() {
             Some("telemetry")
         } else if ["daemon.setHooks", "session.respondHook"].contains(name) {
             Some("hooks")
+        } else if ["session.setPermissionMode", "exec.run", "exec.cancel"].contains(name) {
+            Some("permissions")
         } else {
             None
         };

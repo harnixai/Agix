@@ -141,16 +141,21 @@ impl Agent {
             overwrote_external: Vec::new(),
         };
         if let (true, Some(checkpoints)) = (request.scope.files(), checkpoints) {
-            let policy =
-                permissions::path_safety::WritePolicy::for_call(&self.context_outside_a_call(
-                    &tokio_util::sync::CancellationToken::new(),
-                    "rewind".into(),
-                ))
-                .await;
+            let guard = self.gate.permission().paths.clone().ok_or_else(|| {
+                RewindError::Invalid(
+                    "this build has no write-path guard, so it restores no file; rewind the \
+                     conversation only"
+                        .into(),
+                )
+            })?;
+            let ctx = self.context_outside_a_call(
+                &tokio_util::sync::CancellationToken::new(),
+                "rewind".into(),
+            );
             let fs = &*self.exec.filesystem;
             let pruned = plan::pruned_through(&plan.entries).is_some();
             for step in plan::file_steps(&plan.entries, keep) {
-                match preflight(fs, &checkpoints, &policy, &step, pruned).await {
+                match preflight(fs, &checkpoints, (guard.as_ref(), &ctx), &step, pruned).await {
                     Ok(restore) => {
                         let changed = changed_since(fs, &step, &restore.target).await;
                         if changed.is_none() || request.force {
@@ -480,7 +485,10 @@ async fn changed_since(
 async fn preflight(
     fs: &dyn FileSystem,
     checkpoints: &Checkpoints,
-    policy: &permissions::path_safety::WritePolicy,
+    (guard, ctx): (
+        &dyn base::interface::permission::PathGuard,
+        &base::tool::ToolContext,
+    ),
     step: &plan::FileStep,
     pruned: bool,
 ) -> Result<Restore, RewindIssue> {
@@ -523,27 +531,17 @@ async fn preflight(
             ));
         }
     }
-    if let Some(root) = removed_worktree(fs, &target, policy.sensitive.layout()).await {
+    if let Some(root) = removed_worktree(fs, &target, ctx.config.sandbox.paths.layout()).await {
         return Err(issue(
             step,
             RewindIssueKind::WorktreeRemoved,
             format!("{} is gone", root.display()),
         ));
     }
-    use permissions::path_safety::{check_write_for, PathSafetyError};
-    // The NFC check is about how a model spelled a path; this one comes from
-    // the log, and the checks after it must still run.
-    let checked = match check_write_for(&target, &target, policy) {
-        Err(PathSafetyError::UnicodeNormalizationAttack { normalized, .. }) => {
-            check_write_for(&normalized, &target, policy)
-        }
-        other => other,
-    };
-    let outside_project = match checked {
-        Ok(()) => false,
-        Err(PathSafetyError::OutsideAllowedRoots { .. }) => true,
-        Err(e) => return Err(issue(step, RewindIssueKind::Denied, e.to_string())),
-    };
+    let outside_project = guard
+        .restore_check(ctx, &target)
+        .await
+        .map_err(|why| issue(step, RewindIssueKind::Denied, why))?;
     Ok(Restore {
         shown: step.path.as_str().to_string(),
         target,
@@ -686,22 +684,57 @@ mod tests {
             .is_none());
     }
 
-    /// A project whose path is not in NFC — a folder Finder made, on macOS —
-    /// still has its settings and secrets kept from a rewind.
+    /// What the session's path guard refuses to have written is not restored.
     #[tokio::test]
-    async fn a_path_not_in_nfc_still_meets_the_deny_list() {
-        for name in [".agix", ".codix"] {
-            a_path_not_in_nfc_meets_the_deny_list_in(&base::paths::Layout::new(name).unwrap())
-                .await;
+    async fn a_file_the_path_guard_refuses_is_not_restored() {
+        #[derive(Debug)]
+        struct KeepsSecrets;
+        #[async_trait::async_trait]
+        impl base::interface::permission::PathGuard for KeepsSecrets {
+            async fn restore_check(
+                &self,
+                _: &base::tool::ToolContext,
+                target: &Path,
+            ) -> Result<bool, String> {
+                match target.ends_with(".env") {
+                    true => Err("it holds secrets".into()),
+                    false => Ok(false),
+                }
+            }
+            fn command_writes(
+                &self,
+                _: &[String],
+                _: &Path,
+            ) -> (
+                Arc<dyn base::interface::permission::WriteScope>,
+                Vec<String>,
+            ) {
+                (Arc::new(base::interface::permission::NoWrites), Vec::new())
+            }
+            fn host_writes(
+                &self,
+                _: &[String],
+                _: &Path,
+            ) -> Arc<dyn base::interface::permission::WriteScope> {
+                Arc::new(base::interface::permission::NoWrites)
+            }
+            fn reaches_configuration(
+                &self,
+                _: &str,
+                _: &Path,
+                _: &base::paths::SensitivePaths,
+            ) -> bool {
+                true
+            }
+            fn admits(
+                &self,
+                grant: &base::interface::permission::Grant,
+            ) -> Result<(), base::interface::permission::GrantError> {
+                Err(base::interface::permission::GrantError::too_broad(grant))
+            }
         }
-    }
-
-    async fn a_path_not_in_nfc_meets_the_deny_list_in(layout: &base::paths::Layout) {
         let dir = tempfile::tempdir().unwrap();
-        let project = std::fs::canonicalize(dir.path())
-            .unwrap()
-            .join("De\u{301}veloppement");
-        std::fs::create_dir_all(layout.project_dir(&project)).unwrap();
+        let project = std::fs::canonicalize(dir.path()).unwrap();
         let store: Arc<dyn history::store::HistoryStore> =
             Arc::new(history::store::InMemoryHistoryStore::new());
         let checkpoints = Checkpoints::for_root(
@@ -711,46 +744,39 @@ mod tests {
             Default::default(),
         )
         .unwrap();
-        let sensitive = base::paths::SensitivePaths::new(None, Some(&project), layout.clone());
-        let policy =
-            permissions::path_safety::WritePolicy::new(project.clone(), Arc::new(sensitive));
-        let own = format!("{}/settings.json", layout.project_dir_name());
-        for rel in [own.as_str(), ".agix/settings.json", ".env"] {
-            let step = plan::FileStep {
-                path: RecordedPath::Rel(rel.into()),
-                restore: Before::Absent,
-                expected_now: None,
-                tools: vec!["Write".into()],
-            };
-            let got = preflight(
-                &platform::filesystem::LocalFileSystem,
-                &checkpoints,
-                &policy,
-                &step,
-                false,
-            )
-            .await;
-            assert!(
-                matches!(&got, Err(issue) if issue.issue == RewindIssueKind::Denied),
-                "{rel}: {:?}",
-                got.map(|r| r.target)
-            );
-        }
-        let ordinary = plan::FileStep {
-            path: RecordedPath::Rel("notes.txt".into()),
+        let ctx = session_state::testing::tool_context_for_test(
+            platform::local_providers(),
+            project.clone(),
+        );
+        let step = |rel: &str| plan::FileStep {
+            path: RecordedPath::Rel(rel.into()),
             restore: Before::Absent,
             expected_now: None,
             tools: vec!["Write".into()],
         };
-        assert!(preflight(
-            &platform::filesystem::LocalFileSystem,
+        let fs = platform::filesystem::LocalFileSystem;
+        let got = preflight(
+            &fs,
             &checkpoints,
-            &policy,
-            &ordinary,
-            false
+            (&KeepsSecrets, &ctx),
+            &step(".env"),
+            false,
         )
-        .await
-        .is_ok());
+        .await;
+        assert!(
+            matches!(&got, Err(issue) if issue.issue == RewindIssueKind::Denied),
+            "{:?}",
+            got.map(|r| r.target)
+        );
+        let ordinary = preflight(
+            &fs,
+            &checkpoints,
+            (&KeepsSecrets, &ctx),
+            &step("notes.txt"),
+            false,
+        )
+        .await;
+        assert!(ordinary.is_ok());
     }
 
     #[tokio::test]

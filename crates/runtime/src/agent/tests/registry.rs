@@ -10,6 +10,7 @@ async fn build_leaves_out_of_the_registry_every_tool_the_scene_excludes() {
     let build = |scene: Arc<SceneSpec>| {
         let template = Arc::new(InMemoryToolRegistry::new());
         tools::register_builtin_tools(&template);
+        tools::register_plan_mode_tools(&template);
         Builder::new()
             .scene(scene)
             .model(Arc::new(DummyModel))
@@ -170,6 +171,7 @@ async fn admit_tools_reaches_only_the_plugins_own_tools_and_yields_to_disallowed
 
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let (agent, _event_rx, _input_tx) = Builder::new()
         .scene(Arc::new(read_only))
         .model(Arc::new(DummyModel) as Arc<dyn Model>)
@@ -239,6 +241,7 @@ pub(super) fn registered_tools(
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .skip_warmup(true);
@@ -282,6 +285,7 @@ async fn coding_scene_defers_everything_outside_its_resident_set() {
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .skip_warmup(true)
@@ -361,6 +365,7 @@ async fn every_registered_tool_has_a_deferral_policy() {
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .skip_warmup(true)
@@ -551,6 +556,7 @@ async fn build_applies_the_scenes_deferred_tool_policy() {
     // Registry seeded the way a daemon does it.
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let full_schema = template
         .get("GoalCreate")
         .unwrap()
@@ -770,6 +776,7 @@ async fn every_registered_tool_is_judged_by_the_permission_policy() {
     // built-ins and build the handler over *that*.
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let permission = PermissionSet::of(Arc::new(permissions::policy::Policy::empty()));
 
     let (agent, _event_rx, _input_tx) = Builder::new()
@@ -831,6 +838,7 @@ async fn entering_plan_mode_moves_the_permission_gate() {
 
     let template = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let permission = PermissionSet::of(Arc::new(permissions::policy::Policy::empty()));
 
     let (agent, _event_rx, _input_tx) = Builder::new()

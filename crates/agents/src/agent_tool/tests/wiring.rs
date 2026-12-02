@@ -781,6 +781,7 @@ async fn a_sub_agents_call_is_judged_in_its_own_mode_unless_the_parent_plans() {
     std::fs::write(project.path().join("notes.txt"), "x").unwrap();
     let registry = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&registry);
+    tools::register_plan_mode_tools(&registry);
     let parent = PermissionSet::of(Arc::new(permissions::policy::Policy::empty()));
     let parent_session: Arc<dyn base::context::Session> = Arc::new(
         session_state::SessionState::for_tests(project.path().to_path_buf())
@@ -864,6 +865,7 @@ async fn a_team_member_is_judged_by_the_parents_rules() {
     let project = tempfile::tempdir().unwrap();
     let registry = Arc::new(InMemoryToolRegistry::new());
     tools::register_builtin_tools(&registry);
+    tools::register_plan_mode_tools(&registry);
     let parent = PermissionSet::of(Arc::new(permissions::policy::Policy::new(
         permissions::ruleset::RuleSet::new(vec![PermissionRule {
             source: RuleSource::ProjectSettings,
@@ -1071,6 +1073,45 @@ async fn a_delegates_grants_are_its_own() {
     assert!(matches!(
         decides(sub, sub_session, "qa").await,
         PermissionOutcome::Prompt { .. }
+    ));
+}
+
+/// A delegate keeps a narrow-only turn grant — a project skill's — only where
+/// its parent's path guard finds it narrow: a blanket one is refused, and with
+/// no guard every one is.
+#[tokio::test]
+async fn a_delegates_narrow_only_grants_are_judged_by_the_parents_path_guard() {
+    use base::interface::permission::{Grant, GrantError, GrantScope};
+    let narrow = |content: Option<&str>| {
+        Grant::new("Deploy", content.map(str::to_string), GrantScope::Turn)
+            .narrow_only_within("/tmp".into())
+    };
+    let sub_of = |permission: PermissionSet| {
+        TestParent {
+            permission: Some(permission),
+            ..test_parent()
+        }
+        .agent_tool()
+        .sub_permission()
+        .grants
+        .unwrap()
+    };
+    let guarded = sub_of(
+        PermissionSet::of(Arc::new(permissions::policy::Policy::empty()))
+            .with_paths(Arc::new(permissions::path_guard::PathRules)),
+    );
+    assert!(matches!(
+        guarded.grant(narrow(None)).await,
+        Err(GrantError::TooBroad { .. })
+    ));
+    guarded.grant(narrow(Some("qa"))).await.unwrap();
+
+    let unguarded = sub_of(PermissionSet::of(Arc::new(
+        permissions::policy::Policy::empty(),
+    )));
+    assert!(matches!(
+        unguarded.grant(narrow(Some("qa"))).await,
+        Err(GrantError::TooBroad { .. })
     ));
 }
 

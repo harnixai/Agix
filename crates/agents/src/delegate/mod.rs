@@ -184,8 +184,10 @@ impl Delegator {
             ..
         } = req;
         let (cwd, git) = self.workdir(workdir)?;
-        let writes = writes
-            .map(|globs| std::sync::Arc::new(crate::agent_tool::HeldWrites::new(globs, &cwd)));
+        let paths = self.env.host.permission.paths.as_deref();
+        let writes = writes.map(|globs| {
+            std::sync::Arc::new(crate::agent_tool::HeldWrites::new(globs, &cwd, paths))
+        });
         let spec = Spec {
             session_id: base::id::Id::new().to_string(),
             agent_type,
@@ -207,7 +209,7 @@ impl Delegator {
         };
         let ask = run::Ask {
             asks,
-            rules: delegate_rules(deny_rules, grants),
+            rules: delegate_rules(deny_rules, self.admitted(grants)),
         };
         let by_host = matches!(mode, DelegateMode::Host { .. });
         match mode {
@@ -250,6 +252,25 @@ impl Delegator {
                 self.judge(&judged_session, spec, prompt, stop, ask).await
             }
         }
+    }
+}
+
+impl Delegator {
+    /// The grants of `grants` the parent's permission admits.
+    fn admitted(
+        &self,
+        grants: Vec<base::interface::permission::Grant>,
+    ) -> Vec<base::interface::permission::Grant> {
+        grants
+            .into_iter()
+            .filter(|grant| {
+                let admitted = self.env.host.permission.admits(grant);
+                if let Err(e) = &admitted {
+                    tracing::warn!(error = %e, "ignoring a grant a delegate was started with");
+                }
+                admitted.is_ok()
+            })
+            .collect()
     }
 }
 

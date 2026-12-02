@@ -332,14 +332,10 @@ pub async fn drive(root: &Path, session: Session) -> Ran {
         .unwrap_or_else(|| Arc::new(scene::harnix::spec()));
 
     // The gate the daemon builds, handed over rather than left to the
-    // builder: with no elicitation handler the builder's own has nobody to
-    // ask, and a case about the ordering between a script and the gate needs
-    // one whose questions reach the prompt channel.
-    let permission = session.asking.then(|| {
-        base::interface::permission::PermissionSet::of(Arc::new(
-            permissions::policy::Policy::from_settings(&settings.permission_settings(), Vec::new()),
-        ))
-    });
+    // builder: a case about the ordering between a script and the gate needs
+    // one whose questions reach the prompt channel, and one not asking needs
+    // its questions refused.
+    let permission = crate::engine_permission(&settings, session.asking);
     let mut builder = Builder::new()
         .hooks_factory(Arc::new(hooks::Factory::default()))
         .scene(scene)
@@ -350,9 +346,7 @@ pub async fn drive(root: &Path, session: Session) -> Ran {
         .settings(settings.clone())
         .skip_warmup(true);
 
-    if let Some(p) = permission {
-        builder = builder.permission(p);
-    }
+    builder = builder.permission(permission);
 
     if session.keep_log {
         let store = history::store::JsonlHistoryStore::with_roots(

@@ -69,6 +69,7 @@ async fn run_and_read_log(root: &std::path::Path, fixed: bool) -> String {
         .scene(Arc::new(scene::harnix::spec()))
         .model(model)
         .tools(registry)
+        .permission(test_runner::engine_permission(&settings, false))
         .settings(settings)
         .session_id(session_id.to_string())
         .history_store(store.clone())

@@ -406,6 +406,7 @@ impl Policy {
 #[async_trait]
 impl PermissionGrants for Policy {
     async fn grant(&self, grant: Grant) -> Result<(), GrantError> {
+        crate::path_guard::narrow_enough(&grant)?;
         if grant.scope == GrantScope::Turn {
             self.allow(RuleSource::Command, &grant);
             return Ok(());

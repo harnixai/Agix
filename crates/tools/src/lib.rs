@@ -73,7 +73,9 @@ use std::sync::Arc;
 /// search backend), the cron tools ([`register_cron_tools`] — need a shared
 /// `CronStore` plus something to drain it), and
 /// `EnterWorktreeTool`/`ExitWorktreeTool` ([`register_worktree_tools`] — need
-/// a worktree registry of the session's own).
+/// a worktree registry of the session's own). `EnterPlanMode`/`ExitPlanMode`
+/// ([`register_plan_mode_tools`]) belong to the permission engine and are
+/// registered by whoever assembles one.
 ///
 /// Bash, Read, Write, Edit, Grep, Glob, NotebookEdit and Monitor are there
 /// only in a build with the `coding` tools.
@@ -102,8 +104,6 @@ pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegis
         Arc::new(crate::monitor::MonitorTool),
         Arc::new(crate::sleep::SleepTool),
         Arc::new(crate::ping::PingTool),
-        Arc::new(crate::plan_mode::EnterPlanModeTool),
-        Arc::new(crate::plan_mode::ExitPlanModeTool),
         Arc::new(crate::push_notification::PushNotificationTool),
         Arc::new(crate::ask_user::AskUserQuestionTool),
         Arc::new(crate::goal::GoalCreateTool),
@@ -126,6 +126,14 @@ pub fn register_builtin_tools(reg: &std::sync::Arc<base::tool::InMemoryToolRegis
     reg.register(Arc::new(crate::tool_search::ToolSearchTool::new(
         reg.clone(),
     )));
+}
+
+/// Register `EnterPlanMode` / `ExitPlanMode`. Not part of
+/// [`register_builtin_tools`]: plan mode's read-only hold is the permission
+/// engine's, so only a build that judges calls by it registers them.
+pub fn register_plan_mode_tools(reg: &base::tool::InMemoryToolRegistry) {
+    reg.register(Arc::new(crate::plan_mode::EnterPlanModeTool));
+    reg.register(Arc::new(crate::plan_mode::ExitPlanModeTool));
 }
 
 /// Register `WebSearchTool` ("WebSearch"), searching through `model`'s

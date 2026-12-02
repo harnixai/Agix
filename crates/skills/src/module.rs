@@ -96,7 +96,7 @@ impl Module for SkillsModule {
             cx.tools,
             catalog,
             cx.delegator(),
-            cx.host.permission.grants.clone(),
+            cx.host.permission.clone(),
         );
         Ok(())
     }

@@ -130,11 +130,7 @@ fn with_rules(
         rules,
         commands_refused,
     });
-    PermissionSet {
-        policy: held.clone(),
-        grants: permission.grants.clone(),
-        path_denials: Some(held),
-    }
+    permission.wrapping(held.clone(), Some(held))
 }
 
 struct WithRules {

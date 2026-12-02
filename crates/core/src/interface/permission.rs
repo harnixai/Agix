@@ -12,8 +12,14 @@ use crate::context::Session;
 use crate::interface::tool::{CallTraits, Tool, ToolContext, ToolOrigin};
 use crate::permission::{PermissionMode, PermissionRule};
 
+mod paths;
+mod permit_all;
 mod profile;
+mod set;
+pub use paths::{NoWrites, PathGuard, WriteScope};
+pub use permit_all::PermitAll;
 pub use profile::{Approval, ExecProfile, Obligations};
+pub use set::PermissionSet;
 
 /// How the permission modes treat a tool's calls: `ToolSpec::stance`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -338,6 +344,9 @@ pub enum Basis {
     /// The host's declaration of its own tool (`permit: "allow"`).
     HostDeclared,
     Person,
+    /// Nothing judges the session's calls: a build without the permission
+    /// engine ([`PermitAll`]).
+    NoPolicy,
 }
 
 impl Basis {
@@ -351,6 +360,7 @@ impl Basis {
             Self::UnattendedConfined => "unattended_confined",
             Self::HostDeclared => "host_declared",
             Self::Person => "person",
+            Self::NoPolicy => "no_policy",
         }
     }
 }
@@ -659,6 +669,11 @@ pub struct Grant {
     /// answer about one call, so it covers that call's content exactly and
     /// not whatever the text happens to match as a pattern.
     pub matching: GrantMatch,
+    /// Set for a grant from someone else's or the repository's files — a
+    /// project, plugin or host skill: it must narrow its tool to content
+    /// that stays inside this directory, a program or a registrable domain,
+    /// or it is refused ([`GrantError::TooBroad`]).
+    pub narrow_only: Option<PathBuf>,
 }
 
 impl Grant {
@@ -671,7 +686,13 @@ impl Grant {
                 GrantScope::Session | GrantScope::Project => GrantMatch::Exact,
             },
             scope,
+            narrow_only: None,
         }
+    }
+
+    pub fn narrow_only_within(mut self, root: PathBuf) -> Self {
+        self.narrow_only = Some(root);
+        self
     }
 }
 
@@ -681,6 +702,26 @@ pub enum GrantError {
     /// Kept for the session, but not written where it would outlast it.
     #[error("kept for this session only, not written to {}: {reason}", .path.display())]
     NotPersisted { path: PathBuf, reason: String },
+    /// A narrow-only grant that reaches as far as the bare tool, or out of
+    /// the project.
+    #[error(
+        "`{tool}{}` reaches further than a grant from this source may; scope it as \
+         `Tool(pattern)` to a path inside the project, a program or a registrable domain",
+        .content.as_deref().map(|c| format!("({c})")).unwrap_or_default()
+    )]
+    TooBroad {
+        tool: String,
+        content: Option<String>,
+    },
+}
+
+impl GrantError {
+    pub fn too_broad(grant: &Grant) -> Self {
+        Self::TooBroad {
+            tool: grant.tool_name.clone(),
+            content: grant.content.clone(),
+        }
+    }
 }
 
 /// The file a project-scoped "allow every time" is written to.
@@ -696,34 +737,4 @@ pub trait PermissionGrants: Send + Sync {
     async fn grant(&self, grant: Grant) -> Result<(), GrantError>;
     /// Drop every grant of `scope`.
     fn clear(&self, scope: GrantScope);
-}
-
-/// A session's permission: the policy its calls are judged by and where the
-/// allows it is handed are kept. With no `grants` nothing is kept, so nobody
-/// is offered an "allow every time".
-#[derive(Clone)]
-pub struct PermissionSet {
-    pub policy: Arc<dyn PermissionPolicy>,
-    pub grants: Option<Arc<dyn PermissionGrants>>,
-    pub path_denials: Option<Arc<dyn PathDenials>>,
-}
-
-impl PermissionSet {
-    /// One value that both decides and keeps grants, so what it is granted
-    /// changes what it decides.
-    pub fn of<P: PermissionPolicy + PermissionGrants + PathDenials + 'static>(p: Arc<P>) -> Self {
-        Self {
-            policy: p.clone(),
-            grants: Some(p.clone()),
-            path_denials: Some(p),
-        }
-    }
-
-    pub fn without_grants(policy: Arc<dyn PermissionPolicy>) -> Self {
-        Self {
-            policy,
-            grants: None,
-            path_denials: None,
-        }
-    }
 }

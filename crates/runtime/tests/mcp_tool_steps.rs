@@ -146,6 +146,7 @@ async fn a_tool_step_does_not_relist_tools_without_an_announcement() {
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .module(Arc::new(CountingModule(Mutex::new(Some(CountingMcp(

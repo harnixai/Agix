@@ -171,17 +171,16 @@ impl Delegator {
             tightens_only,
             writes,
         });
+        let mut permission = env.host.permission.wrapping(relay.clone(), Some(relay));
+        permission.grants = env.host.permission.grants.clone().map(|parent| {
+            Arc::new(ParentGrants {
+                parent,
+                turn: turn_grants,
+                judge: env.host.permission.clone(),
+            }) as Arc<dyn base::interface::permission::PermissionGrants>
+        });
         Relay {
-            permission: PermissionSet {
-                policy: relay.clone(),
-                path_denials: Some(relay),
-                grants: env.host.permission.grants.clone().map(|parent| {
-                    Arc::new(ParentGrants {
-                        parent,
-                        turn: turn_grants,
-                    }) as Arc<dyn base::interface::permission::PermissionGrants>
-                }),
-            },
+            permission,
             elicitation: Arc::new(ParentElicitation {
                 delegate_id: delegate_id.to_string(),
                 route: match &env.parent.asks_upstream {

@@ -169,6 +169,15 @@ fn session_with(
     model: Arc<dyn base::interface::model::Model>,
     hold: Arc<Hold>,
 ) -> Session {
+    session_guarded(rules, model, hold, true)
+}
+
+fn session_guarded(
+    rules: Vec<PermissionRule>,
+    model: Arc<dyn base::interface::model::Model>,
+    hold: Arc<Hold>,
+    guarded: bool,
+) -> Session {
     let dir = tempfile::tempdir().unwrap();
     let tools = Arc::new(InMemoryToolRegistry::new());
     tools.register(Arc::new(SubTool("Touch")));
@@ -176,6 +185,10 @@ fn session_with(
     tools.register(Arc::new(SubTool("Put")));
     tools.register(hold);
     let policy = permissions::policy::Policy::new(permissions::ruleset::RuleSet::new(rules));
+    let mut permission = PermissionSet::of(Arc::new(policy));
+    if guarded {
+        permission = permission.with_paths(Arc::new(permissions::path_guard::PathRules));
+    }
     let around = Arc::new(Around::default());
     let (agent, events, input) = Builder::new()
         .scene(Arc::new(scene::code::spec(
@@ -184,7 +197,7 @@ fn session_with(
         .model(model)
         .settings(Arc::new(recall_test_settings(dir.path())))
         .tools(tools)
-        .permission(PermissionSet::of(Arc::new(policy)))
+        .permission(permission)
         .tool_middleware(around.clone())
         .skip_warmup(true)
         .build()
@@ -288,6 +301,41 @@ async fn a_function_the_host_did_not_let_write_writes_nothing() {
         answer.text.contains("without letting it write"),
         "{}",
         answer.text
+    );
+}
+
+/// A function's `writes` cover what the session's path guard keeps of them;
+/// with no guard they cover nothing and every path counts as configuration.
+#[tokio::test]
+async fn a_functions_writes_hold_only_where_a_path_guard_judges_them() {
+    let writing = || {
+        let mut tool = PluginCall::calling("Put", false);
+        if let Some((scope, _)) = tool.sub.as_mut() {
+            scope.writes = vec!["out.txt".into()];
+        }
+        tool
+    };
+    let model = || {
+        Arc::new(super::support::FixedUsageModel {
+            usage: Default::default(),
+        })
+    };
+    let rules = || vec![rule(RuleBehavior::Allow, "Put")];
+
+    let guarded = session_guarded(rules(), model(), Arc::default(), true);
+    let wrote = host_calls(&guarded, writing())
+        .await
+        .expect("the entry runs");
+    assert_eq!(wrote.text, "Put done");
+
+    let unguarded = session_guarded(rules(), model(), Arc::default(), false);
+    let refused = host_calls(&unguarded, writing())
+        .await
+        .expect("the entry runs");
+    assert!(
+        refused.text.contains("is configuration"),
+        "{}",
+        refused.text
     );
 }
 

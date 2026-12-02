@@ -1,7 +1,7 @@
 //! 单元没编进来时对设置与 `options` 的裁决。`off.rs` 在任何构建里都编进这里测，缺省构建也测得到。
 
 use super::*;
-use crate::session_pool::api::{RecorderOptions, SessionOptions, TelemetryOptions};
+use crate::session_pool::api::{PoolError, RecorderOptions, SessionOptions, TelemetryOptions};
 use base::recorder::{Divergence, RecorderConfig, RecorderMode};
 use serde_json::json;
 use settings::Settings;
@@ -178,5 +178,192 @@ fn the_built_hooks_unit_honours_what_the_missing_one_refuses() {
     assert_eq!(
         crate::modules::compiled().contains(&"hooks"),
         cfg!(feature = "hooks")
+    );
+}
+
+#[path = "permissions/off.rs"]
+#[allow(dead_code)]
+mod permissions_off;
+
+fn permissions_missing(setting: &str) -> UnitMissing {
+    UnitMissing {
+        unit: "permissions",
+        setting: setting.into(),
+    }
+}
+
+fn managed(edit: impl FnOnce(&mut base::permission::ManagedSettings)) -> LoadedSettings {
+    let mut settings = loaded();
+    let mut layer = base::permission::ManagedSettings {
+        origin: "/etc/agix/managed-settings.json".into(),
+        ..Default::default()
+    };
+    edit(&mut layer);
+    settings.managed = Some(layer);
+    settings
+}
+
+#[test]
+fn a_mode_or_a_rule_in_any_layer_fails_startup_naming_the_unit() {
+    let refused = [
+        (
+            layered(json!({"permissions": {"mode": "acceptEdits"}})),
+            "permissions.mode",
+        ),
+        (
+            layered(json!({"permissions": {"allow": ["Bash(git status:*)"]}})),
+            "permissions.allow",
+        ),
+        (
+            layered(json!({"permissions": {"allow_exact": ["Bash(ls)"]}})),
+            "permissions.allow_exact",
+        ),
+        (
+            layered(json!({"permissions": {"ask": ["WebFetch"]}})),
+            "permissions.ask",
+        ),
+        (
+            layered(json!({"permissions": {"deny": ["Bash(rm:*)"]}})),
+            "permissions.deny",
+        ),
+        (
+            managed(|m| {
+                m.rules = vec![base::permission::PermissionRuleEntry {
+                    tool: "Bash(curl:*)".into(),
+                    action: base::permission::RuleBehavior::Deny,
+                    matching: base::interface::permission::GrantMatch::Pattern,
+                }]
+            }),
+            "managed permissions",
+        ),
+        (
+            managed(|m| m.error = Some("does not parse".into())),
+            "managed permissions",
+        ),
+        (
+            managed(|m| {
+                m.values = json!({"permissions": {"mode": "plan"}})
+                    .as_object()
+                    .cloned()
+                    .unwrap()
+            }),
+            "managed permissions.mode",
+        ),
+    ];
+    for (settings, setting) in refused {
+        let missing = permissions_off::ignored_settings(&settings).unwrap_err();
+        assert_eq!(missing, permissions_missing(setting));
+        assert!(
+            missing.to_string().contains("`permissions` unit"),
+            "{missing}"
+        );
+        assert_eq!(
+            permissions_off::refuse_session(&settings, base::permission::PermissionMode::Default),
+            Err(permissions_missing(setting))
+        );
+    }
+}
+
+#[test]
+fn permissions_left_as_they_come_start_with_at_most_a_warning() {
+    assert_eq!(permissions_off::ignored_settings(&loaded()), Ok(vec![]));
+    let harmless = layered(json!({"permissions": {
+        "mode": "default",
+        "allow": [],
+        "prompt_timeout_secs": 30
+    }}));
+    assert_eq!(
+        permissions_off::ignored_settings(&harmless),
+        Ok(vec!["permissions"])
+    );
+    assert_eq!(
+        permissions_off::ignored_settings(&managed(|m| m.disable_bypass = true)),
+        Ok(vec![])
+    );
+}
+
+#[test]
+fn a_mode_recorded_for_a_session_refuses_to_build_it() {
+    assert_eq!(
+        permissions_off::refuse_session(&loaded(), base::permission::PermissionMode::Plan),
+        Err(permissions_missing("permissions.mode"))
+    );
+    assert_eq!(
+        permissions_off::refuse_session(&loaded(), base::permission::PermissionMode::Default),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_write_under_permissions_is_refused_and_removing_one_is_not() {
+    assert_eq!(
+        permissions_off::check_write("permissions.mode", &json!("plan")),
+        Err(permissions_missing("permissions.mode"))
+    );
+    assert_eq!(
+        permissions_off::check_write("permissions", &json!({"deny": ["Bash"]})),
+        Err(permissions_missing("permissions"))
+    );
+    assert_eq!(
+        permissions_off::check_write("permissions.allow", &json!(null)),
+        Ok(())
+    );
+    assert_eq!(
+        permissions_off::check_write("permissionsx", &json!(1)),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_session_asking_for_a_mode_or_rules_is_refused() {
+    let problems = |layer: serde_json::Value| {
+        permissions_off::settings_problems(layer.as_object().unwrap())
+            .into_iter()
+            .map(|(field, _)| field)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        problems(json!({"permissions": {"mode": "bypassPermissions", "deny": ["Bash"]}})),
+        ["permissions.deny", "permissions.mode"]
+    );
+    assert!(problems(json!({"permissions": {"mode": "default", "allow": []}})).is_empty());
+    assert!(problems(json!({"model": {"effort": "low"}})).is_empty());
+}
+
+#[test]
+fn host_exec_and_the_mode_method_need_the_unit() {
+    assert_eq!(
+        permissions_off::serves_host_exec(),
+        Err(permissions_missing("host_exec"))
+    );
+    assert!(matches!(
+        permissions_off::serves("session.setPermissionMode"),
+        Err(PoolError::ModuleNotCompiled {
+            module: "permissions",
+            ..
+        })
+    ));
+    let host_exec = permissions::serves_host_exec();
+    assert_eq!(host_exec.is_ok(), cfg!(feature = "permissions"));
+}
+
+#[test]
+fn the_built_permissions_unit_honours_what_the_missing_one_refuses() {
+    let configured = layered(json!({"permissions": {"deny": ["Bash(rm:*)"]}}));
+    assert_eq!(
+        permissions::ignored_settings(&configured).is_ok(),
+        cfg!(feature = "permissions")
+    );
+    assert_eq!(
+        refuse_unbuilt(&configured).is_ok(),
+        cfg!(feature = "permissions")
+    );
+    assert_eq!(
+        compiled().contains(&"permissions"),
+        cfg!(feature = "permissions")
+    );
+    assert_eq!(
+        crate::modules::compiled().contains(&"permissions"),
+        cfg!(feature = "permissions")
     );
 }

@@ -75,7 +75,7 @@ assembly = { workspace = true, features = ["rpc-schema"] }
 #     cargo build -p agixd                                            # full + scripts + packages
 #     cargo build -p agixd --no-default-features --features coding,scripts
 #     cargo build -p agixd --no-default-features                      # minimal: the kernel
-default = ["full", "scripts", "plugin-packages", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "hooks"]
+default = ["full", "scripts", "plugin-packages", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "hooks", "permissions"]
 coding = ["mcp", "mcp-oauth-jwt", "agents", "skills", "web", "structured-output", "ptc", "coding-tools"]
 full = ["coding", "ws"]
 mcp = ["assembly/mcp"]
@@ -97,6 +97,7 @@ admin-rpc = ["assembly/admin-rpc"]
 history-archive = ["assembly/history-archive"]
 telemetry = ["assembly/telemetry"]
 hooks = ["assembly/hooks"]
+permissions = ["assembly/permissions"]
 otel = ["telemetry", "assembly/otel"]
 
 [[test]]

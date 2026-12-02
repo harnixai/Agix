@@ -23,7 +23,7 @@ rpc_methods! {
     "session.setModel" => set_model(SetModelParams) -> ModelChoice;
     "session.setPrompt" => set_prompt(SetPromptParams) -> PromptChoice;
     "session.setSkillDirs" => set_skill_dirs(SetSkillDirsParams) -> SkillDirsSet;
-    "session.setPermissionMode" => set_permission_mode(SetPermissionModeParams) -> PermissionModeChoice;
+    "session.setPermissionMode" => set_permission_mode(SetPermissionModeParams) -> PermissionModeChoice ["permissions", cfg!(feature = "permissions")];
     "session.subscribe" => subscribe(SubscribeParams) -> SubscribeResult;
     "session.unsubscribe" => unsubscribe(SessionRef) -> Unsubscribed;
     "session.interrupt" => interrupt(SessionRef) -> Interrupted;

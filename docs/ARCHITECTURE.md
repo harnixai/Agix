@@ -1506,8 +1506,9 @@ git 已经收口(见 §6.3),剩下的是用户事后在项目里自己跑的 git
 `Delegate { session, mode, rules }`:`rules` 是类型级 deny 加委派自己的授权。问人由子会话自己的 runtime 发起
 (`ParentElicitation` 用父会话的事件通道),"永久允许"经 `ParentGrants` 记到父会话,`Turn` 档的授权留在
 委派本地、它的回合结束就清掉。宿主给的 `Assembly.host_policy` 是 S8 里的一层规则:它的 deny 在任何
-模式下都生效,它的 allow 只算一条 allow 规则,它的询问是一条 ask 规则。`Builder` 没给权限时用引擎自己的
-`Policy::from_settings`,模式取自设置,缺省 `default`;同时没有问人的渠道时按 S17 拒绝。
+模式下都生效,它的 allow 只算一条 allow 规则,它的询问是一条 ask 规则。`Builder` 没给权限时,设置里没配
+模式、规则与 managed 规则就用 `PermitAll`(不判,但 `PreToolUse` 的拦截、工具自己的拒绝照样生效,引擎不凭
+自己的判断写文件),配了就 `build()` 失败;装配层的 `permissions` 单元给的是 `Policy::from_settings` 加 `PathRules`。
 
 **两份敏感路径名单。** 它们都登记在 `base::paths`:凭据在 `sensitive` 的 `CREDENTIALS` 表
 (`Scope` × `Secret`),引擎配置在 `layout` 的 `ENGINE_CONFIG_*` 一组常量,配置根由会话的 `Layout` 给出(§8.1);`SensitivePaths` 按会话的状态目录

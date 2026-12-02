@@ -19,6 +19,26 @@ pub(super) fn test_settings() -> settings::LoadedSettings {
     settings::LoadedSettings::new(values, paths)
 }
 
+/// The engine's own policy over `settings`, as an embedder that has one gives
+/// it: refusing, and saying how to allow it, what it would ask about when
+/// nobody can be asked.
+pub(super) fn policy_for(
+    settings: &settings::LoadedSettings,
+    someone_asked: bool,
+) -> base::interface::permission::PermissionSet {
+    const NO_HOST_TO_ASK: &str = "this session has no host to ask. Allow the call with a \
+                                  `permissions.allow` rule in the settings, or choose a \
+                                  `permissions.mode`";
+    let policy =
+        permissions::policy::Policy::from_settings(&settings.permission_settings(), Vec::new());
+    let policy = match someone_asked {
+        true => policy,
+        false => policy.with_no_one_to_ask(NO_HOST_TO_ASK),
+    };
+    base::interface::permission::PermissionSet::of(Arc::new(policy))
+        .with_paths(Arc::new(permissions::path_guard::PathRules))
+}
+
 mod modules_and_session;
 use modules_and_session::*;
 mod registry;

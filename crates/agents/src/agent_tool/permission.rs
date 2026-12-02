@@ -40,18 +40,26 @@ pub(crate) struct DelegateRelay {
 }
 
 /// Where a delegate the host started with `writes` may write through its
-/// file tools: nowhere else, whatever the parent's rules would allow.
+/// file tools: nowhere else, whatever the parent's rules would allow; nowhere
+/// at all where the parent has no path guard to judge the globs.
 #[derive(Debug)]
 pub(crate) struct HeldWrites {
-    pub(crate) scope: permissions::write_scope::WriteScope,
+    pub(crate) scope: Arc<dyn base::interface::permission::WriteScope>,
     /// The globs as the host gave them, for what a refusal says.
     pub(crate) declared: Vec<String>,
 }
 
 impl HeldWrites {
-    pub(crate) fn new(globs: Vec<String>, cwd: &std::path::Path) -> Self {
+    pub(crate) fn new(
+        globs: Vec<String>,
+        cwd: &std::path::Path,
+        paths: Option<&dyn base::interface::permission::PathGuard>,
+    ) -> Self {
         Self {
-            scope: permissions::write_scope::WriteScope::of_host(&globs, cwd),
+            scope: match paths {
+                Some(paths) => paths.host_writes(&globs, cwd),
+                None => Arc::new(base::interface::permission::NoWrites),
+            },
             declared: globs,
         }
     }
@@ -319,6 +327,9 @@ impl Drop for Waiting<'_> {
 pub(crate) struct ParentGrants {
     pub(crate) parent: Arc<dyn PermissionGrants>,
     pub(crate) turn: Arc<TurnGrants>,
+    /// The parent's permission, which judges the narrow-only turn grants
+    /// kept here.
+    pub(crate) judge: PermissionSet,
 }
 
 #[async_trait]
@@ -326,6 +337,7 @@ impl PermissionGrants for ParentGrants {
     async fn grant(&self, grant: base::interface::permission::Grant) -> Result<(), GrantError> {
         match grant.scope {
             GrantScope::Turn => {
+                self.judge.admits(&grant)?;
                 self.turn.add(grant_rule(grant));
                 Ok(())
             }

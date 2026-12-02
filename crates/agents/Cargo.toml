@@ -15,7 +15,6 @@ name = "agents"
 [dependencies]
 base          = { workspace = true }
 settings          = { workspace = true }
-permissions   = { workspace = true }
 runtime       = { workspace = true }
 team          = { workspace = true }
 tools         = { workspace = true }

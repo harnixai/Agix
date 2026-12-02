@@ -52,6 +52,7 @@ const WIRING_CHECKS: &[(&str, &str)] = &[
     ("tools", "register_web_search"),
     ("tools", "register_cron_tools"),
     ("tools", "register_worktree_tools"),
+    ("tools", "register_plan_mode_tools"),
     ("hooks", "start_watching"),
     ("script-host", "bind_into"),
     ("script-host", "bind_lenient"),

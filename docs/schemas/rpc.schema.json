@@ -11183,6 +11183,7 @@
       }
     },
     "exec.cancel": {
+      "module": "permissions",
       "params": {
         "$ref": "#/$defs/ExecCancelParams"
       },
@@ -11191,6 +11192,7 @@
       }
     },
     "exec.run": {
+      "module": "permissions",
       "params": {
         "$ref": "#/$defs/ExecRunParams"
       },
@@ -11827,6 +11829,7 @@
       }
     },
     "session.setPermissionMode": {
+      "module": "permissions",
       "params": {
         "$ref": "#/$defs/SetPermissionModeParams"
       },

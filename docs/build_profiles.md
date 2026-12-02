@@ -52,7 +52,8 @@
 | feature | 依赖 |
 |---|---|
 | `coding-tools` | `permissions`（写路径保护与 shell 解析是它们自己的护栏） |
-| `mcp`、`agents`、`plugin-packages` | `permissions` |
+| `hooks` | `permissions`（hook 的 `if: "Bash(...)"` 与"项目提供的程序"的判断要与 deny 规则一样读命令） |
+| `mcp`、`agents`、`plugin-packages` | `permissions`（mcp 的 URL 规则在 `permissions::url_rule`；委派与插件命令的规则要由规则引擎执行） |
 | `exec.*`（`EmbedConfig.host_exec`） | `permissions`、`sandbox`；没有时 `EmbedConfig.host_exec = true` 启动失败 |
 | `agents` | `memory`（团队记忆） |
 | `otel`、`telemetry` 的 RPC | `telemetry` |

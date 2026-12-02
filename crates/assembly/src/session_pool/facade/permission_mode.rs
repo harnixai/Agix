@@ -28,6 +28,7 @@ impl SessionPool {
         session_id: &str,
         requested: PermissionMode,
     ) -> Result<api::PermissionModeChoice, PoolError> {
+        crate::units::permissions::serves("session.setPermissionMode")?;
         self.refuse_scene_mismatch(session_id).await?;
         if !requested.is_user_settable() {
             return Err(PoolError::InvalidRequest(format!(

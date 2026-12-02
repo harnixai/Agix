@@ -111,6 +111,7 @@ fn build_with(
         .tools({
             let t = Arc::new(InMemoryToolRegistry::new());
             tools::register_builtin_tools(&t);
+            tools::register_plan_mode_tools(&t);
             t
         })
         .skip_warmup(true)

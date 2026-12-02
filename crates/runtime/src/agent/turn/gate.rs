@@ -24,7 +24,7 @@ pub(crate) struct Gate {
     turn_starts: Arc<Vec<crate::plugin::TurnStart>>,
     /// Set before the turn begins and taken once its prompt has been screened;
     /// a turn a hook blocks leaves them for the next one.
-    slash_skill_grants: Vec<(String, Option<String>)>,
+    slash_skill_grants: Vec<base::interface::permission::Grant>,
 }
 
 /// What the input demultiplexer resolves responses against, off the turn.
@@ -119,20 +119,24 @@ impl Gate {
         }
     }
 
-    pub(crate) fn set_slash_grants(&mut self, grants: Vec<(String, Option<String>)>) {
+    pub(crate) fn set_slash_grants(&mut self, grants: Vec<base::interface::permission::Grant>) {
         self.slash_skill_grants = grants;
     }
 
     /// Drop the previous turn's grants and give this one the slash skill's.
     pub(crate) async fn begin_turn(&mut self) {
-        use base::interface::permission::{Grant, GrantScope};
+        use base::interface::permission::GrantScope;
         let slash_skill_grants = std::mem::take(&mut self.slash_skill_grants);
         if let Some(grants) = &self.permission.grants {
             grants.clear(GrantScope::Turn);
-            for (tool, pattern) in slash_skill_grants {
-                let _ = grants
-                    .grant(Grant::new(tool, pattern, GrantScope::Turn))
-                    .await;
+            for grant in slash_skill_grants {
+                let kept = match self.permission.admits(&grant) {
+                    Ok(()) => grants.grant(grant).await,
+                    Err(refused) => Err(refused),
+                };
+                if let Err(e @ base::interface::permission::GrantError::TooBroad { .. }) = kept {
+                    tracing::warn!(error = %e, "ignoring a skill's `allowed-tools` grant");
+                }
             }
         }
     }

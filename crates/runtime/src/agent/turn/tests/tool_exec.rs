@@ -1488,13 +1488,10 @@ async fn permission_prompt_answered_permit_always_grants_in_the_scope_asked_for(
         let hooks_runner = Arc::new(local_hook_runner(std::collections::HashMap::new()));
         let mut ctx = test_exec_ctx(tools, hooks_runner);
         let grants = Arc::new(RecordedGrants::default());
-        ctx.permission = PermissionSet {
-            policy: Arc::new(PromptTestPermission {
-                prompt_id: "permit-always",
-            }),
-            grants: Some(grants.clone()),
-            path_denials: None,
-        };
+        ctx.permission = PermissionSet::without_grants(Arc::new(PromptTestPermission {
+            prompt_id: "permit-always",
+        }));
+        ctx.permission.grants = Some(grants.clone());
         ctx.elicitation = base::interface::elicitation::FixedElicitation::new(
             base::interface::elicitation::ElicitOutcome::answered(
                 &crate::agent::PermissionDecision::PermitAlways { scope: answered },
@@ -1529,11 +1526,9 @@ async fn an_answer_that_took_the_prompt_before_a_cancel_is_kept() {
         let hooks_runner = Arc::new(local_hook_runner(std::collections::HashMap::new()));
         let mut ctx = test_exec_ctx(tools, hooks_runner);
         let grants = Arc::new(RecordedGrants::default());
-        ctx.permission = PermissionSet {
-            policy: Arc::new(PromptTestPermission { prompt_id: "raced" }),
-            grants: Some(grants.clone()),
-            path_denials: None,
-        };
+        ctx.permission =
+            PermissionSet::without_grants(Arc::new(PromptTestPermission { prompt_id: "raced" }));
+        ctx.permission.grants = Some(grants.clone());
         let (tx, mut events) = tokio::sync::mpsc::unbounded_channel();
         let pending: Arc<
             std::sync::Mutex<
@@ -2365,26 +2360,34 @@ fn probe_on(
     (ctx, hooks, called)
 }
 
+/// Whether the session has the permission engine or nothing judges its
+/// calls, a hook's block stops the call.
 #[tokio::test]
 async fn a_pre_tool_use_verdict_that_blocks_keeps_the_tool_from_running() {
     use base::interface::hooks::{HookBlock, HookEvent, HookVerdict};
-    let blocks = super::support::ScriptedHooks::default().answering(
-        HookEvent::PreToolUse,
-        HookVerdict {
-            blocked: Some(HookBlock {
-                message: Some("not today".into()),
-            }),
-            ..Default::default()
-        },
-    );
-    let (ctx, hooks, called) = probe_on(blocks, Arc::new(permissions::policy::Policy::empty()));
+    let policies: [Arc<dyn base::interface::permission::PermissionPolicy>; 2] = [
+        Arc::new(permissions::policy::Policy::empty()),
+        Arc::new(base::interface::permission::PermitAll::new(None)),
+    ];
+    for policy in policies {
+        let blocks = super::support::ScriptedHooks::default().answering(
+            HookEvent::PreToolUse,
+            HookVerdict {
+                blocked: Some(HookBlock {
+                    message: Some("not today".into()),
+                }),
+                ..Default::default()
+            },
+        );
+        let (ctx, hooks, called) = probe_on(blocks, policy);
 
-    let result = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({"x": 1})).await;
+        let result = execute_tool_with_telemetry(&ctx, "Probe", serde_json::json!({"x": 1})).await;
 
-    let error = result.expect_err("a blocked call does not run");
-    assert!(error.contains("not today"), "{error}");
-    assert!(called.lock().unwrap().is_none());
-    assert_eq!(*hooks.ran.lock().unwrap(), [HookEvent::PreToolUse]);
+        let error = result.expect_err("a blocked call does not run");
+        assert!(error.contains("not today"), "{error}");
+        assert!(called.lock().unwrap().is_none());
+        assert_eq!(*hooks.ran.lock().unwrap(), [HookEvent::PreToolUse]);
+    }
 }
 
 #[tokio::test]

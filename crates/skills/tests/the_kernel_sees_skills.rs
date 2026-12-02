@@ -396,6 +396,7 @@ async fn the_skill_tool_is_resident_and_needs_the_module() {
             .tools({
                 let t = Arc::new(InMemoryToolRegistry::new());
                 tools::register_builtin_tools(&t);
+                tools::register_plan_mode_tools(&t);
                 t
             })
             .skip_warmup(true);

@@ -17,6 +17,7 @@ async fn code_scene_tool_defs_match_the_golden_bytes() {
     let dir = tempfile::tempdir().unwrap();
     let template = Arc::new(base::tool::InMemoryToolRegistry::new());
     tools::register_builtin_tools(&template);
+    tools::register_plan_mode_tools(&template);
     let (mut agent, _rx, _tx) = crate::agent::Builder::new()
         .scene(Arc::new(scene::code::spec(
             scene::code::Interaction::Interactive,

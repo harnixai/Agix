@@ -37,6 +37,34 @@ fn build_refuses_settings_that_configure_hooks_when_no_implementation_is_given()
     assert!(!agent.hooks().has_hooks_for(HookEvent::PreToolUse));
 }
 
+#[test]
+fn build_refuses_settings_that_configure_permissions_when_no_implementation_is_given() {
+    use base::permission::{LoadedRule, PermissionMode, PermissionRuleEntry, RuleBehavior};
+    let mut moded = test_settings();
+    moded.values.permissions.mode = PermissionMode::AcceptEdits;
+    let mut ruled = test_settings();
+    ruled.rules.push(LoadedRule::new(
+        PermissionRuleEntry {
+            tool: "Bash(rm:*)".into(),
+            action: RuleBehavior::Deny,
+            matching: base::interface::permission::GrantMatch::Pattern,
+        },
+        base::interface::config_source::Tier::Global,
+        false,
+    ));
+    for (configured, setting) in [(moded, "permissions.mode"), (ruled, "permissions.deny")] {
+        let refused = build_on(configured, false)
+            .err()
+            .expect("build must refuse");
+        let said = refused.to_string();
+        assert!(
+            said.contains("`permissions`") && said.contains(setting),
+            "{said}"
+        );
+    }
+    build_on(test_settings(), false).expect("settings that configure nothing build");
+}
+
 #[tokio::test]
 async fn a_session_without_hooks_runs_a_turn_on_no_hooks() {
     let events = super::events_and_steering::run_one_turn_with_sinks(Vec::new()).await;

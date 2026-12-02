@@ -1,0 +1,184 @@
+//! `PermitAll`, the policy of a build without the permission engine: it lets
+//! a call through only when nothing that reaches a policy as data refuses it.
+
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use async_trait::async_trait;
+use base::context::Session;
+use base::interface::exec::ExecProviders;
+use base::interface::permission::{
+    Attendance, Basis, Delegate, HookAnswer, PermissionFacts, PermissionOutcome, PermissionPolicy,
+    PermissionRequest, PermitAll, Reach, Stage, Subject, ToolFacts,
+};
+use base::permission::{PermissionRule, RuleBehavior, RuleSource};
+use base::tool::{PathStyle, Tool, ToolContext, ToolResult, ToolSpec};
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+struct Probe {
+    reach: Reach,
+}
+
+#[async_trait]
+impl Tool for Probe {
+    fn name(&self) -> &str {
+        "Probe"
+    }
+    fn description(&self) -> &str {
+        "probe"
+    }
+    fn spec(&self) -> ToolSpec {
+        ToolSpec::new()
+    }
+    fn input_schema(&self, _: PathStyle) -> Value {
+        json!({"type": "object"})
+    }
+    async fn permission_facts(&self, _: &Value, _: &ToolContext) -> PermissionFacts {
+        PermissionFacts::new(Subject::None, self.reach.clone())
+    }
+    async fn call(
+        &self,
+        _: Value,
+        _: ToolContext,
+        _: base::tool::ProgressSender,
+    ) -> Result<ToolResult, base::error::ToolError> {
+        Ok(ToolResult::text("ran"))
+    }
+}
+
+struct Host(PermissionOutcome);
+
+#[async_trait]
+impl PermissionPolicy for Host {
+    async fn decide(&self, _: &PermissionRequest<'_>) -> PermissionOutcome {
+        self.0.clone()
+    }
+}
+
+struct Call {
+    tool: Arc<dyn Tool>,
+    facts: ToolFacts,
+    ctx: ToolContext,
+    session: Arc<dyn Session>,
+    input: Value,
+}
+
+async fn call(reach: Reach) -> Call {
+    let ctx = session_state::testing::tool_context_for_test(
+        ExecProviders::in_process(),
+        std::env::temp_dir(),
+    );
+    let tool: Arc<dyn Tool> = Arc::new(Probe { reach });
+    let input = json!({});
+    let facts = ToolFacts::gather(tool.as_ref(), &input, &ctx).await;
+    Call {
+        tool,
+        facts,
+        session: ctx.session.clone(),
+        ctx,
+        input,
+    }
+}
+
+impl Call {
+    fn request(&self) -> PermissionRequest<'_> {
+        PermissionRequest::new(
+            "Probe",
+            Some(&self.tool),
+            &self.input,
+            &self.facts,
+            &self.ctx,
+            &self.session,
+        )
+    }
+}
+
+fn denied_at(outcome: PermissionOutcome) -> Stage {
+    match outcome {
+        PermissionOutcome::Deny { reason } => reason.stage,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_call_nothing_refuses_runs_on_no_policy() {
+    let call = call(Reach::Unknown).await;
+    match PermitAll::new(None).decide(&call.request()).await {
+        PermissionOutcome::Permit { basis, .. } => {
+            assert_eq!(basis, Basis::NoPolicy);
+            assert_eq!(basis.as_str(), "no_policy");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_pre_tool_use_block_refuses_the_call() {
+    let call = call(Reach::Unknown).await;
+    let blocked = HookAnswer::Block {
+        hook: "guard".into(),
+        reason: "not today".into(),
+    };
+    let outcome = PermitAll::new(None)
+        .decide(&call.request().with_hook(&blocked))
+        .await;
+    assert_eq!(denied_at(outcome), Stage::Hook);
+}
+
+#[tokio::test]
+async fn the_tools_own_refusal_stands() {
+    let call = call(Reach::Refused("that path is the credentials file".into())).await;
+    let outcome = PermitAll::new(None).decide(&call.request()).await;
+    assert_eq!(denied_at(outcome), Stage::ToolRefusal);
+}
+
+#[tokio::test]
+async fn the_hosts_refusal_and_question_stand() {
+    let call = call(Reach::Unknown).await;
+    let host = Arc::new(Host(PermissionOutcome::deny(Stage::Rule, "no")));
+    let outcome = PermitAll::new(Some(host)).decide(&call.request()).await;
+    assert_eq!(denied_at(outcome), Stage::Rule);
+
+    let host = Arc::new(Host(PermissionOutcome::prompt(Stage::Rule, "may it?")));
+    let asked = PermitAll::new(Some(host.clone()))
+        .decide(&call.request())
+        .await;
+    assert!(
+        matches!(asked, PermissionOutcome::Prompt { .. }),
+        "{asked:?}"
+    );
+    let unattended = PermitAll::new(Some(host))
+        .decide(&call.request().with_attendance(Attendance::Unattended))
+        .await;
+    assert_eq!(denied_at(unattended), Stage::Attendance);
+}
+
+#[tokio::test]
+async fn a_delegations_deny_rule_it_cannot_read_refuses_the_call() {
+    let call = call(Reach::Unknown).await;
+    let rule = |behavior| PermissionRule {
+        source: RuleSource::Command,
+        behavior,
+        tool_name: "Probe".into(),
+        rule_content: None,
+    };
+    let denies = [rule(RuleBehavior::Deny)];
+    let outcome = PermitAll::new(None)
+        .decide(&call.request().for_delegate(Delegate::new(
+            &call.session,
+            call.session.permission_mode(),
+            &denies,
+        )))
+        .await;
+    assert_eq!(denied_at(outcome), Stage::DelegateRule);
+
+    let allows = [rule(RuleBehavior::Allow)];
+    let outcome = PermitAll::new(None)
+        .decide(&call.request().for_delegate(Delegate::new(
+            &call.session,
+            call.session.permission_mode(),
+            &allows,
+        )))
+        .await;
+    assert!(outcome.is_permit(), "{outcome:?}");
+}

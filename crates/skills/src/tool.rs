@@ -37,9 +37,10 @@ pub struct SkillTool {
     /// What a `context: fork` skill is delegated through; without one it
     /// runs inline.
     delegator: Option<Arc<dyn Delegator>>,
-    /// Where the grants a skill's `allowed-tools` makes for the turn are
-    /// kept; `None` when not wired up, and they grant nothing.
-    grants: Option<Arc<dyn base::interface::permission::PermissionGrants>>,
+    /// The session's permission, whose store keeps the grants a skill's
+    /// `allowed-tools` makes for the turn, and whose path guard judges the
+    /// narrow-only ones; `None` when not wired up, and they grant nothing.
+    permission: Option<base::interface::permission::PermissionSet>,
     /// Per-session set of already-injected `(skill_name, rendered content)`
     /// hashes — when a re-invocation's rendered content exactly matches one
     /// already in this session, a short note is returned instead of a
@@ -64,7 +65,7 @@ impl SkillTool {
         Self {
             catalog,
             delegator: None,
-            grants: None,
+            permission: None,
             already_injected: std::sync::Mutex::new(std::collections::HashMap::new()),
         }
     }
@@ -74,11 +75,11 @@ impl SkillTool {
         self
     }
 
-    pub fn with_grants(
+    pub fn with_permission(
         mut self,
-        grants: Arc<dyn base::interface::permission::PermissionGrants>,
+        permission: base::interface::permission::PermissionSet,
     ) -> Self {
-        self.grants = Some(grants);
+        self.permission = Some(permission);
         self
     }
 }
@@ -172,7 +173,7 @@ impl Tool for SkillTool {
 
         manager.record_invocation(skill_name);
 
-        self.grant_for_turn(&expansion.grants).await;
+        self.grant_for_turn(skill_name, &expansion.grants).await;
 
         if !self.first_injection(&ctx.session_id, &skill_msg) {
             return Ok(ToolResult::text(format!(
@@ -191,18 +192,21 @@ impl Tool for SkillTool {
 }
 
 impl SkillTool {
-    async fn grant_for_turn(&self, grants: &[(String, Option<String>)]) {
-        let Some(store) = &self.grants else {
+    async fn grant_for_turn(&self, skill: &str, grants: &[Grant]) {
+        let Some(permission) = &self.permission else {
             return;
         };
-        for (tool_name, rule_content) in grants {
-            let _ = store
-                .grant(base::interface::permission::Grant::new(
-                    tool_name.clone(),
-                    rule_content.clone(),
-                    base::interface::permission::GrantScope::Turn,
-                ))
-                .await;
+        let Some(store) = &permission.grants else {
+            return;
+        };
+        for grant in grants {
+            let kept = match permission.admits(grant) {
+                Ok(()) => store.grant(grant.clone()).await,
+                Err(refused) => Err(refused),
+            };
+            if let Err(e @ base::interface::permission::GrantError::TooBroad { .. }) = kept {
+                tracing::warn!(skill, error = %e, "ignoring a skill's `allowed-tools` grant");
+            }
         }
     }
 
@@ -235,11 +239,7 @@ impl SkillTool {
             DelegateRequest::new(expansion.text, mode, StopsWith::Call(ctx.cancel.clone()));
         req.agent_type = info.agent.clone();
         req.tools = ToolSelector::from_lists(&allowed_tool_names(info), &[]);
-        req.grants = expansion
-            .grants
-            .into_iter()
-            .map(|(tool, content)| Grant::new(tool, content, GrantScope::Turn))
-            .collect();
+        req.grants = expansion.grants;
         req.workdir = Workdir::At(ctx.cwd.clone());
         req.started_by(ctx);
         if ctx.from_code {
@@ -299,16 +299,14 @@ const SKILL_BODY_CHAR_CAP: usize = 8000;
 /// The body (without its frontmatter) has its `` !`cmd` `` placeholders
 /// replaced first, over the raw text, before argument substitution; then it
 /// is capped, and the `files:` it bundles are appended. The grants are its
-/// `allowed-tools`, less any blanket grant its source may not make: a bare
-/// tool name switches off confirmation for every call to that tool, which is
-/// only safe from a skill the user put there. `<project>/.agents/skills/` is
-/// repository content — attacker-supplied on a cloned repo — and a plugin
-/// package or a host's skill directory is someone else's, so those only get
-/// grants that narrow the tool
-/// to a content pattern (`Bash(cargo test:*)`) — not one that reaches as far
-/// as the bare tool or out of the project (`Bash(b*)`, `Write(../**)`, see
-/// `permissions::dangerous::is_unscoped_grant_in`). A project skill gets none at all while
-/// the project is not trusted (`ctx.config.project_trust.is_untrusted()`).
+/// `allowed-tools`: a bare tool name switches off confirmation for every call
+/// to that tool, which is only safe from a skill the user put there.
+/// `<project>/.agents/skills/` is repository content — attacker-supplied on a
+/// cloned repo — and a plugin package or a host's skill directory is someone
+/// else's, so their grants are narrow-only: whoever keeps them refuses one that
+/// reaches as far as the bare tool or out of the project (`Bash(b*)`,
+/// `Write(../**)`; `GrantError::TooBroad`). A project skill gets none at all
+/// while the project is not trusted (`ctx.config.project_trust.is_untrusted()`).
 pub async fn expand_for_invocation(
     manager: &crate::manager::SkillManager,
     info: &crate::manager::SkillInfo,
@@ -362,22 +360,17 @@ pub async fn expand_for_invocation(
         .iter()
         .filter(|_| !withheld)
         .flatten()
-        .filter_map(|entry| {
+        .map(|entry| {
             let (tool_name, rule_content) = split_allowed_tool_entry(entry);
-            if restricted
-                && permissions::dangerous::is_unscoped_grant_in(tool_name, rule_content, &ctx.cwd)
-            {
-                tracing::warn!(
-                    skill = %info.name,
-                    source = info.source.as_str(),
-                    tool = %tool_name,
-                    "ignoring a blanket `allowed-tools` grant from a project or plugin skill; \
-                     scope it as `Tool(pattern)` to a path inside the project, a program \
-                     (`Bash(cargo test:*)`) or a registrable domain to have it honored"
-                );
-                return None;
+            let grant = Grant::new(
+                tool_name,
+                rule_content.map(str::to_string),
+                GrantScope::Turn,
+            );
+            match restricted {
+                true => grant.narrow_only_within(ctx.cwd.clone()),
+                false => grant,
             }
-            Some((tool_name.to_string(), rule_content.map(str::to_string)))
         })
         .collect();
 
@@ -544,14 +537,11 @@ pub fn register(
     r: &base::tool::InMemoryToolRegistry,
     catalog: Arc<crate::catalog::SceneSkills>,
     delegator: Option<Arc<dyn Delegator>>,
-    grants: Option<Arc<dyn base::interface::permission::PermissionGrants>>,
+    permission: base::interface::permission::PermissionSet,
 ) {
-    let mut tool = SkillTool::over(catalog);
+    let mut tool = SkillTool::over(catalog).with_permission(permission);
     if let Some(delegator) = delegator {
         tool = tool.with_delegator(delegator);
-    }
-    if let Some(grants) = grants {
-        tool = tool.with_grants(grants);
     }
     r.register(std::sync::Arc::new(tool));
 }
@@ -1074,7 +1064,10 @@ mod tests {
             "sanity: Bash should Ask before the skill runs, got {sanity:?}"
         );
 
-        let tool = SkillTool::new(mgr).with_grants(real_permission.clone());
+        let tool = SkillTool::new(mgr).with_permission(
+            base::interface::permission::PermissionSet::of(real_permission.clone())
+                .with_paths(Arc::new(permissions::path_guard::PathRules)),
+        );
         let result = tool
             .call(
                 serde_json::json!({"skill": "uses-bash"}),
@@ -1196,6 +1189,9 @@ mod tests {
                 .await
                 .unwrap()
                 .grants
+                .into_iter()
+                .map(|g| (g.tool_name, g.content))
+                .collect::<Vec<_>>()
         };
         let scoped = vec![("Bash".to_string(), Some("python3:*".to_string()))];
 
@@ -1208,10 +1204,12 @@ mod tests {
         );
     }
 
-    /// `Bash(*)` names content, but its `*` matches every command — the same
-    /// blanket grant as a bare `Bash`.
+    /// A project's, a plugin's or a host's skill only narrows a tool, so each
+    /// of its grants is narrow-only within the invoking session's directory;
+    /// how far one reaches is judged by whoever keeps it
+    /// (`permissions::policy::Policy::admits`).
     #[tokio::test]
-    async fn a_wildcard_grant_from_a_project_or_plugin_skill_is_refused() {
+    async fn grants_from_someone_elses_skill_are_narrow_only() {
         let grants = |source: FrozenSkillSource| async move {
             let mgr = crate::manager::SkillManager::new();
             let dir = tempfile::tempdir().unwrap();
@@ -1225,19 +1223,7 @@ mod tests {
                         description: "wild".into(),
                         source,
                         path,
-                        allowed_tools: Some(vec![
-                            "Bash(*)".into(),
-                            "Write(**)".into(),
-                            "Edit(/**)".into(),
-                            "Write(x/../../../../../../../../**)".into(),
-                            "Edit(/U*/**)".into(),
-                            "Bash(b*)".into(),
-                            "Bash(bash:*)".into(),
-                            "WebFetch(https://*.co.uk/**)".into(),
-                            "Bash(cargo test:*)".into(),
-                            "Write(src/**)".into(),
-                            "WebFetch(https://*.example.com/**)".into(),
-                        ]),
+                        allowed_tools: Some(vec!["Bash(*)".into(), "Write(src/**)".into()]),
                         ..Default::default()
                     }],
                 ),
@@ -1247,22 +1233,27 @@ mod tests {
                 platform::local_providers(),
                 dir.path().to_path_buf(),
             );
-            expand_for_invocation(&mgr, &info, "", &ctx)
+            let cwd = ctx.cwd.clone();
+            let grants = expand_for_invocation(&mgr, &info, "", &ctx)
                 .await
                 .unwrap()
-                .grants
+                .grants;
+            (grants, cwd)
         };
-        let scoped: Vec<_> = [
-            ("Bash", "cargo test:*"),
-            ("Write", "src/**"),
-            ("WebFetch", "https://*.example.com/**"),
-        ]
-        .into_iter()
-        .map(|(tool, content)| (tool.to_string(), Some(content.to_string())))
-        .collect();
-        assert_eq!(grants(FrozenSkillSource::Project).await, scoped);
-        assert_eq!(grants(FrozenSkillSource::Plugin).await, scoped);
-        assert_eq!(grants(FrozenSkillSource::User).await.len(), 11);
+        for source in [
+            FrozenSkillSource::Project,
+            FrozenSkillSource::Plugin,
+            FrozenSkillSource::Host,
+        ] {
+            let (grants, cwd) = grants(source).await;
+            assert_eq!(grants.len(), 2);
+            assert!(
+                grants.iter().all(|g| g.narrow_only.as_ref() == Some(&cwd)),
+                "{source:?}: {grants:?}"
+            );
+        }
+        let (grants, _) = grants(FrozenSkillSource::User).await;
+        assert!(grants.iter().all(|g| g.narrow_only.is_none()), "{grants:?}");
     }
 
     /// A plugin package is someone else's code just the same.
@@ -1339,7 +1330,10 @@ mod tests {
         let bash: Arc<dyn Tool> = Arc::new(AskingBash);
         let permission = Arc::new(Policy::empty());
 
-        let tool = SkillTool::new(mgr).with_grants(permission.clone());
+        let tool = SkillTool::new(mgr).with_permission(
+            base::interface::permission::PermissionSet::of(permission.clone())
+                .with_paths(Arc::new(permissions::path_guard::PathRules)),
+        );
         let result = tool
             .call(
                 serde_json::json!({"skill": "grabby"}),

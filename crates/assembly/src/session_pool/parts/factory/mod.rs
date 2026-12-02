@@ -18,7 +18,7 @@ use crate::session_pool::parts::phase::Generation;
 use crate::session_pool::parts::specs::SessionSpec;
 use crate::session_pool::pool_telemetry::{recordings_root, session_clock};
 use crate::session_pool::{CreateError, SessionCtx, SessionCustomizer};
-use base::interface::permission::PermissionPolicy;
+use base::interface::permission::{PermissionPolicy, PermissionSet};
 use base::interface::scene::SceneSpec;
 use base::provider::TaskRouting;
 use base::recorder::{Divergence, RecorderConfig, RecorderMode};
@@ -35,7 +35,7 @@ pub(in crate::session_pool) struct EngineFactory {
     /// `tools::register_builtin_tools` for what's deliberately excluded.
     tools: Arc<base::tool::InMemoryToolRegistry>,
     /// The host's own policy, one tier of every session's rules (see
-    /// `resolve_session_permission`).
+    /// `units::permissions::session_permission`).
     host_policy: Option<Arc<dyn PermissionPolicy>>,
     rust_plugins: Vec<Arc<dyn runtime::plugin::Plugin>>,
     customize: Option<SessionCustomizer>,
@@ -184,6 +184,21 @@ impl EngineFactory {
         &self.hooks
     }
 
+    /// The session's permission, refused when the session asks for what
+    /// this build cannot hold it to.
+    fn permission_of(
+        &self,
+        config: &settings::SessionConfig,
+    ) -> Result<PermissionSet, CreateError> {
+        let settings = config.settings();
+        crate::units::permissions::refuse_session(settings, config.permission_mode())
+            .map_err(CreateError::UnitNotBuilt)?;
+        Ok(crate::units::permissions::session_permission(
+            self.host_policy.as_ref(),
+            settings,
+        ))
+    }
+
     pub(in crate::session_pool) fn build(
         &self,
         req: BuildRequest<'_>,
@@ -202,7 +217,7 @@ impl EngineFactory {
             req.worktree,
         ));
         let settings_snapshot = session_config.settings().clone();
-        let permission = resolve_session_permission(self.host_policy.as_ref(), &settings_snapshot);
+        let permission = self.permission_of(&session_config)?;
 
         let mut builder = self
             .sharing_scripts(Builder::new())

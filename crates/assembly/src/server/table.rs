@@ -233,6 +233,13 @@ mod tests {
             ),
             ("daemon.setHooks", "hooks", cfg!(feature = "hooks")),
             ("session.respondHook", "hooks", cfg!(feature = "hooks")),
+            (
+                "session.setPermissionMode",
+                "permissions",
+                cfg!(feature = "permissions"),
+            ),
+            ("exec.run", "permissions", cfg!(feature = "permissions")),
+            ("exec.cancel", "permissions", cfg!(feature = "permissions")),
         ];
         for (name, unit, compiled) in units {
             let info = methods()

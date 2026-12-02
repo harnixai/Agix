@@ -1,12 +1,6 @@
 //! Phase 1 and the session itself: what the builder was given, and the session it opens.
 
 use super::*;
-use permissions::policy::Policy;
-
-const NO_HOST_TO_ASK: &str = "this session has no host to ask. Allow the call with a \
-                              `permissions.allow` rule in the settings, or choose a \
-                              `permissions.mode`; `bypassPermissions` lets every call through \
-                              and still guards credentials and the managed settings";
 
 impl Builder {
     /// The model, its calls counted once: a routed model is counted by its
@@ -61,14 +55,10 @@ impl Builder {
             telemetry.clone(),
             session_config.model_name().to_string(),
         ));
-        let permission = self.host.permission.take().unwrap_or_else(|| {
-            let policy = Policy::from_settings(&settings.permission_settings(), Vec::new());
-            PermissionSet::of(Arc::new(if self.ext.elicitation.is_some() {
-                policy
-            } else {
-                policy.with_no_one_to_ask(NO_HOST_TO_ASK)
-            }))
-        });
+        let permission = match self.host.permission.take() {
+            Some(permission) => permission,
+            None => unjudged(&settings, session_config.permission_mode())?,
+        };
         let (instruction_files, instruction_provider, claude_md_content) =
             self.instruction_context(&settings);
         let environment = self
@@ -172,6 +162,27 @@ impl Builder {
             }
         }
         Ok(session)
+    }
+}
+
+/// A session the host gave no permission: nothing judges its calls, which
+/// settings that configure permissions cannot stand.
+fn unjudged(
+    settings: &LoadedSettings,
+    mode: base::permission::PermissionMode,
+) -> Result<PermissionSet, EngineError> {
+    let configured = settings.permission_setting_in_force().or_else(|| {
+        (mode != base::permission::PermissionMode::Default).then_some("permissions.mode")
+    });
+    match configured {
+        Some(setting) => Err(EngineError::Internal(format!(
+            "settings configure `{setting}`, but this engine was given no permission \
+             implementation (the `permissions` unit is not built): give the builder one with \
+             `permission`"
+        ))),
+        None => Ok(PermissionSet::without_grants(Arc::new(
+            base::interface::permission::PermitAll::new(None),
+        ))),
     }
 }
 

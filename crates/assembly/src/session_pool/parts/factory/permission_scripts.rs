@@ -287,16 +287,3 @@ pub(in crate::session_pool) fn bind_scripts(
         .collect();
     (None, faults)
 }
-
-/// Which permission a new session gets: a `Policy` over every tier's rules
-/// — its `options.settings` among them — and the host's policy, keeping its
-/// own grants.
-pub(in crate::session_pool) fn resolve_session_permission(
-    host: Option<&Arc<dyn PermissionPolicy>>,
-    settings: &settings::LoadedSettings,
-) -> PermissionSet {
-    PermissionSet::of(Arc::new(
-        permissions::policy::Policy::from_settings(&settings.permission_settings(), Vec::new())
-            .with_host(host.cloned()),
-    ))
-}

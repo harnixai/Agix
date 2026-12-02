@@ -113,7 +113,8 @@ pub struct EmbedConfig {
     /// [`Embedded::serve_stream`] serves: the host's own commands, run in the
     /// engine's sandbox without a model, a permission prompt or a session.
     /// Never on [`Embedded::serve_unix`]'s socket, and no settings file
-    /// turns it on. Off by default.
+    /// turns it on. Off by default; a build without the `permissions` unit
+    /// refuses to start with it on.
     pub host_exec: bool,
     /// The variables of this process that hold the host's own secrets: names,
     /// or prefixes ending in `*` (`HARNIX_CREDENTIAL_*`). No command the
@@ -321,6 +322,10 @@ impl Embedded {
     /// over.
     pub async fn start(config: EmbedConfig) -> Result<Embedded, EmbedError> {
         let startup = crate::units::telemetry::StartupClock::start();
+        if config.host_exec {
+            crate::units::permissions::serves_host_exec()
+                .map_err(|missing| EmbedError::Startup(missing.to_string()))?;
+        }
         let scene = resolve_scene(
             &config.scene,
             &base::paths::StateRoot::new(&config.data_root).scenes_dir(),

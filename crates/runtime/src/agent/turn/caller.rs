@@ -80,15 +80,18 @@ impl Caller {
 /// What one run of a plugin command's calls are held to: a read-only run
 /// writes nothing; a write run writes inside `writes` only, where its
 /// invocation stands in for the question the mode would put. A function the
-/// host called (`by_host`) is held the same way.
-#[derive(Debug, PartialEq, Eq)]
+/// host called (`by_host`) is held the same way. Where the session has no
+/// path guard, its `writes` cover nothing and every path counts as
+/// configuration.
+#[derive(Debug)]
 pub(crate) struct CommandCalls {
     pub command: String,
     pub plugin: String,
     pub read_only: bool,
     /// The globs as the package declares them, for what a refusal says.
     pub declared: Vec<String>,
-    pub writes: permissions::write_scope::WriteScope,
+    pub writes: Arc<dyn base::interface::permission::WriteScope>,
+    paths: Option<Arc<dyn base::interface::permission::PathGuard>>,
     pub grants: Vec<base::permission::PermissionRule>,
     pub by_host: bool,
     /// What a question about one of its calls says it came from; `None`
@@ -100,18 +103,34 @@ pub(crate) struct CommandCalls {
     refused: Refused,
 }
 
-/// Not part of what a run is held to: two runs of the same scope are the
-/// same caller whatever was refused in either.
-#[derive(Debug, Default)]
-struct Refused(std::sync::atomic::AtomicBool);
-
-impl PartialEq for Refused {
-    fn eq(&self, _: &Self) -> bool {
-        true
+/// Two runs held to the same scope are the same caller, whatever was refused
+/// in either; the scope is what `grants` spells out.
+impl PartialEq for CommandCalls {
+    fn eq(&self, other: &Self) -> bool {
+        (
+            &self.command,
+            &self.plugin,
+            self.read_only,
+            &self.declared,
+            &self.grants,
+            self.by_host,
+            &self.asks_as,
+        ) == (
+            &other.command,
+            &other.plugin,
+            other.read_only,
+            &other.declared,
+            &other.grants,
+            other.by_host,
+            &other.asks_as,
+        )
     }
 }
 
-impl Eq for Refused {}
+impl Eq for CommandCalls {}
+
+#[derive(Debug, Default)]
+struct Refused(std::sync::atomic::AtomicBool);
 
 impl CommandCalls {
     /// `asked_from` is the `RunExt` call's `tool_use` id when the model or a
@@ -119,10 +138,26 @@ impl CommandCalls {
     pub(crate) fn new(
         scope: base::interface::tool_dispatch::CommandScope,
         root: &std::path::Path,
+        paths: Option<Arc<dyn base::interface::permission::PathGuard>>,
         by_host: bool,
         asked_from: Option<&str>,
     ) -> Self {
-        let (writes, dropped) = permissions::write_scope::WriteScope::new(&scope.writes, root);
+        let (writes, dropped) = match &paths {
+            Some(paths) => paths.command_writes(&scope.writes, root),
+            None => {
+                if !scope.writes.is_empty() {
+                    tracing::warn!(
+                        command = %scope.command,
+                        "this build has no write-path guard, so the command's `writes` cover \
+                         nothing"
+                    );
+                }
+                (
+                    Arc::new(base::interface::permission::NoWrites) as Arc<_>,
+                    Vec::new(),
+                )
+            }
+        };
         if !dropped.is_empty() {
             tracing::warn!(
                 command = %scope.command,
@@ -147,6 +182,7 @@ impl CommandCalls {
             read_only: scope.read_only,
             declared: scope.writes,
             writes,
+            paths,
             by_host,
             refused: Refused::default(),
         }
@@ -207,11 +243,10 @@ impl CommandCalls {
             return None;
         };
         let cwd = &tool_ctx.cwd;
-        if permissions::write_scope::WriteScope::reaches_configuration(
-            path,
-            cwd,
-            &tool_ctx.config.sandbox.paths,
-        ) {
+        let configuration = self.paths.as_ref().is_none_or(|paths| {
+            paths.reaches_configuration(path, cwd, &tool_ctx.config.sandbox.paths)
+        });
+        if configuration {
             return Some(format!(
                 "{path} is configuration, and configuration paths are never writable by a \
                  plugin {}, whatever its `writes` say; `{}` cannot write it",

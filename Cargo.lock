@@ -120,6 +120,7 @@ dependencies = [
 name = "agix-base"
 version = "0.4.8-2026120101"
 dependencies = [
+ "agix-session-state",
  "anyhow",
  "async-trait",
  "bs58",
