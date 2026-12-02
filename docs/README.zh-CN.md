@@ -96,8 +96,9 @@ DSH 不在本仓库里。怎么装、怎么自己跑这个对比,以及每个任
 - 也可以把引擎嵌进自己的进程:用 builder 建一个 `Agent`,直接用 daemon 的整个会话池,或者用
   `agix::embed`——agixd 的参数进、协议连接出。
 - `release` 构建出 11 MB 的二进制;`release-fast` 体积翻倍,换一点速度和 panic 时展开。
-- 构建档位(`minimal`、`coding`、`full`),按模块开关:MCP、子 Agent、skill、web 工具、
-  结构化输出、`RunCode`、WebSocket、脚本、插件、沙箱、OpenTelemetry。
+- 构建档位(`minimal`、`coding`、`full`),按模块与可选单元开关:MCP、子 Agent、skill、web 工具、
+  结构化输出、`RunCode`、WebSocket、脚本、插件、沙箱、OpenTelemetry,以及遥测、hooks、记忆、权限、
+  编码工具、调度、文件监听、运维 RPC、会话归档。
 - `app.worker_threads`(`--worker-threads` / `AGIX_WORKER_THREADS`);会话上限,超出时回收
   最久未用的,与闲置超时(`app.session_cap`、`app.session_idle_timeout_secs`);一个进程服务多个场景。
 - 发现文件,客户端按场景找 daemon。SIGTERM 正常关闭;崩溃记录;被强杀后清理进程组。
@@ -226,12 +227,12 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 
 | 档 | 装配什么 |
 |---|---|
-| `minimal`(`--no-default-features`) | 只有内核:模型、turn loop、场景、会话、遥测、hooks、文件与 shell 工具 |
-| `coding` | + MCP、子 Agent 与团队、skills、web 工具、structured output、程序化工具调用(`RunCode`) |
+| `minimal`(`--no-default-features`) | 只有内核:模型、turn loop、场景、会话、宿主工具;没有遥测、hooks、记忆、权限,也没有 Bash、Read 等编码工具 |
+| `coding` | + MCP、子 Agent 与团队、skills、web 工具、structured output、程序化工具调用(`RunCode`)、编码工具 |
 | `full`(默认,另带 `scripts`、`plugin-packages` 与 `sandbox`) | + WebSocket 监听 |
 
-`daemon.ping` 报出构建带了哪些模块;属于没编入的模块的方法回 `METHOD_NOT_FOUND`,并
-指明是哪个模块。
+`daemon.ping` 报出构建带了哪些模块与可选单元;属于没编入的模块或单元的方法回 `METHOD_NOT_FOUND`,并
+指明是哪个。单元的清单、依赖与没编入时的行为见 [build_profiles.md](build_profiles.md)。
 
 ### crate 一览
 
@@ -241,11 +242,11 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 | 本机 | `platform` | 执行层契约背后的本机进程、文件系统、网络与 OS 沙箱 |
 | 内核 | `runtime` | turn loop、流式工具执行、`Builder`、`Module` |
 | 内核 | `model` | Anthropic Messages、OpenAI Chat Completions 与 Responses 适配,重试与退避 |
-| 内核 | `tools` | 内建工具(`web`、`structured-output` 两组是 feature) |
+| 内核 | `tools` | 内建工具(`web`、`structured-output`、`coding`、`cron` 几组是 feature) |
 | 内核 | `scene` | 内建场景、`SceneRegistry`、声明式场景 |
 | 内核 | `history` · `session` · `compaction` | transcript 日志、会话状态、上下文压缩 |
-| 内核 | `permissions` · `hooks` · `telemetry` | 规则引擎、生命周期 hooks、遥测与录制 |
-| 内核 | `settings` · `memory` · `prompt-files` · `session-state` | 设置分层与项目信任、文件式记忆、读进提示词的 markdown(`SKILL.md`、`AGENTS.md`、规则)、一个会话的可变状态 |
+| 可选单元 | `permissions` · `hooks` · `telemetry` · `memory` | 规则引擎、生命周期 hooks、遥测与录制、文件式记忆;内核只经 `base` 的契约用它们,由 `assembly` 按 feature 选用 |
+| 内核 | `settings` · `prompt-files` · `session-state` | 设置分层与项目信任、文件式记忆、读进提示词的 markdown(`SKILL.md`、`AGENTS.md`、规则)、一个会话的可变状态 |
 | 内核 | `ptc` | `RunCode`:模型写的程序,在内嵌的 QuickJS 里跑([`ptc.md`](ptc.md)) |
 | 基础库 | `js-lib` | 每个内嵌 QuickJS 都有的全局 `agix`:YAML、glob、路径、JSON Schema([`agix_js.md`](agix_js.md)) |
 | 模块 | `agents` · `team` | `Agent` 工具、agent 类型、团队 |
@@ -261,8 +262,8 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 `agix-<crate 名>`(`agix-base`、`agix-runtime`……),只有门面 `agix` 与 daemon 的 `agixd`
 例外。要依赖或安装的就是这两个;`agix-*` 是它们的实现。
 
-`crates/` 下 26 个 crate,加上 `daemon/`、七个测试成员与 `examples/plugins/rust` 的示例插件,
-工作区共 35 个成员。
+`crates/` 下 26 个 crate,加上 `daemon/`、八个测试成员与 `examples/plugins/rust` 的示例插件,
+工作区共 36 个成员。
 
 ---
 
@@ -409,7 +410,8 @@ let pool = agix::pool::assemble(
 | **程序** | `RunCode`(一段调用本会话工具的 JavaScript 程序,只把返回值交回)、`RunExt`(已装插件回答的一行命令;有插件声明了命令才有) |
 | **编辑 / 元 / 诊断** | `NotebookEdit` · `ToolSearch` · `Ping` `Sleep` |
 
-`tools::register_builtin_tools` 装上其中 21 个自给自足的;其余需要会话状态,由 builder
+`tools::register_builtin_tools` 装上其中 21 个自给自足的;Bash、Read、Write、Edit 等编码工具由
+`tools::register_coding_tools` 在 `coding-tools` 单元下装;其余需要会话状态,由 builder
 或模块注册。延迟加载的工具只报名字,要用时经 `ToolSearch` 取 schema。`code` 场景不提供
 `NotebookEdit`、worktree 两个工具、`Ping`、`Sleep` 和 `PushNotification`;
 `StructuredOutput` 只在宿主给了输出 schema 时才有。场景分有人值守
@@ -608,6 +610,8 @@ JSON-RPC 驱动整个产品——一次对脚本化的模型服务器,一次(`li
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | 引擎怎么拼起来——分层、模块、一轮、会话与场景、历史、执行、并发、磁盘布局 |
 | [settings.md](settings.md) | 设置手册:`settings.json` 的每个键——缺省、作用域、未受信项目怎么处理、改后何时生效;值从哪来、层怎么合 |
+| [upgrading-0.5.md](upgrading-0.5.md) | 从 0.4.x 升级应用:可选单元与它们的 feature、没编入单元的构建怎么表现、最小档 |
+| [build_profiles.md](build_profiles.md) | 构建档位与可选单元:每个单元含什么、依赖什么、没编进来时怎么办 |
 | [upgrading-0.4.md](upgrading-0.4.md) | 从 0.3.x 升级应用:设置改名表、`options.settings`、协议与预算的变化、`EmbedConfig` |
 | [agix-sdk.md](agix-sdk.md) | 把引擎嵌进自己的 Rust 进程:门面 crate、一个池、一轮、事件、宿主工具、关停,以及 `agix::embed` 入口 |
 | [extension_points.md](extension_points.md) | 每个接缝:能换什么、能往哪里贡献、能拦截什么,代价与谁能用 |

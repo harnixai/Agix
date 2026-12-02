@@ -9,7 +9,7 @@
 只依赖 `agix` 一个 crate。同时直接依赖 `assembly`、`runtime` 等会让两套路径并存，feature 合并出意外的档位，不要这样做。`agix` 的导出按主题分模块，每个模块的文档第一句说它是什么、什么时候需要；跑起一个池、一个会话、一轮的最小集合在 `agix::prelude`。
 
 ```toml
-# 缺省：coding + scripts + plugin-packages + sandbox，与 agixd 的缺省相同，只少 WebSocket 监听
+# 缺省：coding + 全部可选单元 + scripts + plugin-packages + sandbox，与 agixd 的缺省相同，只少 WebSocket 监听
 [dependencies]
 agix  = "0.4"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
@@ -22,16 +22,23 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 
 | feature | 含义 |
 |---|---|
-| 缺省 | `coding` + `scripts` + `plugin-packages` + `sandbox` |
-| `coding` | `mcp` `mcp-oauth-jwt` `agents` `skills` `web` `structured-output` `ptc` |
+| 缺省 | `coding` + `scripts` + `plugin-packages` + `sandbox` + 全部可选单元（下面五行） |
+| `coding` | `mcp` `mcp-oauth-jwt` `agents` `skills` `web` `structured-output` `ptc` `coding-tools` |
+| `coding-tools` | Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具；隐含 `permissions` |
+| `permissions` | 权限规则引擎、写路径守卫、plan mode 工具、`exec.*`；`hooks`、`coding-tools`、`mcp`、`agents`、`plugin-packages` 隐含它 |
+| `hooks` | 生命周期 hook；隐含 `permissions` |
+| `telemetry` | 遥测、录制与回放；`otel` 隐含它 |
+| `memory` | 文件式长期记忆；`agents` 隐含它 |
+| `schedule` `watch` `admin-rpc` `history-archive` | 调度器与 cron 工具、文件监听、配置与运维 RPC（`config.*` `project.*` `import.*` `scene.*` `daemon.doctor`）、会话导出导入与搜索 |
+| `log-filter` | `agix::process::log_filter`（`RUST_LOG` 过滤，带 `tracing-subscriber`）；`agix` 与 `agixd` 总是打开它，直接用 `assembly` 的才需要自己选 |
 | `mcp-oauth-jwt` | MCP 的 `oauth.private_key_jwt`（RFC 7523）。rmcp 用 jsonwebtoken 签断言，带进第二套加密库 aws-lc，约 1.7 MB；关掉后依赖图里没有 `aws-lc-rs`，配了 `private_key_jwt` 的 server 连接时报错并点名这个 feature，能力位 `mcp_oauth_jwt` 不报 |
-| `--no-default-features` | minimal：只有内核 |
+| `--no-default-features` | minimal：只有内核（模型、turn loop、场景、会话、宿主工具、`AskUserQuestion`），没有任何可选单元，也没有 Bash、Read 等编码工具；单元与档位见 `build_profiles.md` |
 | `otel` | 另开：把遥测发给 OTLP 收集器 |
 | `rpc-schema` | 不在 `agix` 上：它是 `assembly` 的测试用 feature（生成 `docs/schemas/rpc.schema.json`），发布的 agixd 与嵌入方都不带 |
 
 关掉 `mcp-oauth-jwt`：它在 `coding` 里，所以不用 `coding`，把成员逐个列出来：`default-features = false, features = ["mcp", "agents", "skills", "web", "structured-output", "ptc", "scripts", "plugin-packages", "sandbox"]`。
 
-没有 `ws` 与 `full`：WebSocket 监听是 agixd 的。设置里写了未编入模块的段（如 minimal 下的 `mcp`）启动时警告并忽略；`scripts` 段在没编 `scripts` 时记 error（`ARCHITECTURE.md` §1.2）。`agix::process::identity().modules` 报出这个构建编入了哪些模块。
+没有 `ws` 与 `full`：WebSocket 监听是 agixd 的。设置里写了未编入模块的段（如 minimal 下的 `mcp`）启动时警告并忽略，配了未编入的 `hooks` 或权限规则则启动失败（`build_profiles.md` §1）；`scripts` 段在没编 `scripts` 时记 error（`ARCHITECTURE.md` §1.2）。`agix::process::identity().modules` 报出这个构建编入了哪些模块与单元。
 
 两条路：**会话池**（本指南；agixd 用的就是它，设置分层、provider 路由、历史布局、重建、驱逐、恢复都在）与**单个 Agent**（`agix::modules::Builder` 直接 `build()`，例子在 `crates/runtime/examples/minimal.rs`，以上这些都得自己管）。下游现在都走会话池。
 
@@ -664,7 +671,7 @@ crates.io 上的版本是不带日期的 `x.y.z`，对应第一个 `Agix-v<x.y.z
 
 **不做兼容。** 没有 `#[deprecated]` 的过渡期（`api_surface` 守卫 A8），改名与删除在同一个版本里改掉仓库内的调用方。门面让这件事对下游可见：门面导出的东西被删或改名，升级时就是编译错误；行为变化写在标签消息里。唯一的例外是 §10 的 `agix::embed`：0.x 内只加不改，改动写进 §10 的迁移说明。
 
-升级：把版本号（或子模块、git 标签）挪到新版本，编译，读两个标签之间每条标签消息（门面有变化的发布在消息里单列「嵌入面」）。从 0.3.x 升到 0.4.0 的应用先读 `upgrading-0.4.md`（设置键、协议、选项的对照），Rust 类型与函数的变化在 §10 的迁移说明。
+升级：把版本号（或子模块、git 标签）挪到新版本，编译，读两个标签之间每条标签消息（门面有变化的发布在消息里单列「嵌入面」）。从 0.4.x 升到 0.5.0 的应用读 `upgrading-0.5.md`（单元、`default-features = false` 的变化）。从 0.3.x 升到 0.4.0 的应用先读 `upgrading-0.4.md`（设置键、协议、选项的对照），Rust 类型与函数的变化在 §10 的迁移说明。
 
 门面里没有的东西：到 `harnixai/Agix` 提 issue（标签是项目名加 `enhancement`，标题 `[<项目> <编号>] …`），说明哪段代码要它。门面按需增长，不预先收：进门面的每一条都对应一个下游用法或本指南的一个片段，导出总数钉在 `tests/guards/tests/facade.rs`，加一条删一条都要在提交里写依据。
 
@@ -849,6 +856,17 @@ engine.shutdown().await;
 
 守卫 `tests/guards/tests/embed_surface.rs` 钉着这三个类型的字段、变体和方法签名；这里每条都对应其中的一次变化。
 
+- **0.5.0**（相对 0.4.x；协议版本 5；详见 `upgrading-0.5.md`；设计见 `build_profiles.md`）
+  - **可选单元。** `telemetry`、`hooks`、`memory`、`permissions`、`coding-tools`、`schedule`、`watch`、`admin-rpc`、`history-archive` 是 `agix` 的 feature，缺省全开；`default-features = false` 只剩内核。`log-filter` feature 带 `tracing-subscriber`，`agix::process::log_filter` 随它。`agix` 的 `recordings` 再导出与 `telemetry` 依赖随 `telemetry` 可选；`agix::settings::HookEvent` 现在是 `base::interface::hooks::HookEvent`。
+  - **遥测。** 事件、载荷、`event_kinds!`、`inventory` 搬到 `base::telemetry`，并有契约 `TelemetrySink` 与空实现 `NoTelemetry`（缺省）；`telemetry` crate 再导出事件，脱敏成了对 base 类型的扩展 trait `Redact`，`TelemetryHandle` 实现 `TelemetrySink`。`Builder::telemetry(Arc<dyn TelemetrySink>)` 取代 `Builder::telemetry_handle`；`Agent::telemetry()` 返回 `&Arc<dyn TelemetrySink>`；`TelemetryModel` 挪到 `runtime`；`Agent::perf()` 与 perf 计时删掉。
+  - **hooks。** 契约在 `base::interface::hooks`：`HookEvent`、`HookInput`、`HookVerdict`、`Hooks` / `NoHooks`、`HooksFactory` / `HookSession`，以及 prompt / agent 两种执行器的契约；`hooks` crate 实现它们（`hooks::Factory`、`HookRunner` 经 `Shared` 包成 `Hooks`）。`Builder::hooks_factory` 是新口子，`Builder::hooks` 改收 `Arc<dyn Hooks>`，`Agent::hooks()` 返回 `&Arc<dyn Hooks>`；`Builder::wake_receiver`、`Builder::background_hooks`、`Builder::host_hooks` 删掉（唤醒通道与后台 hook 由工厂建的 runner 持有，宿主 hook 经 `hooks::Factory::with_hosts`）。设置里配了 hooks 而既没给 `Hooks` 也没给工厂时 `build()` 失败。
+  - **记忆。** `base::interface::memory_contracts::DurableStore` 与 `NoMemory`（缺省）；`Builder::memory_store` 收 `Arc<dyn DurableStore>`，`HostContracts` 与 `Agent::memory()` 同类型。抽取落盘在 `memory` crate 的 `save_extracted`。删掉没有调用方的 `ExtractionPolicy` / `NoExtraction` / `DefaultExtraction`。
+  - **权限。** `base::interface::permission` 新增 `PermitAll`（没有规则引擎时的策略，失败关闭）与写路径契约 `PathGuard` / `WriteScope`；`PermissionSet` 标 `#[non_exhaustive]`，多 `paths: Option<Arc<dyn PathGuard>>`，新增 `with_paths`、`wrapping(policy, path_denials)`（包装器用它代替逐字段复制）与 `admits(&Grant)`；`PermissionSet::of` 不带写路径守卫，`permissions::session_set(policy)` 给出带守卫的完整权限集。`Grant` 多 `narrow_only: Option<PathBuf>`（`narrow_only_within`），`GrantError::TooBroad`，`Basis::NoPolicy`；skill 过宽的授权不再由 `skills` 事先滤掉，改由权限引擎拒绝。`SkillExpansion.grants` 由 `Vec<(String, Option<String>)>` 改为 `Vec<Grant>`。`runtime`、`skills`、`agents` 不再依赖 `permissions`。
+  - **直接用 `Builder` 的缺省变了。** 没给 `Builder::permission` 时是 `PermitAll`：会话里有需要护栏的内建工具（`tools::GUARDED_TOOLS`：Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具）而没有策略时 `build()` 失败；设置里配了权限模式、规则或 managed 规则而没给策略时同样失败。只有内核工具的会话不带规则时照常跑在 `PermitAll` 上。
+  - **工具注册。** 编码工具从 `tools::register_builtin_tools` 拆到 `tools::register_coding_tools`（`tools` 的 `coding` feature），plan mode 的工具改为 `tools::register_plan_mode_tools`；`register_worktree_tools(reg)` 不再收 `WorktreeRegistry`，自己建会话的登记，没有编码工具时什么都不注册。`register_builtin_tools` 不再含 Bash、Read 等，自己用 `Builder` 装会话的要补 `register_coding_tools`。没有 `Read` 的会话不再把长结果外置成文件。
+  - **`url_rule`。** `UrlPattern` 与 public suffix 表从 `base` 搬到 `permissions::url_rule`，`base` 只留 `NormalizedUrl`；`mcp` 因此依赖 `permissions`。
+  - **非穷举。** `ResumeOutcome`、`CompactKind`、`BudgetEnforcedAction`、`ToolOutcome`、`PermissionDecisionOutcome`、`Recorded` 标 `#[non_exhaustive]`，对它们穷举匹配的要加兜底分支；`EventPayload` 保持封闭。
+  - **其它。** 删掉永远为空的 `DaemonConfig.permission_rules`。
 - **0.4.9**（相对 0.4.8；协议版本 5；详见 `upgrading-0.4.md`「0.4.9」）
   - **`exec.run` 的 `readable`（#130）。** `HostExec.readable: Vec<PathBuf>`，按字段构造的要补；`base::interface::exec::SandboxPolicy.additional_readable: Vec<PathBuf>`，按字段构造 `SandboxPolicy` 而不用 `..Default::default()` 的要补。
 - **0.4.7**（相对 0.4.6；协议版本 5；详见 `upgrading-0.4.md`「0.4.7」）

@@ -29,10 +29,13 @@ Agix 是一个**库**,不是一个应用。它提供的是"跑一个 agent 会�
            │                runtime::plugin::Plugin;packages 只被 assembly 用,team 只被 agents 用
  内核    runtime ────────── turn loop、提示词组装、工具调度、扩展点调度、Module 接口(K3)
            │
-         hooks · tools · session · compaction ──────── K2
+         tools · session · compaction ──────── K2
            │
-         model · scene · history · telemetry · permissions · ptc ·
-         settings · memory · prompt-files · session-state ──────── K1
+         model · scene · history · ptc ·
+         settings · prompt-files · session-state ──────── K1
+           │
+ 可选单元 telemetry · hooks · memory · permissions ── 内核的可选服务,只被 assembly 选用
+           │                (assembly/src/units/ 是它们唯一的装配点)
            │
  本机    platform ───────── 执行层的本机实现(进程、文件、网络、OS 沙箱)、崩溃钩子、进程身份
            │
@@ -45,9 +48,16 @@ Agix 是一个**库**,不是一个应用。它提供的是"跑一个 agent 会�
 - 守卫读 `cargo metadata`,不读 `Cargo.toml` 文本:target 段、build 依赖、optional 依赖都在内;
   每个工作区成员在 `CRATES` 一张表里有一个级别,没登记的 crate 过不了。第一方的 normal / build
   边只能向下指,dev 边不限。
-- 内核分三级,同级之间不互相依赖:**K1**(`model`、`history`、`telemetry`、`scene`、
-  `permissions`、`ptc`、`settings`、`memory`、`prompt-files`、`session-state`)只需要契约与本机层,**K2**(`hooks`、`tools`、`session`、`compaction`)
-  建在 K1 上,**K3**(`runtime`)建在两者之上。内核 crate **不依赖任何模块 crate**。
+- 内核分三级,同级之间不互相依赖:**K1**(`model`、`history`、`scene`、`ptc`、`settings`、
+  `prompt-files`、`session-state`)只需要契约与本机层,**K2**(`tools`、`session`、`compaction`)
+  建在 K1 上,**K3**(`runtime`)建在两者之上。内核 crate **不依赖任何模块 crate,也不依赖可选单元 crate**。
+- 四个可选单元 crate(`telemetry`、`hooks`、`memory`、`permissions`)是内核的可选服务:`runtime`
+  只依赖 `base` 里的契约——`base::telemetry::TelemetrySink`、`base::interface::hooks::Hooks` /
+  `HooksFactory`、`base::interface::memory_contracts::DurableStore`、`base::interface::permission::
+  {PermissionPolicy, PermitAll, PathGuard}`——单元 crate 实现它们,只有 `assembly/src/units/` 按 feature
+  选真实现或空实现(`NoTelemetry`、`NoHooks`、`NoMemory`、`PermitAll`)。守卫保证三件事:内核与模块
+  不依赖单元 crate;一个单元 crate 只经它自己的 feature 链接进来(`an_optional_unit_is_linked_only_through_its_feature`);
+  轮次循环(`runtime/src/agent/turn/`)里没有单元的 `cfg`。设计与单元清单见 `build_profiles.md`。
 - 级别不对的依赖只能登记在 `NOT_YET` 里,写明什么能去掉它;名单带陈旧检查,边没了条目就得删。
 - 模块依赖契约与内核;模块之间的依赖只经 `Module::requires`(硬依赖)与 `Module::after`(软顺序)声明,
   现有三个模块只用了 `after`。
@@ -79,7 +89,7 @@ RPC 服务和会话池在同一个 crate 里是体积上的取舍:两者共用�
 tokio、rmcp),分在两个 crate 时各编一份,release 的 `agixd` 因此大约 2.8 MB。
 
 **`core` 不依赖工作区里的任何别的 crate。** 它定义 trait、共享数据类型与纯判定(生产代码的行数有
-棘轮,`tests/guards/ratchet/base.txt`,现值 21958 行:变少时用 `AGIX_UPDATE_RATCHET=1` 压下去;要上调就在同一个
+棘轮,`tests/guards/ratchet/base.txt`,现值 23399 行:变少时用 `AGIX_UPDATE_RATCHET=1` 压下去;要上调就在同一个
 提交里改这个文件,并在提交说明里写清为什么这些代码只能放在 `core`),并带着每个 crate 都要用的 fs、clock、path、text 小工具(`write_atomic`、`now_rfc3339`、
 `resolve_physically`、`truncate_chars` 等);别的 crate 实现它的 trait。
 这条约束是整个扩展面成立的前提:一个宿主要替换某个子系统时,面对的是 `core` 里的
@@ -112,11 +122,12 @@ feature 下(`assembly` / `daemon` 的同名 feature 转发过去)。
 | `platform` | 本机 | 执行层四个契约的本机实现(`LocalProcess`、`LocalFileSystem`、`LocalNetwork`、`PlatformSandbox`)与 `local_providers*`;进程组台账与孤儿收尾、崩溃钩子、进程身份 |
 | `runtime` | 内核 | 轮次循环、流式解析、工具调度、`Module` / `SessionContext` |
 | `model` | 内核 | 模型协议适配(Anthropic Messages / OpenAI Chat Completions),重试与退避;provider 路由(`routing`:沿 `model.order` 回退、冷却、配额记账、每次调用计一次量),runtime 经 `base::provider::TaskRouting` 用它 |
-| `tools` | 内核 | 内建工具;`web`、`structured-output` 两组是 feature |
+| `tools` | 内核 | 内建工具;`web`、`structured-output`、`coding`(Bash、Read、Write、Edit 等,`register_coding_tools`)、`cron` 几组是 feature |
 | `scene` | 内核 | 内建场景、`SceneRegistry`、声明式场景(§3.7) |
-| `history` / `session` / `compaction` / `telemetry` / `hooks` / `permissions` | 内核 | 日志、会话状态、上下文压缩、遥测与录制回放、hooks、权限 |
+| `history` / `session` / `compaction` | 内核 | 日志、会话状态、上下文压缩 |
+| `telemetry` / `hooks` / `permissions` | 可选单元 | 遥测与录制回放、hooks、权限(规则引擎、写路径守卫、plan mode 工具、`url_rule`);内核经 `base` 的契约用它们,没编进来时是空实现 |
 | `settings` | 内核 | `Settings` 与设置文件模型:分层加载与合并、键表(`keys`:作用域、信任、启动时读、可写层)与逐键闸门(`tier_gate`)、项目信任(`trust`)、内存覆盖与会话层(`overlay`、`SessionConfig`)、托管设置(`managed`)、溯源(`explain`)、改名键对照(`renamed`)、schema 生成、外部配置导入 |
-| `memory` | 内核 | 文件式长期记忆:存储、密钥扫描、提示词片段、LLM 选取 |
+| `memory` | 可选单元 | 文件式长期记忆:存储、密钥扫描、抽取落盘(`save_extracted`)、提示词片段、LLM 选取;实现 `base` 的 `DurableStore` |
 | `prompt-files` | 内核 | 引擎读的 markdown 指令文件:`SKILL.md` frontmatter、全局层与自工作目录向上到 git 根收集的 `AGENTS.md`、输出风格、指令文件与 `.agix/rules/` 规则目录 |
 | `session-state` | 内核 | 一个会话的可变状态(权限模式、todo、任务表、通知、读缓存、目标、记账),`base::context::Session` 的唯一实现;工具与权限策略经 `Arc<dyn Session>` 看到它,runtime 与会话池持具体类型 |
 | `team` | 模块 | 团队协调器(`Coordinator`)、邮箱与 `TeamTool`;`agents` 的团队工具驱动它 |
@@ -179,25 +190,29 @@ fork 型 skill 要 agents 提供的 delegator。委派出去的子会话用父�
 | `Builder::exec(ExecProviders)` | `exec.process` / `filesystem` / `network` / `sandbox` | 工具调用、引擎的 git 与 `pdftotext`、warmup 的预连接、command hook 的进程都落在它上面(HTTP hook 的出口:宿主给了 `exec` 就用它的 `network`,否则是不带模型出口策略的本机网络,因为 hook 是运维写的配置,常打 `localhost`);与 `Builder::process_groups` 互斥,同设时 `build()` 报错——要记进程组就把台账带在传入的 provider 里(`platform::local_providers_with_ledger`) |
 | `Builder::token_counter(..)` | `token.count` | 压缩触发的那个数、请求开销与 `inspectContext` 的逐块计数、`compact_now` 的目标大小,同一口径 |
 | `Builder::prompt_assembler(..)` | `prompt.assembler` | 缺省 `runtime::prompt_assembly::MergedSystemPrompt`(包着引擎自己的 `DefaultAssembler`);契约 `PromptAssembler` 与请求、块类型在 `base` |
+| `Builder::telemetry(..)` | `base::telemetry::TelemetrySink` | 缺省 `NoTelemetry`;assembly 在 `telemetry` 单元里装 `TelemetryHandle`;子会话经 `HostContracts` 沿用 |
+| `Builder::hooks(..)` / `Builder::hooks_factory(..)` | `base::interface::hooks::Hooks` / `HooksFactory` | 父会话给了 `Hooks` 就共用,否则由工厂建,否则 `NoHooks`;设置里配了 hooks 而没有实现时 `build()` 失败,护栏不悄悄消失 |
+| `Builder::memory_store(..)` | `base::interface::memory_contracts::DurableStore` | 缺省 `NoMemory`;assembly 在 `memory` 单元里按会话设置装 `MemoryStore::for_paths` |
+| `Builder::permission(..)` | `PermissionSet`(`PermissionPolicy` 加写路径守卫 `PathGuard`) | 缺省 `PermitAll`:设置里配了模式、规则或 managed 规则而没有注入策略时 `build()` 失败;会话里有需要护栏的内建工具(`tools::GUARDED_TOOLS`)而没有策略时 `build()` 同样失败;完整权限集用 `permissions::session_set` 构造 |
 | `Builder::rule_provider(..)` | `rules.source` | 缺省 `prompt_files::rule_tiers`(全局、场景、项目三层,后来居上);每次组装提示词时取一次 |
 
 ### 1.2 档位
 
-`daemon` 的 feature 按档位组织,脚本载体(`scripts`)、包方案(`plugin-packages`)与
-`Bash` 的进程沙箱(`sandbox`)另选:
+`daemon` 的 feature 按档位与单元组织,逐个单元的内容、依赖与未编入时的行为见 `build_profiles.md`:
 
-| 档 | 装配的模块 |
+| 档 | 装配的内容 |
 |---|---|
-| `minimal`(`--no-default-features`) | 只有内核:模型、turn loop、场景、会话、遥测、hooks、文件与 shell 工具 |
-| `coding` | + mcp(含 `mcp-oauth-jwt`:`oauth.private_key_jwt`,带进 aws-lc;可单独关掉,见 `agix-sdk.md` §1)、agents、skills、web 工具、structured-output、ptc(`RunCode`) |
+| 最小(`--no-default-features`) | 只有内核:模型、turn loop、场景、会话、宿主工具、`AskUserQuestion`;没有遥测、hooks、记忆、权限、编码工具(Bash、Read 等),也没有 schedule、watch、admin-rpc、history-archive |
+| `coding` | + mcp(含 `mcp-oauth-jwt`:`oauth.private_key_jwt`,带进 aws-lc;可单独关掉,见 `agix-sdk.md` §1)、agents、skills、web 工具、structured-output、ptc(`RunCode`)、`coding-tools` |
 | `full` | + WebSocket 监听 |
 
-默认 `full + scripts + plugin-packages + sandbox`。`daemon.ping` / `daemon.status` 的 `modules`
-列出编入的模块;属于未编入模块的方法返回 `METHOD_NOT_FOUND`,`data.module` 指明模块;
-配置了未编入模块的设置段(如 minimal 下的 `mcp`)启动时警告并忽略;没编入
-`scripts` 时出现 `scripts` 段记 error,会话同样照常起来、不带脚本。两者都不阻止启动,
-级别不同是因为缺了 MCP 服务器或团队工具,模型和宿主看得见(工具不在);脚本没生效却
-只是输出悄悄变了样,作者会先去 JavaScript 里找 bug。
+缺省 `full` + 全部可选单元 + `scripts` + `plugin-packages` + `sandbox`。`daemon.ping` / `daemon.status` 的 `modules`
+列出编入的模块与单元;属于未编入模块或单元的方法返回 `METHOD_NOT_FOUND`,`data.module` 指明名字。
+设置段的处理分两类:**护栏失败关闭**——配了 `hooks`、权限的模式与规则、managed 规则而对应单元未编入,
+启动失败;其余(`telemetry`、`memory`、`schedule`,以及 minimal 下的 `mcp`)启动时警告并忽略,例外是遥测的
+`replay` / `rerun` 回放,悄悄忽略会变成真实计费的模型调用,所以同样拒绝。没编入
+`scripts` 时出现 `scripts` 段记 error,会话同样照常起来、不带脚本。这几种级别不同是因为缺了 MCP 服务器或团队工具,
+模型和宿主看得见(工具不在);脚本没生效却只是输出悄悄变了样,作者会先去 JavaScript 里找 bug;护栏被忽略则谁也看不见。
 
 ### 1.3 失败策略
 
@@ -733,7 +748,7 @@ recorder 只有录制的落盘(`dir` 建会话时冻结成绝对路径,`session.
 | `McpHub`(`parts/mcp_hub/`) | 按 `(project, scene)` 缓存的连接、登录状态、准入策略;没编进 MCP 时是桩 | 缓存的表锁只在找、加、删槽时持有;连接在槽自己的更新锁下 |
 | `SessionDirectory`(`parts/directory.rs`) | 读会话日志里的事实(`Meta`、计数、是否结束)、服务过的项目 | `served`(std,叶子) |
 | `EngineFactory`(`parts/factory/`) | 内置工具、宿主权限、Rust 插件、customizer、权限提示时限,以及宿主连接登记处 `HostConnections`(`parts/hosts.rs`,§3.5);按 `BuildRequest` 建 Agent,不插表 | `HostConnections` 的表(std,叶子) |
-| `Scheduler`(`parts/scheduler.rs`) | 定时任务表;到期的任务交给门面实现的 `TurnLauncher` | 无 |
+| `Scheduler`(`parts/scheduler/`) | 定时任务表;到期的任务交给门面实现的 `TurnLauncher` | 无 |
 | `DaemonEvents`(`parts/events.rs`) | `daemon.subscribeEvents` 的广播和池级遥测 | 无 |
 
 插件子系统 `PluginSubsystem` 以 `Arc` 共享,`BindingCache` 读它的贡献来建绑定。
@@ -959,7 +974,7 @@ worktree 由 `Agent` 工具建、由它收尾(`tools::worktree::WorktreeHandle::
 路径会删:回退只报告 worktree 已被删掉的文件(`WorktreeRemoved`),会话结束与 daemon 退出不碰
 它,也没有别的路径清理;同名再起会因目录已在被拒。
 
-agent 类 hook 的子 Agent 由根会话的 delegator 起,子会话共用根会话的 `HookRunner`。它在 payload
+agent 类 hook 的子 Agent 由根会话的 delegator 起,子会话共用根会话的 `Hooks`(hooks 单元里是同一个 `HookRunner`)。它在 payload
 的 `cwd` 里干活,前提是那是项目根或 `<项目根>/` 下 worktree 目录(会话的与缺省 `.wkts`)里直属的一个目录,否则仍在根会话的
 工作目录(`runtime::hook_executors::DelegatorHookExecutor`)——所以判 worktree 子 Agent 的调用时,
 它读的是那个 worktree。

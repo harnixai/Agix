@@ -133,9 +133,11 @@ record of this run — versions, environment and every round:
   in, protocol connections out.
 - `release` builds an 11 MB binary; `release-fast` trades twice the size for
   a little speed and unwinding on panic.
-- Build tiers (`minimal`, `coding`, `full`) and per-module features: MCP,
+- Build tiers (`minimal`, `coding`, `full`) and per-module and per-unit features: MCP,
   sub-agents, skills, web tools, structured output, `RunCode`, WebSocket,
-  scripts, plugins, the sandbox, OpenTelemetry.
+  scripts, plugins, the sandbox, OpenTelemetry, and the optional units
+  (telemetry, hooks, memory, permissions, coding tools, scheduling, file
+  watching, admin RPC, session archive).
 - `app.worker_threads` (`--worker-threads` / `AGIX_WORKER_THREADS`); session cap
   with least-recently-used eviction and idle timeout (`app.session_cap`,
   `app.session_idle_timeout_secs`); several scenes per process.
@@ -310,12 +312,13 @@ WebAssembly runtime; a host that wants one builds it on the Rust interfaces.
 
 | tier | what it assembles |
 |---|---|
-| `minimal` (`--no-default-features`) | the kernel only: models, the turn loop, scenes, sessions, telemetry, hooks, file and shell tools |
-| `coding` | + MCP, sub-agents and teams, skills, the web tools, structured output, programmatic tool calling (`RunCode`) |
+| `minimal` (`--no-default-features`) | the kernel only: models, the turn loop, scenes, sessions, host tools; no telemetry, hooks, memory or permissions, and no Bash, Read and the other coding tools |
+| `coding` | + MCP, sub-agents and teams, skills, the web tools, structured output, programmatic tool calling (`RunCode`), the coding tools |
 | `full` (default, with `scripts`, `plugin-packages` and `sandbox`) | + the WebSocket listener |
 
-`daemon.ping` reports the modules a build carries; a method belonging to one it
-does not carry answers `METHOD_NOT_FOUND` naming the module.
+`daemon.ping` reports the modules and optional units a build carries; a method belonging to one it
+does not carry answers `METHOD_NOT_FOUND` naming it. The units, their dependencies and what happens
+without each are in [`docs/build_profiles.md`](docs/build_profiles.md) (Chinese).
 
 ### Crate map
 
@@ -325,11 +328,11 @@ does not carry answers `METHOD_NOT_FOUND` naming the module.
 | machine | `platform` | the local process, filesystem, network and OS sandbox behind the execution contracts |
 | kernel | `runtime` | turn loop, streaming tool executor, `Builder`, `Module` |
 | kernel | `model` | Anthropic Messages, OpenAI Chat Completions and Responses adapters, retry and backoff |
-| kernel | `tools` | built-in tools (`web` and `structured-output` are features) |
+| kernel | `tools` | built-in tools (`web`, `structured-output`, `coding` and `cron` are features) |
 | kernel | `scene` | built-in scenes, `SceneRegistry`, declarative scenes |
 | kernel | `history` · `session` · `compaction` | transcript log, session state, context compaction |
-| kernel | `permissions` · `hooks` · `telemetry` | rule engine, lifecycle hooks, telemetry and the recorder |
-| kernel | `settings` · `memory` · `prompt-files` · `session-state` | settings tiers and project trust, file-based memory, the markdown files read into the prompt (`SKILL.md`, `AGENTS.md`, rules), one session's mutable state |
+| optional unit | `permissions` · `hooks` · `telemetry` · `memory` | rule engine, lifecycle hooks, telemetry and the recorder, file-based memory; the kernel uses them only through contracts in `base`, and `assembly` selects them by feature |
+| kernel | `settings` · `prompt-files` · `session-state` | settings tiers and project trust, the markdown files read into the prompt (`SKILL.md`, `AGENTS.md`, rules), one session's mutable state |
 | kernel | `ptc` | `RunCode`: the model's programs, run in an embedded QuickJS ([`docs/ptc.md`](docs/ptc.md)) |
 | library | `js-lib` | the `agix` global every embedded QuickJS gets: YAML, glob, paths, JSON Schema ([`docs/agix_js.md`](docs/agix_js.md)) |
 | module | `agents` · `team` | the `Agent` tool, agent types, teams |
@@ -347,8 +350,8 @@ The names above are crate names, the ones code `use`s. As packages — for
 two are what you depend on or install; the `agix-*` crates are their
 implementation.
 
-26 crates under `crates/`, plus `daemon/`, the seven test members and the
-example plugin in `examples/plugins/rust` — 35 workspace members in total.
+26 crates under `crates/`, plus `daemon/`, the eight test members and the
+example plugin in `examples/plugins/rust` — 36 workspace members in total.
 
 ---
 
@@ -510,8 +513,9 @@ sight. It is the one Rust surface 0.x keeps stable ([`docs/agix-sdk.md`](docs/ag
 | **Programs** | `RunCode` (a JavaScript program that calls the session's tools; only its return value comes back), `RunExt` (a command line an installed plugin answers; present when one declares a command) |
 | **Editor / Meta / Diagnostics** | `NotebookEdit` · `ToolSearch` · `Ping` `Sleep` |
 
-`tools::register_builtin_tools` installs the 21 self-contained ones; the rest
-need per-session state and are registered by the builder or by a module.
+`tools::register_builtin_tools` installs the 21 self-contained ones; Bash, Read,
+Write, Edit and the other coding tools come from `tools::register_coding_tools`
+under the `coding-tools` unit; the rest need per-session state and are registered by the builder or by a module.
 Deferred tools are advertised by name and fetched with `ToolSearch` when needed.
 The `code` scene leaves out `NotebookEdit`, the worktree tools, `Ping`, `Sleep`
 and `PushNotification`; `StructuredOutput` is there only
@@ -761,6 +765,8 @@ recording proxy. How each layer works and how to run it:
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how the engine is put together — layers, modules, the turn, sessions and scenes, history, execution, concurrency, disk layout |
 | [docs/settings.md](docs/settings.md) | the settings reference (Chinese): every `settings.json` key with its default, scope, project-trust rule and when a change applies; where values come from and how layers combine |
+| [docs/upgrading-0.5.md](docs/upgrading-0.5.md) | upgrading an application from 0.4.x: the optional units and their features, what a build without a unit does, the minimal tier |
+| [docs/build_profiles.md](docs/build_profiles.md) | build tiers and the optional units (Chinese): what each unit holds, depends on, and does when not compiled in |
 | [docs/upgrading-0.4.md](docs/upgrading-0.4.md) | upgrading an application from 0.3.x: the settings renames, `options.settings`, the protocol and budget changes, `EmbedConfig` |
 | [docs/agix-sdk.md](docs/agix-sdk.md) | embedding the engine in your own Rust process: the facade crate, one pool, one turn, events, host tools, shutdown, and the `agix::embed` entry |
 | [docs/extension_points.md](docs/extension_points.md) | every seam: what you can replace, contribute to or intercept, what it costs, who may |

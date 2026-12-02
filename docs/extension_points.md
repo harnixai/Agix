@@ -917,8 +917,8 @@ let agent = Builder::new()./* … */.history_store(store).environment(env).build
 从那里起、按墙上时钟走的 `ShiftedEnvironment`;回放时不给也从录像开录的时刻起(见
 daemon_rpc_protocol.md 的 `session.create`)。
 
-builder 自己不造记忆 store:没给 `Builder::memory_store` 的会话没有长期记忆
-(`NoMemory`);经 assembly 建的会话由 `memory` 单元装上 `MemoryStore`。
+builder 自己不造记忆 store:没给 `Builder::memory_store`(契约是 `base::interface::memory_contracts::DurableStore`)的会话没有长期记忆
+(`NoMemory`);经 assembly 建的会话由 `memory` 单元装上 `MemoryStore`(`build_profiles.md`)。
 
 ### skill 从哪来 — `skill.source`
 
@@ -1258,6 +1258,9 @@ let store = Arc::new(ObservedHistoryStore::new(inner, vec![my_observer]));
 
 协议本身——配置格式、四种后端、退出码、超时、`if` / `once`、payload 字段、回答能做什么、
 每个事件何时触发——在 [`hooks.md`](hooks.md),那里的事件表由 `hooks::catalog` 生成。
+
+hooks 是可选单元:内核只经 `base::interface::hooks` 的 `Hooks` / `HooksFactory` 触发 hook,实现在 `hooks` crate,
+没编进来时是 `NoHooks`,设置里配了 hooks 则 `build()` 失败(`build_profiles.md`)。`Builder::hooks_factory` 与 `Builder::hooks` 是注入口。
 
 ### 宿主连接的 hook — `hooks.host`
 

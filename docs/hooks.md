@@ -5,6 +5,8 @@ hook 是写在设置里的外部回调:引擎走到一个具名时刻(调工具�
 把模型送回去接着干。一个会话里一共有二十九个这样的时刻,`HookEvent` 的每个变体是一个;
 后端有四种:跑一条 shell 命令、问一次模型、POST 一个 URL、起一个子 Agent。
 
+hooks 是可选单元(feature `hooks`):没编进来的构建里配了 `hooks` 会启动失败,而不是悄悄忽略;见 [`build_profiles.md`](build_profiles.md)。
+
 在扩展面里的位置见 [`extension_points.md`](extension_points.md) 的 `hooks` 一节;
 嵌入方用 Rust 拦同样的东西,用的是那里的 `tool.around`、`prompt.submit` 等扩展点。
 

@@ -9,7 +9,7 @@
 1. **主循环里没有 `#[cfg]`。** `runtime` 只依赖 `base` 里的契约（trait 与它用到的数据类型）；
    每个可选单元在 `base` 里有一份契约和一个什么都不做的实现，装配层按 feature 选真实现或空实现。
    主循环的每一步照常调用，单元没编进来时调到的是空实现：hook 不执行、不召回记忆、不记遥测、
-   权限直接放行。已有的先例是 `LateDelegator`、MCP 的 `live.rs` / `off.rs` 与 `Builder` 的注入口。
+   权限交给失败关闭的 `PermitAll`（§2）。已有的先例是 `LateDelegator`、MCP 的 `live.rs` / `off.rs` 与 `Builder` 的注入口。
 2. **feature 只在装配层与外壳里出现。** `assembly`、`agix`、`daemon` 声明并转发；内核 crate 只有
    工具分组这一类 feature（`tools` 的 `web`、`structured-output`、`coding`），由 `assembly` 转发。
    可选单元的实现 crate 只被 `assembly` 以 `dep:<crate>` 选用，内核 crate 不依赖它们
@@ -30,15 +30,18 @@
 
 | 单元（feature） | 包含 | 属于它的 RPC | 没编进来时 |
 |---|---|---|---|
-| `telemetry` | 遥测事件、会话录制与回放、perf 采集 | `session.calls` / `call` / `callBlob` / `rerunCall` | 遥测段 warn 并忽略；不录制 |
+| `telemetry` | 遥测事件、会话录制与回放、启动计时 | `session.calls` / `call` / `callBlob` / `rerunCall` | 遥测段、录制模式 `record` 都 warn 并忽略；`replay` / `rerun` 在设置里启动失败、在 `session.create` 里 `INVALID_PARAMS`（`data` 带 `module` 与 `field`）——忽略回放会把确定的重放变成真实计费的模型调用 |
 | `hooks` | hook 配置、匹配、四种执行器、`FileChanged` 监听、宿主连接登记的 hook | `daemon.setHooks`、`session.respondHook` | 任何一层配了 `hooks` → 启动失败 |
 | `memory` | 文件式长期记忆：召回、抽取、提示词片段、团队记忆 | — | `memory` 段 warn 并忽略 |
-| `permissions` | 规则引擎（allow / ask / deny、权限模式、managed 规则）与 plan mode（它的只读约束由规则引擎执行，`EnterPlanMode` / `ExitPlanMode` 随它注册） | `session.setPermissionMode` | 没有权限层：工具调用一律放行，宿主工具仍由宿主答复；配了权限规则或 managed 规则 → 启动失败；`session.create` 指定权限模式 → `INVALID_PARAMS` |
-| `coding-tools` | Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具，以及它们的安全原语（shell 解析、写路径保护） | — | 场景里点名这些工具的不注册（与未注册的工具名同样处理） |
+| `permissions` | 规则引擎（allow / ask / deny、权限模式、managed 规则）、写路径守卫与 plan mode（它的只读约束由规则引擎执行，`EnterPlanMode` / `ExitPlanMode` 随它注册） | `session.setPermissionMode`、`exec.*` | 没有权限层，内核用 `base` 的 `PermitAll`：PreToolUse hook 的拦截、工具自己的拒绝、找不到的工具、读不懂的委派规则、任何写法的凭据路径一律拒绝；宿主策略的 deny 照旧；宿主工具声明 `ask` 的，有人值守时照常询问、无人值守时拒绝（改声明 `allow` 或编入 `permissions`）；其余放行。需要护栏的内建工具（`tools::GUARDED_TOOLS`）没有策略时不能注册，`build()` 失败。配了权限规则、模式或 managed 规则 → 启动失败；`session.create` 指定权限模式 → `INVALID_PARAMS`；`EmbedConfig.host_exec` → 启动失败 |
+| `coding-tools` | Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具，以及它们的安全原语（shell 解析、读写判定与凭据排除） | — | 场景里点名这些工具的不注册（与未注册的工具名同样处理）；没有 Read 时长结果不外置成文件，交给单条预算截断 |
 | `schedule` | 池级调度器、cron 工具 | `schedule.*` | `scheduled_tasks` 不加载，warn |
 | `watch` | 设置与 skill 的文件监听（`WatchHub`、配置监听） | — | 磁盘上的改动不自动生效，`config.reload` 等显式重读照常 |
 | `admin-rpc` | 运维与配置面：配置读写与溯源、项目信任、外部配置导入（含启动时的探测）、场景注册、`daemon.doctor` | `config.*`、`project.*`、`import.*`、`scene.*`、`daemon.doctor` | 方法 `METHOD_NOT_FOUND`；启动时不探测导入 |
 | `history-archive` | 会话导出、导入与搜索 | `session.export` / `import` / `search` | 方法 `METHOD_NOT_FOUND` |
+
+协议上的能力位跟着单元走：`assembly::discovery::UNIT_CAPABILITIES` 把能力位对应到模块名，没编进来的单元不报它的能力位
+（如没有 `hooks` 就没有 `host_hooks`，没有 `telemetry` 就没有 `session_calls`）。
 
 已有的模块与开关不变：`mcp`、`mcp-oauth-jwt`、`agents`、`skills`、`scripts`、`plugin-packages`、
 `sandbox`、`web`、`structured-output`、`ptc`、`otel`、`ws`。
@@ -51,12 +54,13 @@
 
 | feature | 依赖 |
 |---|---|
-| `coding-tools` | `permissions`（写路径保护与 shell 解析是它们自己的护栏） |
+| `coding-tools` | `permissions`（写路径守卫、凭据排除是它们自己的护栏） |
 | `hooks` | `permissions`（hook 的 `if: "Bash(...)"` 与"项目提供的程序"的判断要与 deny 规则一样读命令） |
-| `mcp`、`agents`、`plugin-packages` | `permissions`（mcp 的 URL 规则在 `permissions::url_rule`；委派与插件命令的规则要由规则引擎执行） |
-| `exec.*`（`EmbedConfig.host_exec`） | `permissions`、`sandbox`；没有时 `EmbedConfig.host_exec = true` 启动失败 |
-| `agents` | `memory`（团队记忆） |
-| `otel`、`telemetry` 的 RPC | `telemetry` |
+| `agents` | `permissions`（委派规则由规则引擎执行）、`memory`（团队记忆） |
+| `mcp` | `permissions`（URL 规则在 `permissions::url_rule`） |
+| `plugin-packages` | `permissions`（插件命令的规则与写路径由规则引擎执行） |
+| `otel` | `telemetry` |
+| `exec.*`（`EmbedConfig.host_exec`） | `permissions`、`sandbox`；缺一时 `EmbedConfig.host_exec = true` 启动失败 |
 | `history-archive` 的导入导出里的录像 | `telemetry` 没编进来时不导出录像 |
 
 ## 4. 档位
@@ -66,5 +70,9 @@
 | 缺省 | `default` | `default` | 全部单元 + `coding` + 脚本、包、沙箱 |
 | 最小（`embed-min`） | `default-features = false` | `--no-default-features` | 只有内核：宿主工具、`AskUserQuestion`、会话的建跑恢复 |
 
-CI 完整测试缺省与最小两档，并逐个关掉单元做 `cargo check`；最小档另有一条经 `embed` 的冒烟用例，
-`tests/guards` 断言它的依赖图里没有 `notify`、`zip`、`globset`、`ignore`、`similar`。
+CI 完整测试缺省与最小两档，并逐个关掉单元做 `cargo check`。最小档有一个冒烟用例 crate `tests/embed-min`，
+经 `embed` 入口跑一轮会话；工作区构建会统一 feature，所以它要单独跑：`EMBED_MIN_ALONE=1 cargo test -p embed-min`
+（不设这个变量时只做到 `daemon.ping` 为止，免得在统一了 feature 的工作区构建里误报）。
+`tests/guards` 断言最小档的依赖图里没有 `notify`、`zip`、`ignore`、`similar` 与四个单元 crate（`telemetry`、
+`hooks`、`memory`、`permissions`）。两样允许留在最小档：`globset`，`settings` 用它匹配 `app.trusted_projects`；
+`tracing-subscriber`，`agixd` 用它装日志订阅器，`agix` 总是打开 `log-filter`。

@@ -832,15 +832,20 @@ tab 不能拖住 turn,也不能拖住其他正在看的 tab。被取消的一方
   "modules": ["mcp", "agents", "skills", "scripts", "plugin-packages"] }
 ```
 
-`modules` 列出这个构建编入的模块,按装配顺序:`mcp`、`agents`、`skills`,以及载体与包
-方案(`scripts`、`plugin-packages`)。上面是默认构建的;少编一个模块的构建就不列它,只含
-内核的构建(`minimal` 档)为空。
-属于某个模块的方法在没编入它的构建里返回 `METHOD_NOT_FOUND`,`error.data` 为
-`{"module": "<id>"}`;目前这样的方法是 `mcp.*`(模块 `mcp`)与 `session.startAgent`(模块
-`agents`)。`plugin.*` 在没有包方案
-时仍返回 `PLUGINS_DISABLED`。
+`modules` 列出这个构建编入的模块与可选单元,先是模块——`mcp`、`agents`、`skills`、`scripts`、
+`plugin-packages`——再是单元:`schedule`、`watch`、`admin-rpc`、`history-archive`、`coding-tools`、
+`telemetry`、`hooks`、`permissions`、`memory`。上面的例子只列了模块;少编一个的构建就不列它,只含
+内核的构建(`--no-default-features`)为空。
+属于某个模块或单元的方法在没编入它的构建里返回 `METHOD_NOT_FOUND`,`error.data` 为
+`{"module": "<id>"}`;例如 `mcp.*`(`mcp`)、`session.startAgent`(`agents`)、`schedule.*`(`schedule`)、
+`config.*` / `project.*` / `import.*` / `scene.*` / `daemon.doctor`(`admin-rpc`)、`session.export` / `import` / `search`
+(`history-archive`)、`session.calls` / `call` / `callBlob` / `rerunCall`(`telemetry`)、`daemon.setHooks` /
+`session.respondHook`(`hooks`)、`session.setPermissionMode` 与 `exec.*`(`permissions`)。单元与方法的完整
+对应见 [`build_profiles.md`](build_profiles.md) §2。`plugin.*` 在没有包方案时仍返回 `PLUGINS_DISABLED`。
 
 `capabilities` 列出协议版本之外、可以单独检查的能力。只会增加;客户端忽略不认识的项。
+
+与某个模块或单元绑定的能力位(如 `host_hooks` 属于 `hooks`、`session_calls` 属于 `telemetry`、`session_export` 属于 `history-archive`)只在它编进这个构建时才报;对应表是 `assembly::discovery::UNIT_CAPABILITIES`,见 [`build_profiles.md`](build_profiles.md) §2。
 
 | 能力 | 意思 |
 |---|---|

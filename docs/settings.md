@@ -139,6 +139,8 @@
 
 ### `permissions`
 
+`permissions` 是可选单元:没编进来的构建里,任何一层配了模式、规则或 managed 规则都让启动失败(护栏不能悄悄消失),见 [build_profiles.md](build_profiles.md)。
+
 规则语法与模式的语义见 [ARCHITECTURE.md](ARCHITECTURE.md) 与 [daemon_rpc_protocol.md](daemon_rpc_protocol.md) 的权限一节。规则列表不按层合并:各层规则并列生效,deny 压过任何 allow;未受信项目的 allow 规则(`allow`、`allow_exact`)被加载器丢掉。
 
 | 键 | 缺省 | 作用域 | 未受信项目 | 改后 | 说明 |
@@ -206,6 +208,8 @@
 
 ### `schedule`
 
+`schedule` 是可选单元:没编进来时这一段 warn 并忽略,`scheduled_tasks` 不加载,见 [build_profiles.md](build_profiles.md)。
+
 | 键 | 缺省 | 作用域 | 未受信项目 | 改后 | 说明 |
 |---|---|---|---|---|---|
 | `schedule.max_model_jobs` | `20` | 会话 | 只能收紧(只能更小(null 表示不限,最宽)) | 立即 | 一个会话里模型自己经 `CronCreate` 建的、还在的定时任务最多几个;`0` 即模型不能建。宿主经 `schedule.create` 建的不计 |
@@ -252,6 +256,8 @@
 | `prompt.path_style` | 无(场景定) | 会话 | 照用 | 立即 | 文件工具向模型写路径的方式:`absolute`,或 `relative`(工具描述说明路径相对工作目录,Grep / Glob / Write / Edit 的输出也按相对路径写,录下的会话能在别的工作目录重放) |
 
 ### `hooks`
+
+`hooks` 是可选单元:没编进来的构建里,任何一层配了 `hooks` 都让启动失败,见 [build_profiles.md](build_profiles.md)。
 
 生命周期 hook:事件名 → hook 列表,每个 hook 的 `type` 是 `command`、`prompt`、`http` 或 `agent`。各层按事件合并——某一层列了某个事件,就替换低层对它的列表;不认识的事件名跳过并告警。协议、配置与事件见 [hooks.md](hooks.md)。
 
@@ -301,12 +307,16 @@ MCP server 的配置字段(`command`、`args`、`env`、`url`、`headers`、认�
 
 ### `memory`
 
+`memory` 是可选单元:没编进来时这一段 warn 并忽略,会话没有长期记忆,见 [build_profiles.md](build_profiles.md)。
+
 | 键 | 缺省 | 作用域 | 未受信项目 | 改后 | 说明 |
 |---|---|---|---|---|---|
 | `memory.enabled` | `true` | 会话 | 照用 | 立即 | 文件记忆(`MEMORY.md` 加每条记忆一个 `.md`):`false` 时没有记忆提示、每轮提醒里的索引与召回 |
 | `memory.extract` | `true` | 会话 | 只能收紧(只能设为 false) | 立即 | 每轮结束后调 `model.tasks.memory` 从对话里提取记忆;`false` 时不提取,召回照旧。宿主建会话时经 `options.settings` 关掉它,用完就关的会话不必为提取付费 |
 
 ### `telemetry`
+
+`telemetry` 是可选单元:没编进来时这一段 warn 并忽略,不记遥测,见 [build_profiles.md](build_profiles.md)。
 
 文件格式与事件见 [telemetry.md](telemetry.md)。
 
@@ -324,6 +334,8 @@ MCP server 的配置字段(`command`、`args`、`env`、`url`、`headers`、认�
 | `checkpoints.max_total_bytes` | `536870912` | 会话 | 只能收紧(只能更小(null 表示不限,最宽)) | 立即 | 一个会话保留的副本总量超过它就删最旧的,并在会话记录里写一行 `pruned` |
 
 ### `recorder`
+
+录制由 `telemetry` 单元提供:没编进来时 `record` warn 并忽略;`replay` / `rerun` 在设置里让启动失败、在 `session.create` 里 `INVALID_PARAMS`,因为忽略回放会变成真实计费的模型调用,见 [build_profiles.md](build_profiles.md)。
 
 录制与重放模型调用,给测试与复现用。没有这个块时模型包装器是直通的。
 

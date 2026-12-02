@@ -5,6 +5,8 @@
 **不带内容**:没有提示词、没有消息文本、没有工具的入参与输出,只有名字、大小、计数和
 耗时。要逐字重放一次运行,用的是录像(`recorder`),不是遥测。
 
+遥测是可选单元(feature `telemetry`):事件词汇与 `TelemetrySink` 在 `base::telemetry`,内核只经它记账,没编进来时是 `NoTelemetry`、什么都不记;录制 `replay` / `rerun` 在没编进来的构建里被拒绝。见 [`build_profiles.md`](build_profiles.md)。
+
 ---
 
 ## 记在哪
