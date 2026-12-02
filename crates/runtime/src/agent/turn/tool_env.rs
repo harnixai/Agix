@@ -385,6 +385,7 @@ impl Agent {
             checkpoints: self.tooling.checkpoints().cloned(),
             answer_trail: None,
             reach: Default::default(),
+            session_ended: self.session_ended().clone(),
         }
     }
 

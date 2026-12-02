@@ -213,6 +213,7 @@ pub(super) fn test_exec_ctx_on(
         checkpoints: None,
         answer_trail: None,
         reach: Default::default(),
+        session_ended: Default::default(),
     }
 }
 

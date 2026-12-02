@@ -101,6 +101,9 @@ pub(crate) struct ToolExecCtx {
     pub answer_trail: Option<Arc<AnswerTrail>>,
     /// How far this call got, for the executor that waits on it.
     pub reach: crate::streaming::CallReach,
+    /// Fires when the session ends: what a call leaves running after its
+    /// turn stops with it.
+    pub session_ended: tokio_util::sync::CancellationToken,
 }
 
 /// Deliver a host's answer to the `execute_tool_inner` call awaiting it.
@@ -210,6 +213,7 @@ pub(super) fn tool_hook_input(
 struct EndsForTheHooks {
     hooks: Arc<dyn Hooks>,
     turn: tokio_util::sync::CancellationToken,
+    session_ended: tokio_util::sync::CancellationToken,
     input: Option<HookInput>,
 }
 
@@ -219,6 +223,7 @@ impl EndsForTheHooks {
         Self {
             hooks: Arc::clone(&ctx.hooks),
             turn: ctx.cancel.clone(),
+            session_ended: ctx.session_ended.clone(),
             input: ctx
                 .hooks
                 .has_hooks_for(event)
@@ -246,13 +251,10 @@ impl Drop for EndsForTheHooks {
         };
         let input = input.with_reason(reason);
         let hooks = Arc::clone(&self.hooks);
+        let stop = self.session_ended.child_token();
         runtime.spawn(async move {
             let _ = hooks
-                .run(
-                    HookEvent::PostToolUseFailure,
-                    &input,
-                    &tokio_util::sync::CancellationToken::new(),
-                )
+                .run(HookEvent::PostToolUseFailure, &input, &stop)
                 .await;
         });
     }

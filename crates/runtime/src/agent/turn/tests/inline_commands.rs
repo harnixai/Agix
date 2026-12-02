@@ -62,6 +62,7 @@ fn turn_in(cwd: &std::path::Path, rules: Vec<PermissionRule>, with_bash: bool) -
         checkpoints: None,
         answer_trail: None,
         reach: Default::default(),
+        session_ended: Default::default(),
     }
 }
 

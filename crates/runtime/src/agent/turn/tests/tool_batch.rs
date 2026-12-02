@@ -1,6 +1,8 @@
 //! 一批并发工具调用里，引擎没让跑的调用与跑过的调用各自怎么收场。
 
-use super::tool_exec::{local_hook_runner, test_exec_ctx_with_permission, AllowAllTestPermission};
+use super::tool_exec::{
+    local_hook_runner, test_exec_ctx_on, test_exec_ctx_with_permission, AllowAllTestPermission,
+};
 use crate::turn::tool_exec::{execute_tool_with_telemetry, ToolExecCtx};
 use base::event::AgentEvent;
 use base::interface::model::{ModelError, ModelEvent};
@@ -313,4 +315,101 @@ async fn a_refused_call_is_recorded_and_reported_to_the_failure_hook() {
             reported.unwrap_or_else(|| panic!("PostToolUseFailure did not fire for {refused}"));
         assert_eq!(reported["reason"], reason.as_str());
     }
+}
+
+/// Fails once it has run.
+struct FailsWhenRun;
+#[async_trait::async_trait]
+impl base::tool::Tool for FailsWhenRun {
+    fn name(&self) -> &str {
+        "FailsWhenRun"
+    }
+    fn spec(&self) -> base::tool::ToolSpec {
+        base::tool::ToolSpec::new()
+    }
+    fn description(&self) -> &str {
+        "fails (test tool)"
+    }
+    fn input_schema(&self, _: base::tool::PathStyle) -> serde_json::Value {
+        serde_json::json!({"type": "object"})
+    }
+    async fn call(
+        &self,
+        _input: serde_json::Value,
+        _ctx: base::tool::ToolContext,
+        _progress: base::tool::ProgressSender,
+    ) -> Result<base::tool::ToolResult, base::error::ToolError> {
+        Err(base::error::ToolError::exec("failed on purpose"))
+    }
+}
+
+/// Hooks for `PostToolUseFailure` that keep the stop signal each run got,
+/// by the tool the run was about.
+#[derive(Default)]
+struct KeepsStops {
+    stops: std::sync::Mutex<Vec<(String, tokio_util::sync::CancellationToken)>>,
+    ran: tokio::sync::Notify,
+}
+#[async_trait::async_trait]
+impl base::interface::hooks::Hooks for KeepsStops {
+    fn has_hooks_for(&self, event: base::interface::hooks::HookEvent) -> bool {
+        event == base::interface::hooks::HookEvent::PostToolUseFailure
+    }
+    async fn run(
+        &self,
+        _event: base::interface::hooks::HookEvent,
+        input: &base::interface::hooks::HookInput,
+        stop: &tokio_util::sync::CancellationToken,
+    ) -> base::interface::hooks::HookVerdict {
+        let tool = input.tool_name.clone().unwrap_or_default();
+        self.stops.lock().unwrap().push((tool, stop.clone()));
+        self.ran.notify_one();
+        Default::default()
+    }
+}
+
+/// The `PostToolUseFailure` an abandoned call still owes its hooks runs
+/// after the turn is done with it, so it stops when the session ends rather
+/// than outliving it.
+#[tokio::test]
+async fn the_failure_hook_of_an_abandoned_call_stops_with_its_session() {
+    let hooks = Arc::new(KeepsStops::default());
+    let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
+    tools.register(Arc::new(RunsUntilReleased {
+        name: "RunsUntilReleased",
+        release: Default::default(),
+    }));
+    tools.register(Arc::new(FailsWhenRun));
+    let template = test_exec_ctx_on(tools, hooks.clone(), Arc::new(AllowAllTestPermission));
+    let session_ended = template.session_ended.clone();
+    let results = run_batch(
+        template,
+        &[
+            ("abandoned", "RunsUntilReleased"),
+            ("fails", "FailsWhenRun"),
+        ],
+        std::time::Duration::from_secs(5),
+        |_| {},
+    )
+    .await;
+    assert_eq!(results["abandoned"], crate::streaming::ABANDONED_BY_SIBLING);
+
+    let abandoned = loop {
+        let found = hooks
+            .stops
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(tool, _)| tool == "RunsUntilReleased")
+            .map(|(_, stop)| stop.clone());
+        match found {
+            Some(stop) => break stop,
+            None => hooks.ran.notified().await,
+        }
+    };
+    session_ended.cancel();
+    assert!(
+        abandoned.is_cancelled(),
+        "the abandoned call's failure hook runs on past its session"
+    );
 }
