@@ -1429,7 +1429,7 @@
     },
     "scripts": {
       "default": [],
-      "description": "Scripts bound to extension points — see [`ScriptBinding`]. Empty by\ndefault, and inert in a build without a script engine.",
+      "description": "Scripts bound to extension points — see [`ScriptBinding`]. Empty by\ndefault. A build without a script engine refuses a binding to a guard\npoint and runs without the others.",
       "items": {
         "$ref": "#/$defs/ScriptBinding"
       },

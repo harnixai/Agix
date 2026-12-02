@@ -4228,9 +4228,10 @@ server 的包 → `INVALID_PARAMS`(`session … does not get MCP server …`);�
 一部分。
 
 `script_faults` 是这个包的 `[[script]]` 绑定里没能兑现的那些,每条带原因。来自包的绑定
-是逐条降级的,所以这里非空不代表包没装上,只代表少了那几条贡献。`tool.around` 例外:没有
-脚本载体的构建里,用到声明它的包的会话建不起来(`INVALID_PARAMS`,`data.module` 为 `scripts`),
-启动时已启用的则 daemon 起不来。
+是逐条降级的,所以这里非空不代表包没装上,只代表少了那几条贡献。守卫点(`tool.around`、
+`tool.result`、`model.request`、`model.message`、`memory.retrieval_hook`)例外:没有脚本载体的
+构建里,用到绑了它们的包的会话建不起来(`INVALID_PARAMS`,`data.module` 为 `scripts`),启动时
+已启用的则 daemon 起不来。
 
 `skills` 是包的 `[skills]` 段带来的 skill 名。包里的 skill 用裸名、优先级最低(只压过内建):
 磁盘上的同名 skill、或按包名排在前面的另一个包的同名 skill 占着这个名字时,它被遮住,

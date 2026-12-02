@@ -426,3 +426,46 @@ fn the_built_memory_unit_keeps_what_the_missing_one_drops() {
     );
     assert_eq!(compiled().contains(&"memory"), cfg!(feature = "memory"));
 }
+
+fn scripts_on(point: &str) -> LoadedSettings {
+    layered(json!({"scripts": [
+        {"path": "/opt/scripts/notes.js", "point": "prompt.block", "entry": "run"},
+        {"path": "/opt/scripts/guard.js", "point": point, "entry": "run"}
+    ]}))
+}
+
+#[test]
+fn a_scripts_guard_without_the_carrier_fails_naming_scripts_and_the_prompt_points_do_not() {
+    for point in [
+        "tool.around",
+        "tool.result",
+        "model.request",
+        "model.message",
+        "memory.retrieval_hook",
+    ] {
+        let missing = refuse_unrunnable_scripts(&scripts_on(point), false).unwrap_err();
+        assert_eq!(missing.unit, "scripts");
+        let said = missing.to_string();
+        assert!(
+            said.contains("scripts[1]") && said.contains(point) && said.contains("`scripts`"),
+            "{said}"
+        );
+        assert_eq!(refuse_unrunnable_scripts(&scripts_on(point), true), Ok(()));
+    }
+    for point in [
+        "prompt.assemble",
+        "prompt.block",
+        "prompt.context",
+        "prompt.variable",
+    ] {
+        assert_eq!(refuse_unrunnable_scripts(&scripts_on(point), false), Ok(()));
+    }
+    assert_eq!(
+        refuse_unbuilt(&scripts_on("tool.around")).is_ok(),
+        cfg!(feature = "scripts")
+    );
+    assert_eq!(
+        check(&scripts_on("tool.around")).is_ok(),
+        cfg!(feature = "scripts")
+    );
+}

@@ -42,7 +42,7 @@ fn a_relative_binding_does_not_reach_into_an_untrusted_project() {
 }
 
 #[test]
-fn a_packages_tool_around_without_the_script_carrier_is_refused() {
+fn a_packages_guard_without_the_script_carrier_is_refused() {
     let package = |name: &str, point: &str| crate::plugins::PackageScripts {
         name: name.into(),
         root: PathBuf::from("/opt/plugins").join(name),
@@ -54,16 +54,18 @@ fn a_packages_tool_around_without_the_script_carrier_is_refused() {
             calls_per_turn: None,
         }],
     };
-    let annotates = || package("notes", "prompt.block");
-    let guards = || package("forge", "tool.around");
-
+    let annotates = || package("notes", "prompt.assemble");
     assert!(refuse_unrunnable_guards(&[annotates()], false).is_ok());
-    assert!(refuse_unrunnable_guards(&[annotates(), guards()], true).is_ok());
-    let missing = refuse_unrunnable_guards(&[annotates(), guards()], false).unwrap_err();
-    assert_eq!(missing.unit, "scripts");
-    let said = missing.to_string();
-    assert!(
-        said.contains("forge") && said.contains("tool.around") && said.contains("`scripts`"),
-        "{said}"
-    );
+
+    for point in ["tool.around", "tool.result", "model.message"] {
+        let guards = || package("forge", point);
+        assert!(refuse_unrunnable_guards(&[annotates(), guards()], true).is_ok());
+        let missing = refuse_unrunnable_guards(&[annotates(), guards()], false).unwrap_err();
+        assert_eq!(missing.unit, "scripts");
+        let said = missing.to_string();
+        assert!(
+            said.contains("forge") && said.contains(point) && said.contains("`scripts`"),
+            "{said}"
+        );
+    }
 }

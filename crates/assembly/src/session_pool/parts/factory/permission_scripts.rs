@@ -253,29 +253,23 @@ pub(in crate::session_pool) fn operator_script_bindings(
         .collect()
 }
 
-/// `Err` for the first of `packages` that binds a script to `tool.around`,
-/// when this build has no script `carrier` to run it. Such a script is a
-/// guard: where its refusals cannot run, a session must not run without them,
-/// as it must not where hooks or deny rules are configured that this build
-/// cannot honour. A package's other bindings only drop out, one at a time.
+/// `Err` for the first of `packages` that binds a script to a guard point
+/// (`units::unrunnable_script_guard`) this build has no script `carrier` to
+/// run. A package's other bindings only drop out, one at a time.
 pub(in crate::session_pool) fn refuse_unrunnable_guards(
     packages: &[crate::plugins::PackageScripts],
     carrier: bool,
 ) -> Result<(), crate::units::UnitMissing> {
-    const GUARD_POINT: &str = "tool.around";
-    let guarded = packages
+    packages
         .iter()
-        .find(|p| p.bindings.iter().any(|b| b.point == GUARD_POINT));
-    match guarded {
-        Some(package) if !carrier => Err(crate::units::UnitMissing {
-            unit: "scripts",
-            setting: format!(
-                "plugin {}: [[script]] point = \"{GUARD_POINT}\"",
-                package.name
-            ),
-        }),
-        _ => Ok(()),
-    }
+        .find_map(|package| {
+            let (_, point) = crate::units::unrunnable_script_guard(&package.bindings, carrier)?;
+            Some(crate::units::UnitMissing {
+                unit: "scripts",
+                setting: format!("plugin {}: [[script]] point = \"{point}\"", package.name),
+            })
+        })
+        .map_or(Ok(()), Err)
 }
 
 /// Without the script carrier compiled in, a `scripts` section is refused

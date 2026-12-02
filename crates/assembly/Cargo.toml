@@ -96,9 +96,12 @@ agents = ["dep:agents", "permissions", "memory"]
 skills = ["dep:skills"]
 
 # The script carrier. Off means no JavaScript engine is compiled into the
-# binary at all, and a `scripts` section in settings.json is refused at startup
-# rather than silently ignored — a script that quietly never runs is worse than
-# one that fails to load.
+# binary at all. A script bound to a guard point (`tool.around`, `tool.result`,
+# `model.request`, `model.message`, `memory.retrieval_hook`) — in any settings
+# layer or an enabled package — fails startup, or the build of a session that
+# draws on it, naming `scripts`: a guard that quietly never runs is no guard.
+# Bindings to the prompt points only log an error (settings) or land in the
+# package's `script_faults`, and the session runs without them.
 scripts = ["dep:script-host"]
 
 # The package layer: manifest, fetch, checksum, unpack, versioned cache,

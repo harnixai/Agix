@@ -28,17 +28,19 @@ cargo build -p agixd                                          # QuickJS
 cargo build -p agixd --no-default-features --features full    # 不带
 ```
 
-不开这个 feature,就没有任何 JavaScript 引擎被链接进来。`settings.json` 里出现
-`scripts` 段时,daemon 记一条 error,会话照常起来,只是不带任何脚本:
+不开这个 feature,就没有任何 JavaScript 引擎被链接进来。`settings.json` 里的 `scripts`
+段只绑了提示词点(`prompt.*`)时,daemon 记一条 error,会话照常起来,只是不带任何脚本:
 
 ```
 this build carries no script engine, so a `scripts` section cannot be honored;
 rebuild with the `scripts` feature or remove the section
 ```
 
-插件包里的绑定逐条记进 `plugin.list` 的 `script_faults`,只有 `tool.around` 例外:它是守卫,
-它的拒绝悄悄消失等于守卫消失。启用着的包声明了它,启动时已启用的让 daemon 起不来,之后才
-启用的让用到它的会话建不起来,错误写明缺 `scripts`。
+绑在守卫点上的不一样:`tool.around`、`tool.result`、`model.request`、`model.message`、
+`memory.retrieval_hook` 拒绝或改写一次工具调用、模型调用或召回,也是跟到派生 agent 里的那几个点
+(「派生出去的 agent」)。它们悄悄消失等于守卫消失,所以任何一层设置或启动时已启用的包绑了其中
+一个,daemon 起不来;之后才出现的(项目层设置、之后才启用的包),用到它的会话建不起来。错误写明
+缺 `scripts`。插件包里绑在提示词点上的照旧逐条记进 `plugin.list` 的 `script_faults`。
 
 ## 从零开始
 

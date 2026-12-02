@@ -7,7 +7,8 @@ use settings::keys::{Key, Scope};
 use settings::section::{Section, Sections};
 
 /// Scripts bound to extension points — see [`ScriptBinding`]. Empty by
-/// default, and inert in a build without a script engine.
+/// default. A build without a script engine refuses a binding to a guard
+/// point and runs without the others.
 #[derive(
     Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
 )]
