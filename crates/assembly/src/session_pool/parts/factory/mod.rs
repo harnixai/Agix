@@ -43,6 +43,9 @@ pub(in crate::session_pool) struct EngineFactory {
     scripts: ScriptShares,
     hooks: crate::units::hooks::HooksUnit,
     hosts: HostConnections,
+    /// The managed layer as it is now, which a session built before it
+    /// changed is held to as well.
+    managed: Option<crate::units::permissions::ManagedNow>,
 }
 
 /// What the scripts of every session this pool builds share.
@@ -148,7 +151,16 @@ impl EngineFactory {
             },
             hooks: crate::units::hooks::HooksUnit::new(&hosts),
             hosts,
+            managed: None,
         }
+    }
+
+    pub(in crate::session_pool) fn judging_by(
+        mut self,
+        managed: crate::units::permissions::ManagedNow,
+    ) -> Self {
+        self.managed = Some(managed);
+        self
     }
 
     /// What the host connections provide every session built from now on.
@@ -196,6 +208,7 @@ impl EngineFactory {
         Ok(crate::units::permissions::session_permission(
             self.host_policy.as_ref(),
             settings,
+            self.managed.as_ref(),
         ))
     }
 

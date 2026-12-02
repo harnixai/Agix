@@ -114,6 +114,10 @@ const POLICIES: &[(&str, &str)] = &[
         "a host call's own rules, handed to the session's policy as a delegation's",
     ),
     (
+        "crates/assembly/src/units/permissions/live.rs::LaterManaged",
+        "the managed layer's refusals since a session was built, then the session's own `Policy`",
+    ),
+    (
         "crates/core/src/interface/permission/permit_all.rs::PermitAll",
         "a build without the permission engine: a hook's block, the tool's refusal, the \
          host's policy and a delegation's rules still refuse the call",

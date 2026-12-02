@@ -34,6 +34,7 @@ mod hostile_plugins;
 mod import_sources;
 mod interrupted_call_usage;
 mod large_tool_results;
+mod managed_deny_live;
 mod mcp_boundaries;
 mod mcp_calls;
 mod mcp_calls_review;

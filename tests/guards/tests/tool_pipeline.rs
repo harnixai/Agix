@@ -88,6 +88,10 @@ const PUTS_A_CALL_TO_THE_POLICY: &[(&str, &str)] = &[
         "a delegate's call, relayed to its parent's policy",
     ),
     (
+        "crates/assembly/src/units/permissions/live.rs::LaterManaged::decide",
+        "a live session's call, put to a managed layer read since it was built and then to its own policy",
+    ),
+    (
         "crates/runtime/src/agent/turn/host_runner.rs::WithRules::decide",
         "a host call's, relayed to the session's policy with the call's own rules",
     ),

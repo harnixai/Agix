@@ -175,7 +175,8 @@ impl SessionPoolBuilder {
             self.customize,
             self.history_store.clone(),
             self.host_js_libs,
-        );
+        )
+        .judging_by(layers.managed_now());
         let bindings = BindingCache::new(
             settings,
             layers,

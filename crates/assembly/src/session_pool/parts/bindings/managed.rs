@@ -10,7 +10,7 @@ use std::path::PathBuf;
 pub(in crate::session_pool) struct ManagedLayer {
     pub(super) path: PathBuf,
     pub(super) required: bool,
-    settings: std::sync::RwLock<Option<base::permission::ManagedSettings>>,
+    settings: crate::units::permissions::ManagedNow,
     /// The layer an embedder's `Tier::Managed` source gave, which a file at
     /// `path` stands in for while it is there.
     fallback: Option<base::permission::ManagedSettings>,
@@ -27,9 +27,15 @@ impl ManagedLayer {
         Self {
             path,
             required,
-            settings: std::sync::RwLock::new(settings),
+            settings: std::sync::Arc::new(std::sync::RwLock::new(settings)),
             fallback,
         }
+    }
+
+    /// The layer as the next read of the file leaves it, for what judges
+    /// calls of sessions already built.
+    pub(in crate::session_pool) fn now(&self) -> crate::units::permissions::ManagedNow {
+        self.settings.clone()
     }
 
     pub(in crate::session_pool) fn current(&self) -> Option<base::permission::ManagedSettings> {

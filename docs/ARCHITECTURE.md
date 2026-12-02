@@ -655,7 +655,9 @@ recorder 只有录制的落盘(`dir` 建会话时冻结成绝对路径,`session.
 会话的后台任务(子 Agent、团队成员、后台程序、Monitor)和宿主的插件函数调用跑在它的运行体之下,停掉旧 `Agent`
 就停掉了它们,所以**还有后台任务在跑的会话不重建**:绑定失效的那种推迟,这一轮照旧用现在的
 引擎,标记留着下次再看;`session.setPrompt`、要重建的 `session.setModel` 返回 `SESSION_BUSY`
-(`reason: "background_tasks"`,另带 `running_task_ids`)。
+(`reason: "background_tasks"`,另带 `running_task_ids`)。managed 层是例外里的例外:`config.reload` 读到的新 managed 层,对还在旧引擎上的会话同样
+生效——每个会话的策略外面套着"建好之后又读到的 managed 层",它的 deny(以及读不懂时的全部拒绝)
+先于会话自己的策略判,所以管理员加的 deny 不等重建。
 真重建时,旧 `SessionState` 记着的任务(结束了的那些,`session.tasks` / `TaskOutput` 还查得到)
 和模型还没读到的通知(`<task-notification>` 等)带到新的上面。`plan` 模式与 todo 列表不靠这一步:
 它们记在日志里(`agix.session_state`,§4),驱逐、重启后恢复的会话同样读得回来。

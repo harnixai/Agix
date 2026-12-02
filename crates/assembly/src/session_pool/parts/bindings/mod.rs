@@ -97,6 +97,10 @@ impl Layers {
         Self { cli, host, managed }
     }
 
+    pub(in crate::session_pool) fn managed_now(&self) -> crate::units::permissions::ManagedNow {
+        self.managed.now()
+    }
+
     /// What a read of a pair's files puts above them.
     fn above_files<'a>(
         &'a self,

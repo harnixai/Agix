@@ -13,9 +13,13 @@ use std::sync::Arc;
 
 const UNIT: &str = "permissions";
 
+/// The managed layer as the last read of it left it.
+pub(crate) type ManagedNow = Arc<std::sync::RwLock<Option<base::permission::ManagedSettings>>>;
+
 pub(crate) fn session_permission(
     host: Option<&Arc<dyn PermissionPolicy>>,
     _settings: &LoadedSettings,
+    _managed: Option<&ManagedNow>,
 ) -> PermissionSet {
     PermissionSet::without_grants(Arc::new(PermitAll::new(host.cloned())))
 }
