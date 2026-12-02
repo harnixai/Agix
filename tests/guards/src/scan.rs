@@ -187,6 +187,11 @@ pub fn impls(f: &SourceFile, v: View) -> Vec<ImplInfo> {
     collect(f, v, Want::ITEMS).impls
 }
 
+/// Every feature named in a `#[cfg]`, a `#[cfg_attr]` or a `cfg!()`.
+pub fn cfg_features(f: &SourceFile, v: View) -> Vec<(String, Hit)> {
+    collect(f, v, Want::FEATURES).features
+}
+
 /// Every `feature = "<feature>"` in a `#[cfg]`, a `#[cfg_attr]` or a `cfg!()`.
 pub fn cfg_feature_uses(f: &SourceFile, v: View, feature: &str) -> Vec<Hit> {
     collect(f, v, Want::FEATURES)

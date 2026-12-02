@@ -1236,6 +1236,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "embed-min"
+version = "0.4.8-2026120101"
+dependencies = [
+ "agix",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

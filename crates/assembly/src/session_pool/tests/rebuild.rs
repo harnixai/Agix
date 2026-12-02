@@ -881,6 +881,7 @@ async fn a_shutdown_during_a_rebuild_keeps_the_new_engine_off_the_session() {
 /// A shutdown that starts while a session is being created gives up on it
 /// before its engine starts: no `SessionStart` hook runs for a session the
 /// pool will never hold.
+#[cfg(feature = "hooks")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_shutdown_during_a_create_starts_no_engine() {
     let (builder, dir, _store) = builder_with_history().await;

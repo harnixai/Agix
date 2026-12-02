@@ -5,9 +5,6 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use base::interface::permission::{
-    PermissionOutcome, PermissionPolicy, PermissionRequest, PermitAll, Stage, ToolFacts,
-};
 use std::sync::Arc;
 
 struct DummyModel;
@@ -104,6 +101,10 @@ async fn a_builder_whose_tools_reach_nothing_runs_on_permit_all() {
 #[cfg(feature = "coding")]
 #[tokio::test]
 async fn permit_all_refuses_a_call_that_names_a_credential_path() {
+    use base::interface::permission::{
+        PermissionOutcome, PermissionPolicy, PermissionRequest, PermitAll, Stage, ToolFacts,
+    };
+
     let dir = tempfile::tempdir().unwrap();
     let project = std::fs::canonicalize(dir.path()).unwrap();
     std::fs::create_dir_all(project.join(".agix")).unwrap();

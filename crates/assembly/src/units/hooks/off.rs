@@ -34,9 +34,14 @@ pub(crate) struct HostHooks(());
 impl HostHooks {
     pub(crate) fn new(
         _host: HostId,
-        _entries: Vec<HookEntry>,
+        entries: Vec<HookEntry>,
         _slots: &Arc<tokio::sync::Semaphore>,
     ) -> Self {
+        // The entry's delivery fields are the live unit's to read; naming them here keeps the
+        // struct identical in both builds without a `dead_code` allowance.
+        entries
+            .into_iter()
+            .for_each(|h| drop((h.tools, h.timeout, h.on_error)));
         Self(())
     }
 

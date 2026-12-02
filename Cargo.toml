@@ -30,6 +30,7 @@ members = [
     "daemon",
     "tests/rpc_client",
     "tests/blackbox",
+    "tests/embed-min",
     "tests/runner",
     "tests/guards",
     "tests/fixtures/mcp_toy_server",

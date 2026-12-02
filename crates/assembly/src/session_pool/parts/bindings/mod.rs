@@ -798,7 +798,7 @@ impl BindingCache {
         self.cache.bindings.lock().await.is_empty()
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "watch"))]
     pub(in crate::session_pool) fn watched_path_count(&self) -> Option<usize> {
         self.watch.hub.as_ref().map(WatchHub::watched_path_count)
     }

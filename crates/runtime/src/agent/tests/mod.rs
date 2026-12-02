@@ -52,4 +52,5 @@ mod compaction_counter;
 mod engine_tool_names;
 mod exec_providers;
 mod prompt_middleware;
+#[cfg(feature = "web")]
 mod web_tasks;

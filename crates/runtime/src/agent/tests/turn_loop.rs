@@ -391,11 +391,13 @@ async fn a_panicking_tool_fails_its_call_and_the_turn_finishes() {
 }
 
 /// Calls `name` once with `input`, then answers "done".
+#[cfg(feature = "coding")]
 pub(super) struct OneCallModel {
     pub(super) calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
     pub(super) name: &'static str,
     pub(super) input: serde_json::Value,
 }
+#[cfg(feature = "coding")]
 #[async_trait::async_trait]
 impl Model for OneCallModel {
     fn api_type(&self) -> base::provider::ApiType {
@@ -438,6 +440,7 @@ impl Model for OneCallModel {
     }
 }
 
+#[cfg(feature = "coding")]
 /// A session built with `elicitation` and the engine's own policy runs one
 /// `touch` — a call the mode asks about — and reports what it was told and
 /// every permission prompt it raised.
@@ -495,6 +498,7 @@ async fn touch_under_the_engine_policy(
     (told.expect("no Bash result"), prompts)
 }
 
+#[cfg(feature = "coding")]
 /// Judged by the engine's own policy with nobody to ask, a session refuses
 /// what would be asked, saying how to allow it; it does not let it through.
 #[tokio::test(flavor = "multi_thread")]
@@ -505,6 +509,7 @@ async fn a_session_with_no_host_refuses_what_it_would_ask_and_says_how_to_allow_
     assert!(told.contains("permissions.allow"), "{told}");
 }
 
+#[cfg(feature = "coding")]
 /// With an elicitation handler the same call is put to it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_with_an_elicitation_handler_asks_it() {

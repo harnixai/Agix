@@ -332,6 +332,7 @@ mod tests {
         assert_eq!(ignored[0].field.as_deref(), Some("prompt_types"));
     }
 
+    #[cfg(all(feature = "hooks", feature = "permissions"))]
     #[test]
     fn settings_a_session_may_not_be_given_are_reported_by_their_key() {
         let (_, mut ignored) = SessionOptions::from_params(&serde_json::json!({"options": {

@@ -1,6 +1,7 @@
 //! `resolve_session_permission_tests` 原样搬来的用例。
 
 use super::*;
+#[cfg(feature = "telemetry")]
 use base::recorder::Divergence;
 
 fn asking_for(mode: &str) -> SessionOptions {
@@ -19,6 +20,7 @@ fn defaults() -> settings::LoadedSettings {
     )
 }
 
+#[cfg(feature = "permissions")]
 #[tokio::test]
 async fn input_validation_still_refuses_under_bypass() {
     let ctx = session_state::testing::tool_context_for_test(
@@ -39,6 +41,7 @@ async fn input_validation_still_refuses_under_bypass() {
         .is_err());
 }
 
+#[cfg(feature = "telemetry")]
 #[test]
 fn a_session_clock_is_the_hosts_start_else_the_recordings_else_the_machines() {
     let date = |env: Option<Arc<dyn base::interface::environment::Environment>>| {
@@ -137,6 +140,7 @@ fn a_client_may_always_tighten() {
     );
 }
 
+#[cfg(feature = "permissions")]
 #[test]
 fn auto_and_yolo_are_no_session_mode() {
     for spelling in ["auto", "yolo"] {

@@ -78,6 +78,7 @@ pub(in crate::session_pool) fn test_pool_builder(
 /// own besides the hub's is not visible from here — the backend
 /// offers no count — and is held by construction instead: the catalogs a
 /// binding builds are the `unwatched` ones.
+#[cfg(feature = "watch")]
 #[tokio::test]
 async fn bindings_do_not_multiply_watchers() {
     let (pool, dir) = test_pool().await;

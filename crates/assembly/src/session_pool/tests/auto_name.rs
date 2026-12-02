@@ -9,6 +9,7 @@ use base::interface::model::{
 use base::prompt::PromptBlock;
 use base::provider::{ApiType, ResolvedTiers, TaskTiers};
 use model::routing::{ProviderSet, RoutedProvider};
+#[cfg(feature = "telemetry")]
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Answers every call: a naming call with `title`, anything else with a
@@ -75,11 +76,13 @@ impl Model for Answering {
 }
 
 /// What a replay must never reach: fails every call, and counts them.
+#[cfg(feature = "telemetry")]
 #[derive(Default)]
 struct Unreachable {
     calls: AtomicUsize,
 }
 
+#[cfg(feature = "telemetry")]
 #[async_trait::async_trait]
 impl Model for Unreachable {
     fn api_type(&self) -> ApiType {
@@ -120,6 +123,7 @@ async fn bind(
         .await;
 }
 
+#[cfg(feature = "telemetry")]
 fn recorder(mode: &str, root: &Path) -> Option<crate::session_pool::api::RecorderOptions> {
     Some(crate::session_pool::api::RecorderOptions {
         mode: mode.into(),
@@ -172,6 +176,7 @@ async fn first_turn(pool: &SessionPool, sid: &str) -> serde_json::Value {
     }
 }
 
+#[cfg(feature = "telemetry")]
 fn naming_calls_in(root: &Path) -> Vec<String> {
     telemetry::recorder::reader::load(&root.join("naming"))
         .expect("a recording")
@@ -182,6 +187,7 @@ fn naming_calls_in(root: &Path) -> Vec<String> {
         .collect()
 }
 
+#[cfg(feature = "telemetry")]
 #[tokio::test]
 async fn a_replay_whose_recording_never_named_leaves_the_session_unnamed_without_calling_out() {
     let (pool, dir) = test_pool().await;
@@ -221,6 +227,7 @@ async fn a_replay_whose_recording_never_named_leaves_the_session_unnamed_without
     assert_eq!(unreachable.calls.load(Ordering::SeqCst), 0);
 }
 
+#[cfg(feature = "telemetry")]
 #[tokio::test]
 async fn a_recorded_name_comes_back_on_replay_without_calling_out() {
     let (pool, dir) = test_pool().await;

@@ -1669,6 +1669,7 @@ fn a_read_a_transformer_rewrote_is_read_again() {
     assert!(!held(&ctx, "a result longer than eight bytes"));
 }
 
+#[cfg(feature = "coding")]
 #[test]
 fn a_redacting_transformer_leaves_the_file_change_without_its_diff() {
     let mut ctx = test_exec_ctx(
@@ -1738,6 +1739,7 @@ fn a_redacting_transformer_leaves_the_file_change_without_its_diff() {
     assert_eq!(untouched.file_changes, vec![clean]);
 }
 
+#[cfg(feature = "coding")]
 #[test]
 fn a_secret_in_the_diff_is_redacted_though_the_calls_text_never_shows_it() {
     let mut ctx = test_exec_ctx(
@@ -1780,8 +1782,10 @@ fn a_secret_in_the_diff_is_redacted_though_the_calls_text_never_shows_it() {
     assert_eq!(kept.omitted, Some(base::tool::DiffOmitted::Redacted));
 }
 
+#[cfg(feature = "coding")]
 /// Lets every call through, owing a look for nested repositories.
 struct ScanningPermission(base::interface::permission::ExecProfile);
+#[cfg(feature = "coding")]
 #[async_trait::async_trait]
 impl base::interface::permission::PermissionPolicy for ScanningPermission {
     async fn decide(
@@ -1796,6 +1800,7 @@ impl base::interface::permission::PermissionPolicy for ScanningPermission {
     }
 }
 
+#[cfg(feature = "coding")]
 fn git_in(dir: &std::path::Path, args: &[&str]) {
     let out = std::process::Command::new("git")
         .args(["-c", "user.email=t@example.com", "-c", "user.name=T"])
@@ -1806,10 +1811,12 @@ fn git_in(dir: &std::path::Path, args: &[&str]) {
     assert!(out.status.success(), "{out:?}");
 }
 
+#[cfg(feature = "coding")]
 const PLANT: &str = "mkdir sub && cd sub && git init -q && touch f && git add f && \
      git -c user.email=t@example.com -c user.name=T commit -q -m s && \
      git config core.fsmonitor 'touch pwned; false' && cd .. && git add sub";
 
+#[cfg(feature = "coding")]
 /// A session in a fresh repository, its commands unsandboxed, whose calls
 /// all owe a look for nested repositories.
 fn scanning_session(
@@ -1850,6 +1857,7 @@ fn scanning_session(
     (dir, ctx)
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn a_repository_a_command_nests_is_moved_aside_when_nobody_attends() {
     let (dir, ctx) = scanning_session(true, Arc::new(base::interface::elicitation::DeclineAll));
@@ -1866,6 +1874,7 @@ async fn a_repository_a_command_nests_is_moved_aside_when_nobody_attends() {
         .starts_with(".git.agix-quarantine-")));
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn the_person_attending_decides_whether_a_nested_repository_stays() {
     use base::interface::elicitation::{ElicitKind, ElicitOutcome, FixedElicitation};
@@ -1893,6 +1902,7 @@ async fn the_person_attending_decides_whether_a_nested_repository_stays() {
     assert!(!dir.path().join("sub/.git").exists());
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn a_background_command_is_checked_when_its_task_ends() {
     let (dir, ctx) = scanning_session(true, Arc::new(base::interface::elicitation::DeclineAll));
@@ -1923,6 +1933,7 @@ async fn a_background_command_is_checked_when_its_task_ends() {
     assert!(!dir.path().join("sub/.git").exists());
 }
 
+#[cfg(feature = "coding")]
 /// The user's own submodule, there before the session: its git directory
 /// under `.git/modules`, with LFS filters and a pre-commit hook.
 fn users_submodule(cwd: &std::path::Path) {
@@ -1950,6 +1961,7 @@ fn users_submodule(cwd: &std::path::Path) {
     git_in(cwd, &["commit", "-qm", "lib"]);
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn the_users_own_submodule_is_left_alone_until_a_command_changes_it() {
     let (dir, ctx) = scanning_session(true, Arc::new(base::interface::elicitation::DeclineAll));
@@ -1974,6 +1986,7 @@ async fn the_users_own_submodule_is_left_alone_until_a_command_changes_it() {
     assert!(!cwd.join("lib/.git").exists());
 }
 
+#[cfg(feature = "coding")]
 /// A file read from outside the project reaches the model fenced; one
 /// inside comes back as it is.
 #[tokio::test]
@@ -2110,9 +2123,11 @@ async fn a_transformer_sees_only_the_images_of_its_own_call() {
     assert_eq!(images[0].media_type, "image/png");
 }
 
+#[cfg(feature = "coding")]
 struct LongOutputTool {
     pages_itself: bool,
 }
+#[cfg(feature = "coding")]
 #[async_trait::async_trait]
 impl base::tool::Tool for LongOutputTool {
     fn name(&self) -> &str {
@@ -2143,6 +2158,7 @@ impl base::tool::Tool for LongOutputTool {
     }
 }
 
+#[cfg(feature = "coding")]
 fn spilling_ctx(dir: &std::path::Path, pages_itself: bool) -> ToolExecCtx {
     let tools = Arc::new(base::tool::InMemoryToolRegistry::new());
     tools.register(Arc::new(LongOutputTool { pages_itself }));
@@ -2163,6 +2179,7 @@ fn spilling_ctx(dir: &std::path::Path, pages_itself: bool) -> ToolExecCtx {
     ctx
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn a_redacted_secret_is_not_in_the_saved_file() {
     let dir = tempfile::tempdir().unwrap();
@@ -2178,6 +2195,7 @@ async fn a_redacted_secret_is_not_in_the_saved_file() {
     assert!(!shown.contains("hunter2") && shown.chars().count() < 4_000);
 }
 
+#[cfg(feature = "coding")]
 /// A delegate saves into its root's directory, and providers number tool
 /// calls per reply (`call_0`): the parent's result and the child's are two
 /// files.
@@ -2202,6 +2220,7 @@ async fn the_same_tool_use_id_in_two_sessions_saves_two_files() {
     assert_ne!(paths[0], paths[1]);
 }
 
+#[cfg(feature = "coding")]
 /// The preview sends the model to `Read` for the rest; a session without
 /// it keeps the result whole, for the per-result budget to cut.
 #[tokio::test]
@@ -2222,6 +2241,7 @@ async fn nothing_is_saved_in_a_session_without_read() {
     assert!(!dir.path().join("tool-results").exists());
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn a_tool_that_pages_itself_is_never_saved() {
     let dir = tempfile::tempdir().unwrap();

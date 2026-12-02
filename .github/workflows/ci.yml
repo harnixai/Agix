@@ -129,7 +129,7 @@ jobs:
     # configuration is a build nobody makes by accident, so each is one nobody
     # would notice breaking.
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -199,3 +199,42 @@ jobs:
             echo "platform without http still links an HTTP stack"
             exit 1
           fi
+
+      # The facade with every optional unit left out, driven over JSON-RPC.
+      # Alone, so that the other members cannot unify the units back on.
+      - name: embed without units
+        env:
+          EMBED_MIN_ALONE: "1"
+        run: cargo test -p embed-min
+
+      # Each unit off with everything else on. A feature that implies the unit
+      # (`permissions` under hooks, coding-tools, mcp, agents, plugin-packages;
+      # `memory` under agents) goes with it, so each line is the build that
+      # leaves out exactly that unit.
+      - name: assembly with one unit off
+        run: |
+          all="scripts plugin-packages mcp agents skills sandbox coding-tools schedule watch admin-rpc history-archive telemetry hooks permissions memory"
+          for entry in \
+            "telemetry:telemetry" \
+            "hooks:hooks" \
+            "memory:memory agents" \
+            "permissions:permissions hooks coding-tools mcp agents plugin-packages" \
+            "coding-tools:coding-tools" \
+            "schedule:schedule" \
+            "watch:watch" \
+            "admin-rpc:admin-rpc" \
+            "history-archive:history-archive"; do
+            unit="${entry%%:*}"
+            off=" ${entry#*:} "
+            features=""
+            for f in $all; do
+              case "$off" in *" $f "*) ;; *) features="$features,$f" ;; esac
+            done
+            echo "== without $unit: ${features#,}"
+            cargo check -p agix-assembly --no-default-features --features "${features#,}"
+          done
+
+      # The assembly's own tests in the build with no unit at all: what a unit
+      # adds is gated on its feature, and what is left must still hold.
+      - name: assembly tests with no units
+        run: cargo test -p agix-assembly --no-default-features

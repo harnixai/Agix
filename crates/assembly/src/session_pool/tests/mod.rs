@@ -146,11 +146,13 @@ mod background;
 mod context_op;
 mod eviction;
 mod goal_record;
+#[cfg(feature = "history-archive")]
 mod history_roots;
 mod host_skill_dirs;
 #[cfg(feature = "hooks")]
 mod hosts;
 mod hub;
+#[cfg(feature = "admin-rpc")]
 mod import_question;
 pub(in crate::session_pool) mod mcp_for_project;
 /// Multiple scenes coexisting in one daemon process.
@@ -160,6 +162,7 @@ mod permission_mode;
 mod pool_telemetry;
 mod rebuild;
 mod recorded_spec;
+#[cfg(feature = "telemetry")]
 mod recorder_spec;
 mod redact;
 mod resolve_session_permission;

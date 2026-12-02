@@ -91,6 +91,13 @@ impl HostHooks {
     }
 }
 
+impl HostConnections {
+    fn with_hooks<R>(&self, read: impl FnOnce(&mut dyn Iterator<Item = &HostHooks>) -> R) -> R {
+        let all = self.lock();
+        read(&mut all.values().map(|p| &p.hooks))
+    }
+}
+
 impl hooks::HostHookSource for HostConnections {
     fn has_hooks_for(&self, event: HookEvent) -> bool {
         self.with_hooks(|all| {

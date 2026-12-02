@@ -3,6 +3,7 @@
 use super::*;
 use base::context::Session;
 
+#[cfg(feature = "coding")]
 /// A scene's whitelist decides what the session *has*, not only what it
 /// advertises: dispatch and `ToolSearch` read the same registry.
 #[tokio::test]
@@ -118,6 +119,7 @@ async fn build_registers_what_a_rust_plugin_registers() {
     assert!(agent.health().report().find("plugin.check").is_some());
 }
 
+#[cfg(feature = "coding")]
 #[tokio::test]
 async fn admit_tools_reaches_only_the_plugins_own_tools_and_yields_to_disallowed() {
     struct Named(&'static str);
@@ -215,6 +217,7 @@ async fn a_host_can_supply_the_standing_instructions_without_a_file() {
     assert_eq!(agent.prompt.claude_md(), Some("Always run the linter."));
 }
 
+#[cfg(feature = "coding")]
 #[test]
 fn an_unattended_scene_gets_no_tools_that_wait_on_a_reply() {
     let (unattended, attended) = (
@@ -277,6 +280,7 @@ fn an_embedder_with_its_own_elicitation_keeps_ask_user_question() {
     assert!(tools.iter().any(|t| t == ASK_USER_QUESTION), "{tools:?}");
 }
 
+#[cfg(feature = "coding")]
 /// The code scene's deferred policy has to reach the tools registered
 /// *after* the seeding copy is built.
 #[tokio::test]
@@ -519,6 +523,7 @@ async fn scene_extra_tool_cannot_claim_an_engine_state_tool_name() {
 /// A scene whitelist is intersected with the registry, so a listed tool
 /// that nothing registers disappears silently.
 
+#[cfg(feature = "web")]
 #[tokio::test]
 async fn build_registers_web_search_and_the_other_bridged_tools() {
     let settings = Arc::new(test_settings());
@@ -861,6 +866,7 @@ async fn every_registered_tool_is_judged_by_the_permission_policy() {
     }
 }
 
+#[cfg(feature = "coding")]
 /// The permission policy must read the session's *live* mode, so
 /// `EnterPlanMode` moves the gate.
 #[tokio::test]

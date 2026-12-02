@@ -1056,6 +1056,7 @@ mod tests {
     /// The diagnostics an embedder
     /// registers appear beside the engine's own, and a verdict of theirs
     /// decides the overall status.
+    #[cfg(all(feature = "hooks", feature = "permissions"))]
     #[test]
     fn a_host_registered_check_joins_the_report_and_can_set_its_status() {
         struct LicenceServer;
@@ -1230,58 +1231,72 @@ mod documented_shape_tests {
         serde_json::from_str(&json).expect("the example parses as JSON once comments are stripped")
     }
 
-    /// A documented string containing `…` stands for something that varies by
-    /// machine; only its presence and type are claimed.
-    fn is_placeholder(v: &serde_json::Value) -> bool {
-        v.as_str().is_some_and(|s| s.contains('…'))
-    }
+    #[cfg(all(
+        feature = "hooks",
+        feature = "permissions",
+        feature = "memory",
+        feature = "telemetry"
+    ))]
+    mod full_build {
+        use super::*;
 
-    /// Every field the example writes must be in `actual` at the same path,
-    /// with the same value. The example may say less than the response — it
-    /// may not say anything different.
-    fn assert_documented(path: &str, documented: &serde_json::Value, actual: &serde_json::Value) {
-        match documented {
-            serde_json::Value::Object(fields) => {
-                let actual = actual
-                    .as_object()
-                    .unwrap_or_else(|| panic!("{path}: documented as an object, response is not"));
-                for (key, value) in fields {
-                    let found = actual.get(key).unwrap_or_else(|| {
-                        panic!("{path}.{key}: documented, absent from response")
-                    });
-                    assert_documented(&format!("{path}.{key}"), value, found);
-                }
-            }
-            serde_json::Value::Array(items) => {
-                let actual = actual
-                    .as_array()
-                    .unwrap_or_else(|| panic!("{path}: documented as an array, response is not"));
-                assert!(
-                    actual.len() >= items.len(),
-                    "{path}: {} entries documented, {} in the response",
-                    items.len(),
-                    actual.len()
-                );
-                for (i, item) in items.iter().enumerate() {
-                    assert_documented(&format!("{path}[{i}]"), item, &actual[i]);
-                }
-            }
-            scalar if is_placeholder(scalar) => {
-                assert!(
-                    actual.is_string(),
-                    "{path}: documented as a string placeholder, response has {actual}"
-                );
-            }
-            scalar => assert_eq!(scalar, actual, "{path}"),
+        /// A documented string containing `…` stands for something that varies by
+        /// machine; only its presence and type are claimed.
+        fn is_placeholder(v: &serde_json::Value) -> bool {
+            v.as_str().is_some_and(|s| s.contains('…'))
         }
-    }
 
-    #[test]
-    fn the_documented_example_is_a_real_response() {
-        let dir = tempfile::tempdir().unwrap();
-        let actual = report_the_example_describes(dir.path());
-        let documented = documented_doctor_example(&protocol_doc());
-        assert_documented("doctor", &documented, &actual);
+        /// Every field the example writes must be in `actual` at the same path,
+        /// with the same value. The example may say less than the response — it
+        /// may not say anything different.
+        fn assert_documented(
+            path: &str,
+            documented: &serde_json::Value,
+            actual: &serde_json::Value,
+        ) {
+            match documented {
+                serde_json::Value::Object(fields) => {
+                    let actual = actual.as_object().unwrap_or_else(|| {
+                        panic!("{path}: documented as an object, response is not")
+                    });
+                    for (key, value) in fields {
+                        let found = actual.get(key).unwrap_or_else(|| {
+                            panic!("{path}.{key}: documented, absent from response")
+                        });
+                        assert_documented(&format!("{path}.{key}"), value, found);
+                    }
+                }
+                serde_json::Value::Array(items) => {
+                    let actual = actual.as_array().unwrap_or_else(|| {
+                        panic!("{path}: documented as an array, response is not")
+                    });
+                    assert!(
+                        actual.len() >= items.len(),
+                        "{path}: {} entries documented, {} in the response",
+                        items.len(),
+                        actual.len()
+                    );
+                    for (i, item) in items.iter().enumerate() {
+                        assert_documented(&format!("{path}[{i}]"), item, &actual[i]);
+                    }
+                }
+                scalar if is_placeholder(scalar) => {
+                    assert!(
+                        actual.is_string(),
+                        "{path}: documented as a string placeholder, response has {actual}"
+                    );
+                }
+                scalar => assert_eq!(scalar, actual, "{path}"),
+            }
+        }
+
+        #[test]
+        fn the_documented_example_is_a_real_response() {
+            let dir = tempfile::tempdir().unwrap();
+            let actual = report_the_example_describes(dir.path());
+            let documented = documented_doctor_example(&protocol_doc());
+            assert_documented("doctor", &documented, &actual);
+        }
     }
 
     /// A field in the response that the example never mentions is the drift

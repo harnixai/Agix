@@ -22,5 +22,6 @@ mod sources;
 mod support_selftest;
 mod tool_pipeline;
 mod transcript_writers;
+mod units;
 mod unused_deps;
 mod wiring;

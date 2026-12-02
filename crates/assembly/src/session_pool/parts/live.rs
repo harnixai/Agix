@@ -561,7 +561,7 @@ impl LiveSessions {
         self.idle_timeout
     }
 
-    #[cfg(feature = "admin-rpc")]
+    #[cfg(any(test, feature = "admin-rpc"))]
     /// How many engines taken out of the table have not stopped yet.
     pub(in crate::session_pool) fn stopping_engines(&self) -> usize {
         self.stopping

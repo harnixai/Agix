@@ -100,6 +100,19 @@ pub(crate) fn of(description: &str) -> Option<Descriptions> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "skills")]
+    fn bundled_skill_descriptions() -> Vec<String> {
+        skills::bundled::bundled_skills()
+            .into_iter()
+            .map(|s| s.description)
+            .collect()
+    }
+
+    #[cfg(not(feature = "skills"))]
+    fn bundled_skill_descriptions() -> Vec<String> {
+        Vec::new()
+    }
+
     #[test]
     fn every_built_in_description_has_both_forms() {
         let layout = base::paths::Layout::default();
@@ -108,9 +121,7 @@ mod tests {
         let commands = base::command::BUILTIN_COMMANDS
             .iter()
             .map(|(_, description)| description.to_string());
-        let skills = skills::bundled::bundled_skills()
-            .into_iter()
-            .map(|s| s.description);
+        let skills = bundled_skill_descriptions();
         let missing: Vec<String> = scenes
             .into_iter()
             .chain(commands)

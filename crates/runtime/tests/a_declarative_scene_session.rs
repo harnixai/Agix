@@ -4,6 +4,7 @@
 //! applied to the registry the session dispatches from.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+#![cfg(feature = "coding")]
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};

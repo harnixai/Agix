@@ -4,6 +4,7 @@
 use super::permission_mode::{hold_session_lock, wait_for_lock_waiter, with_effort};
 use super::rebuild::pool_with_history;
 use super::*;
+#[cfg(feature = "skills")]
 use crate::session_pool::api::SkillDirOption;
 
 async fn session_with_effort(pool: &SessionPool) -> String {
@@ -45,6 +46,7 @@ where
     changing.await.unwrap()
 }
 
+#[cfg(feature = "skills")]
 #[tokio::test]
 async fn skill_dirs_set_as_the_session_leaves_memory_keep_the_rest_of_its_spec() {
     let (pool, _dir, _store) = pool_with_history().await;

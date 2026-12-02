@@ -68,6 +68,7 @@ pub(crate) const CRATES: &[(&str, Tier)] = &[
     ("daemon", Shell),
     ("rpc-client", TestSupport),
     ("blackbox", TestSupport),
+    ("embed-min", TestSupport),
     ("test-runner", TestSupport),
     ("mcp-toy-server", TestSupport),
     ("mcp-oauth-mock", TestSupport),
@@ -700,5 +701,195 @@ fn the_aws_lc_backend_is_reachable_only_through_the_mcp_oauth_jwt_feature() {
     ] {
         let on = linked_features(name, defaults, features);
         assert!(jwt_of(&on), "`{name}` {features:?} lost `mcp-oauth-jwt`");
+    }
+}
+
+/// The crates that are optional units of the engine: only `assembly` selects
+/// them, through the feature of the same name.
+const UNITS: &[&str] = &["telemetry", "hooks", "memory", "permissions"];
+
+/// Edges into a unit from outside `assembly`, each with why and the assembly
+/// feature that links the source crate and so must imply the target.
+const UNIT_EDGES: &[(&str, &str, &str, &str)] = &[
+    (
+        "tools",
+        "permissions",
+        "the coding tools judge the paths they write through the permission engine",
+        "coding-tools",
+    ),
+    (
+        "hooks",
+        "permissions",
+        "hook rules are matched with the permission rule syntax",
+        "hooks",
+    ),
+    (
+        "team",
+        "memory",
+        "a team's members share the memory directory's store",
+        "agents",
+    ),
+    (
+        "mcp",
+        "permissions",
+        "`permissions::url_rule` matches an MCP server's URLs",
+        "mcp",
+    ),
+];
+
+/// The shells' own optional edges into units; each must sit behind the feature of the
+/// same name.
+const SHELLS: &[&str] = &["agix", "daemon"];
+
+fn feature_closure(package: &str, feature: &str) -> BTreeSet<String> {
+    let features = &ws().package(package).features;
+    let mut seen = BTreeSet::new();
+    let mut todo = vec![feature.to_string()];
+    while let Some(f) = todo.pop() {
+        if !seen.insert(f.clone()) {
+            continue;
+        }
+        todo.extend(features.get(&f).into_iter().flatten().cloned());
+    }
+    seen
+}
+
+fn behind_own_feature(p: &Package, d: &Dep) -> bool {
+    d.optional
+        && p.features
+            .get(&d.name)
+            .is_some_and(|f| f.iter().any(|e| *e == format!("dep:{}", d.name)))
+}
+
+#[test]
+fn an_optional_unit_is_linked_only_through_its_feature() {
+    let mut problems = Vec::new();
+    let mut seen_edges = BTreeSet::new();
+    for p in ws().packages() {
+        if tier(&p.name) == TestSupport {
+            continue;
+        }
+        for d in first_party_edges(p).filter(|d| UNITS.contains(&d.name.as_str())) {
+            let listed = UNIT_EDGES
+                .iter()
+                .find(|(from, to, _, _)| *from == p.name && *to == d.name);
+            if let Some((from, to, _, feature)) = listed {
+                seen_edges.insert((*from, *to));
+                if !feature_closure("assembly", feature).contains(&format!("dep:{to}")) {
+                    problems.push(format!(
+                        "UNIT_EDGES: assembly's `{feature}` does not imply `{to}`, so a build \
+                         with `{feature}` links {from} without the unit it needs"
+                    ));
+                }
+            } else if (p.name == "assembly" || SHELLS.contains(&p.name.as_str()))
+                && behind_own_feature(p, d)
+            {
+            } else {
+                problems.push(format!("{}: {}", p.name, manifest_hit(p, &d.name)));
+            }
+        }
+    }
+    for (from, to, _, _) in UNIT_EDGES {
+        if !seen_edges.contains(&(*from, *to)) {
+            problems.push(format!(
+                "UNIT_EDGES lists {from} → {to}, which is no longer an edge"
+            ));
+        }
+    }
+    assert!(
+        problems.is_empty(),
+        "a unit crate is linked outside its feature (only assembly, agix and daemon select \
+         units, each behind the feature of the same name; the rest is UNIT_EDGES, with the \
+         assembly feature that implies the unit). Reach the unit through a `base` contract, or \
+         list the edge:\n  {}",
+        problems.join("\n  ")
+    );
+}
+
+#[test]
+fn the_minimal_daemon_links_no_unit_and_the_default_one_links_all() {
+    let minimal = linked_crates("daemon", false, &[]);
+    allow::non_vacuous("deps::minimal daemon closure", minimal.len(), 8);
+    let leaked: Vec<&&str> = UNITS.iter().filter(|u| minimal.contains(**u)).collect();
+    assert!(
+        leaked.is_empty(),
+        "`daemon --no-default-features` links {leaked:?}; units enter only through assembly's \
+         features"
+    );
+    let default = linked_crates("daemon", true, &[]);
+    let missing: Vec<&&str> = UNITS.iter().filter(|u| !default.contains(**u)).collect();
+    assert!(
+        missing.is_empty(),
+        "the default daemon build does not link {missing:?}; this guard cannot tell a minimal \
+         build from an ordinary one"
+    );
+}
+
+fn tree_crates(package: &str, defaults: bool) -> BTreeSet<String> {
+    let mut cmd = std::process::Command::new(env!("CARGO"));
+    cmd.args([
+        "tree",
+        "--offline",
+        "-p",
+        package,
+        "-e",
+        "normal,build",
+        "--prefix",
+        "none",
+    ])
+    .current_dir(ws().root());
+    if !defaults {
+        cmd.arg("--no-default-features");
+    }
+    let out = cmd.output().expect("cargo tree did not start");
+    assert!(
+        out.status.success(),
+        "cargo tree -p {package} failed:\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| l.split_whitespace().next())
+        .map(str::to_string)
+        .collect()
+}
+
+/// `globset` is not listed: `settings` matches `app.trusted_projects` patterns with it.
+/// Nor is `tracing-subscriber`: `agixd` installs it and `agix` always enables assembly's
+/// `log-filter`, so neither build can be without it.
+const NOT_IN_THE_MINIMAL_BUILD: &[&str] = &[
+    "notify",
+    "zip",
+    "ignore",
+    "similar",
+    "agix-telemetry",
+    "agix-hooks",
+    "agix-memory",
+    "agix-permissions",
+];
+
+#[test]
+fn the_minimal_builds_link_none_of_the_units_dependencies() {
+    for package in ["agixd", "agix"] {
+        let minimal = tree_crates(package, false);
+        allow::non_vacuous("deps::minimal cargo tree", minimal.len(), 50);
+        let leaked: Vec<&&str> = NOT_IN_THE_MINIMAL_BUILD
+            .iter()
+            .filter(|c| minimal.contains(**c))
+            .collect();
+        assert!(
+            leaked.is_empty(),
+            "`{package} --no-default-features` links {leaked:?}; they belong behind the \
+             assembly features of the units that use them"
+        );
+        let default = tree_crates(package, true);
+        let missing: Vec<&&str> = NOT_IN_THE_MINIMAL_BUILD
+            .iter()
+            .filter(|c| !default.contains(**c))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "the default `{package}` build does not link {missing:?}; the list is stale"
+        );
     }
 }

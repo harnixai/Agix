@@ -32,10 +32,10 @@ pub(crate) struct HostConnections {
     inner: Arc<Mutex<BTreeMap<HostId, Provider>>>,
 }
 
-struct Provider {
+pub(crate) struct Provider {
     watcher: Arc<dyn SessionWatcher>,
     tools: Vec<HostToolDecl>,
-    hooks: HostHooks,
+    pub(crate) hooks: HostHooks,
     slots: Arc<tokio::sync::Semaphore>,
 }
 
@@ -55,7 +55,6 @@ impl Provider {
 }
 
 /// A hook to register, with the events it fires on.
-#[cfg_attr(not(feature = "hooks"), allow(dead_code))]
 pub(crate) struct HookEntry {
     pub(crate) index: usize,
     pub(crate) events: Vec<HookEvent>,
@@ -65,7 +64,7 @@ pub(crate) struct HookEntry {
 }
 
 impl HostConnections {
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<HostId, Provider>> {
+    pub(crate) fn lock(&self) -> MutexGuard<'_, BTreeMap<HostId, Provider>> {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -154,15 +153,5 @@ impl HostConnections {
     /// Forget `host`; whether it provided anything.
     pub(in crate::session_pool) fn remove(&self, host: HostId) -> bool {
         self.lock().remove(&host).is_some()
-    }
-
-    /// Each connection's hooks, read under the registry's lock.
-    #[cfg_attr(not(feature = "hooks"), allow(dead_code))]
-    pub(crate) fn with_hooks<R>(
-        &self,
-        read: impl FnOnce(&mut dyn Iterator<Item = &HostHooks>) -> R,
-    ) -> R {
-        let all = self.lock();
-        read(&mut all.values().map(|p| &p.hooks))
     }
 }

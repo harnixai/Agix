@@ -1,0 +1,17 @@
+[package]
+name = "embed-min"
+version.workspace = true
+edition.workspace = true
+publish = false
+description = "The smallest embedding: the facade with no default features, driven over the JSON-RPC stream against a stub model"
+autotests = false
+
+[dev-dependencies]
+agix       = { path = "../../crates/agix", default-features = false }
+tokio      = { workspace = true, features = ["net", "io-util", "macros", "rt-multi-thread", "time"] }
+serde_json = { workspace = true }
+tempfile   = { workspace = true }
+
+[[test]]
+name = "embed_min"
+path = "tests/embed_min.rs"

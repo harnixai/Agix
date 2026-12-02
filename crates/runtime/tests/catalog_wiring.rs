@@ -85,7 +85,9 @@ use runtime::prompt_assembly::DefaultAssembler;
 use settings::{LoadedSettings, Settings};
 use tokio_util::sync::CancellationToken;
 
+#[cfg(feature = "web")]
 const FETCHED: &str = "http://model.invalid/";
+#[cfg(feature = "web")]
 const FETCH_INPUT: &str = r#"{"url": "http://model.invalid/"}"#;
 const RULE_PATH: &str = "/srv/rules/probe.md";
 
@@ -169,6 +171,7 @@ const PROBES: &[Probe] = &[
                 ))
         },
     },
+    #[cfg(feature = "web")]
     Probe {
         id: "exec.network",
         builder: "exec",
@@ -1251,9 +1254,12 @@ fn builder_wired() -> BTreeSet<&'static str> {
 fn every_point_a_builder_method_wires_is_probed() {
     let probed: BTreeSet<&str> = PROBES.iter().map(|p| p.id).collect();
     assert_eq!(probed.len(), PROBES.len(), "a point is probed twice");
+    #[allow(unused_mut)]
+    let mut wired = builder_wired();
+    #[cfg(not(feature = "web"))]
+    wired.remove("exec.network");
     assert_eq!(
-        probed,
-        builder_wired(),
+        probed, wired,
         "the catalog's `Wiring::Builder` points are not the probed ones"
     );
 }
