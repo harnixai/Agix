@@ -1,5 +1,6 @@
 //! A `/name` skill command that `UserPromptSubmit` blocks leaves nothing of
-//! itself behind: its `allowed-tools` grants do not reach the next turn.
+//! itself behind: its `allowed-tools` grants do not reach the next turn, and
+//! the commands in its body never run.
 
 use blackbox::{Answer, LiveConfig, LiveRun, ProviderStub, Reply};
 use serde_json::json;
@@ -85,6 +86,31 @@ async fn a_blocked_slash_skills_grants_do_not_reach_the_next_turn() -> anyhow::R
         "the next turn's call must be asked about, not granted by the blocked skill"
     );
     assert!(run.read_file("granted.txt").is_none());
+    run.finish().await;
+    Ok(())
+}
+
+/// `UserPromptSubmit` sees the command as it was typed, before the skill is
+/// expanded, so a hook that blocks it stops the commands in its body too.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_blocked_slash_skill_runs_none_of_its_commands() -> anyhow::Result<()> {
+    let stub = ProviderStub::start().await?;
+    let (mut run, _hooks) = start("blocked-slash-commands", &stub).await?;
+    let session = run.session().await?;
+    let blocked = run.turn(&session, "/granter BLOCK-THIS").await?;
+    let ended = blocked.turn_complete_event.clone().unwrap_or_default();
+    assert_eq!(ended["stop_reason"], "stopped_by_hook", "{ended}");
+    assert!(
+        run.read_file("inline-ran.txt").is_none(),
+        "the blocked skill's inline command ran"
+    );
+
+    stub.script([Reply::text("granted")]);
+    run.turn(&session, "/granter go ahead").await?;
+    assert!(
+        run.read_file("inline-ran.txt").is_some(),
+        "the skill's inline command did not run when nothing blocked it"
+    );
     run.finish().await;
     Ok(())
 }

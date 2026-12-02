@@ -1,6 +1,6 @@
 //! 一次回合的入口与收尾：目标变化落盘、输入分发、用户提示拦截与钩子、排队消息投递、回合结束。
 
-use super::attachments::describe_attachments;
+use super::prompt_screen::PromptScreen;
 use super::token_budget::{find_token_budget_directive, strip_token_budget_directive};
 use super::{TurnError, TurnOutcome, ENDS_A_GOAL_ROUND_NORMALLY};
 use crate::agent::{Agent, EngineCommand, InputMessage};
@@ -8,19 +8,11 @@ use base::context::Session;
 use base::event::AgentEvent;
 use base::interface::hooks::{HookEvent, HookInput};
 use base::interface::model::{MessageRole, ModelContentBlock, ModelMessage, Usage};
-use base::interface::prompt_middleware::{PromptDecision, PromptDelivery};
+use base::interface::prompt_middleware::PromptDelivery;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 /// A permission mode as hooks see it: the name settings files use.
-pub(super) enum PromptScreen {
-    Pass {
-        content: String,
-        context: Vec<String>,
-    },
-    Blocked(Option<String>),
-}
-
 pub(super) fn running_task_summary(task: &base::context::RunningTask) -> String {
     let kind = task.task_type.as_str();
     let detail = task.detail.lock().unwrap_or_else(|e| e.into_inner());
@@ -229,7 +221,10 @@ impl Agent {
         // are this turn's calls.
         self.gate.run_turn_starts();
         if let Some(sc) = crate::commands::parse_slash_command(&content) {
-            if let Some(outcome) = self.run_slash_command(&sc, &mut attachments, &cancel).await {
+            if let Some(outcome) = self
+                .run_slash_command(&sc, &content, &mut attachments, &cancel)
+                .await
+            {
                 return outcome;
             }
         }
@@ -255,6 +250,7 @@ impl Agent {
             attachments,
             cancel,
             history::entry::MessageOrigin::User,
+            None,
         )
         .await
     }
@@ -262,6 +258,7 @@ impl Agent {
     async fn run_slash_command(
         &mut self,
         sc: &crate::commands::SlashCommand,
+        typed: &str,
         attachments: &mut Vec<crate::agent::Attachment>,
         cancel: &CancellationToken,
     ) -> Option<Result<TurnOutcome, TurnError>> {
@@ -273,6 +270,7 @@ impl Agent {
                     std::mem::take(attachments),
                     cancel.clone(),
                     history::entry::MessageOrigin::Command,
+                    None,
                 )
                 .await,
             );
@@ -281,22 +279,10 @@ impl Agent {
         if let Some(cmd) = self.tooling.commands().resolve(&sc.name) {
             match cmd {
                 crate::commands::Command::Prompt { entry } => {
-                    let ctx = self
-                        .context_outside_a_call(cancel, format!("slash-{}", self.current_turn_id));
-                    let expansion = self
-                        .tooling
-                        .commands()
-                        .run_prompt_command(&entry, sc, &ctx)
-                        .await;
-                    self.gate.set_slash_grants(expansion.grants);
+                    let attachments = std::mem::take(attachments);
                     return Some(
-                        self.run_user_turn(
-                            expansion.text,
-                            std::mem::take(attachments),
-                            cancel.clone(),
-                            history::entry::MessageOrigin::Command,
-                        )
-                        .await,
+                        self.run_skill_command(&entry, sc, typed, attachments, cancel)
+                            .await,
                     );
                 }
                 crate::commands::Command::McpPrompt { .. } => {
@@ -484,6 +470,7 @@ impl Agent {
         attachments: Vec<crate::agent::Attachment>,
         cancel: CancellationToken,
         origin: history::entry::MessageOrigin,
+        screened: Option<PromptScreen>,
     ) -> Result<TurnOutcome, TurnError> {
         if self.charged_to.is_none() {
             let session_budget = self.settings().values.session.token_budget;
@@ -498,7 +485,7 @@ impl Agent {
         self.open_turn.open(self.turn.scope.spend().clone());
         crate::steering::lock(&self.channels.steering).open();
         let outcome = self
-            .run_user_turn_inner(content, attachments, cancel, origin)
+            .run_user_turn_inner(content, attachments, cancel, origin, screened)
             .await;
         let undelivered = crate::steering::lock(&self.channels.steering).close();
         if !undelivered.is_empty() {
@@ -601,95 +588,6 @@ impl Agent {
             );
         }
         !notices.is_empty()
-    }
-
-    /// `UserPromptSubmit` and then the prompt middlewares for one user
-    /// message: what to put in the transcript, or why not to.
-    pub(super) async fn screen_user_prompt(
-        &self,
-        content: String,
-        attachments: &[crate::agent::Attachment],
-        delivery: PromptDelivery,
-        stop: &CancellationToken,
-    ) -> PromptScreen {
-        let (mut content, context) = match self.run_prompt_hooks(content, delivery, stop).await {
-            PromptScreen::Pass { content, context } => (content, context),
-            blocked => return blocked,
-        };
-        let attachments = if self.prompt.middleware().is_empty() {
-            Vec::new()
-        } else {
-            describe_attachments(attachments).await
-        };
-        for middleware in self.prompt.middleware().iter() {
-            let call = base::interface::prompt_middleware::PromptCall {
-                session_id: &self.session.session_id,
-                turn_id: &self.current_turn_id,
-                content: &content,
-                delivery,
-                permission_mode: self.session_state.permission_mode(),
-            };
-            match middleware
-                .inspect_with_attachments(&call, &attachments)
-                .await
-            {
-                PromptDecision::Continue => {}
-                PromptDecision::Rewrite(rewritten) => content = rewritten,
-                PromptDecision::Block { message } => {
-                    tracing::info!(
-                        delivery = delivery.as_str(),
-                        reason = message.as_deref().unwrap_or("no reason given"),
-                        "a prompt middleware blocked this message"
-                    );
-                    return PromptScreen::Blocked(message);
-                }
-            }
-        }
-        PromptScreen::Pass { content, context }
-    }
-
-    pub(super) async fn run_prompt_hooks(
-        &self,
-        content: String,
-        delivery: PromptDelivery,
-        stop: &CancellationToken,
-    ) -> PromptScreen {
-        if !self.gate.hooks().has_hooks_for(HookEvent::UserPromptSubmit) {
-            return PromptScreen::Pass {
-                content,
-                context: Vec::new(),
-            };
-        }
-        let prompt_input = HookInput {
-            hook_event_name: "UserPromptSubmit".into(),
-            session_id: self.session.session_id.clone(),
-            cwd: self.session_config.working_dir().display().to_string(),
-            permission_mode: hook_permission_mode(self.session_state.permission_mode()),
-            depth: self.identity.agent_depth(),
-            user_prompt: Some(content.clone()),
-            delivery: Some(delivery.as_str().to_string()),
-            spend: self.open_turn.side_call_node(),
-            ..Default::default()
-        };
-        let hook_result = self
-            .gate
-            .hooks()
-            .run(HookEvent::UserPromptSubmit, &prompt_input, stop)
-            .await;
-        if let Some(response) = hook_result.blocked {
-            tracing::info!(
-                delivery = delivery.as_str(),
-                reason = response.message.as_deref().unwrap_or("no reason given"),
-                "UserPromptSubmit hook blocked this message"
-            );
-            return PromptScreen::Blocked(response.message);
-        }
-        let context = hook_result.context;
-        let content = match hook_result.updated_input.as_ref().and_then(|v| v.as_str()) {
-            Some(rewritten) => rewritten.to_string(),
-            None => content,
-        };
-        PromptScreen::Pass { content, context }
     }
 
     /// The one way a user turn ends: persist, then announce.

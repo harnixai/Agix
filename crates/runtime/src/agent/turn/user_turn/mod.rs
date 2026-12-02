@@ -71,8 +71,12 @@ impl Agent {
         attachments: Vec<crate::agent::Attachment>,
         cancel: CancellationToken,
         origin: history::entry::MessageOrigin,
+        screened: Option<crate::turn::prompt_screen::PromptScreen>,
     ) -> Result<TurnOutcome, TurnError> {
-        let (content, hook_context) = match self.open_turn(content, &attachments, &cancel).await {
+        let opened = self
+            .open_turn(content, &attachments, &cancel, screened)
+            .await;
+        let (content, hook_context) = match opened {
             ControlFlow::Continue(opened) => opened,
             ControlFlow::Break(blocked) => return Ok(blocked),
         };

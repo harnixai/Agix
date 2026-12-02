@@ -3,8 +3,8 @@
 use super::SkillDiscovery;
 use crate::agent::Agent;
 use crate::turn::attachments::resolve_attachments;
-use crate::turn::process::PromptScreen;
 use crate::turn::prompt::user_text_fingerprint;
+use crate::turn::prompt_screen::PromptScreen;
 use crate::turn::TurnOutcome;
 use base::context::Session;
 use base::event::AgentEvent;
@@ -22,14 +22,24 @@ impl Agent {
         mut content: String,
         attachments: &[crate::agent::Attachment],
         cancel: &CancellationToken,
+        screened: Option<PromptScreen>,
     ) -> ControlFlow<TurnOutcome, (String, Vec<String>)> {
         let context;
         // UserPromptSubmit runs before any turn setup has touched anything. A
         // hook that errors or times out counts as having said nothing.
-        match self
-            .screen_user_prompt(content, attachments, PromptDelivery::Turn, cancel)
-            .await
-        {
+        // `screened` is its verdict on a message it saw before this.
+        let screen = match screened {
+            Some(PromptScreen::Pass { context, .. }) => {
+                self.run_prompt_middleware(content, context, attachments, PromptDelivery::Turn)
+                    .await
+            }
+            Some(blocked) => blocked,
+            None => {
+                self.screen_user_prompt(content, attachments, PromptDelivery::Turn, cancel)
+                    .await
+            }
+        };
+        match screen {
             PromptScreen::Pass {
                 content: screened,
                 context: hook_context,
