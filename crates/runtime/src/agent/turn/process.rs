@@ -705,6 +705,7 @@ impl Agent {
         &mut self,
         outcome: Result<TurnOutcome, TurnError>,
     ) -> Result<TurnOutcome, TurnError> {
+        self.gate.set_slash_grants(Vec::new());
         let ended_normally = matches!(&outcome, Ok(o) if ENDS_A_GOAL_ROUND_NORMALLY.contains(&o.stop_reason.as_str()));
         if !ended_normally {
             self.session_state.goal_disarm();

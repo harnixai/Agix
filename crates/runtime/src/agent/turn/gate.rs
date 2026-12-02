@@ -119,6 +119,8 @@ impl Gate {
         }
     }
 
+    /// The grants of the skill command this turn was opened with, taken by
+    /// [`Self::begin_turn`]; a turn that ends before it opens drops them.
     pub(crate) fn set_slash_grants(&mut self, grants: Vec<base::interface::permission::Grant>) {
         self.slash_skill_grants = grants;
     }

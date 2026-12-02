@@ -72,6 +72,7 @@ mod session_rewind;
 mod session_settings;
 mod settings_take_effect;
 mod skills_and_memory;
+mod slash_skill_screen;
 mod stream_recovery;
 mod subagent_providers;
 mod team_lifecycle;
