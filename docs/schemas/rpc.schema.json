@@ -11546,6 +11546,7 @@
       }
     },
     "session.call": {
+      "module": "telemetry",
       "params": {
         "$ref": "#/$defs/CallParams"
       },
@@ -11554,6 +11555,7 @@
       }
     },
     "session.callBlob": {
+      "module": "telemetry",
       "params": {
         "$ref": "#/$defs/CallBlobParams"
       },
@@ -11562,6 +11564,7 @@
       }
     },
     "session.calls": {
+      "module": "telemetry",
       "params": {
         "$ref": "#/$defs/CallsParams"
       },
@@ -11740,6 +11743,7 @@
       }
     },
     "session.rerunCall": {
+      "module": "telemetry",
       "params": {
         "$ref": "#/$defs/RerunCallParams"
       },

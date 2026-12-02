@@ -174,6 +174,7 @@ impl LoadedSettings {
             }
         }
         let mut out = self.clone();
+        out.note_set_blocks(&layer);
         out.take_rules(&mut layer, subject, loosen, &mut held);
         if let Some(providers) = layer.remove("providers") {
             lower["providers"] = crate::loaded::providers_first(&providers, &lower);

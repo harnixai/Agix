@@ -494,6 +494,15 @@ fn every_optional_module_s_methods_are_listed_with_their_module() {
             Some("admin-rpc")
         } else if ["session.export", "session.import", "session.search"].contains(name) {
             Some("history-archive")
+        } else if [
+            "session.calls",
+            "session.call",
+            "session.callBlob",
+            "session.rerunCall",
+        ]
+        .contains(name)
+        {
+            Some("telemetry")
         } else {
             None
         };

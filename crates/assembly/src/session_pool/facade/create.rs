@@ -201,7 +201,7 @@ impl SessionPool {
         self.live.refuse_while_shutting_down()?;
         self.live.wait_until_stopped(&session_id).await?;
         let claim = self.claim_log(&session_id).await?;
-        let spec = self.spec_for(&session_id, log, options, &binding).await;
+        let spec = self.spec_for(&session_id, log, options, &binding).await?;
         self.directory.note_served(place.project.as_deref());
         let core = SessionCore::new(
             &session_id,
@@ -342,17 +342,17 @@ impl SessionPool {
         })
     }
 
-    /// The spec of a session being brought up, with a recording's root
-    /// frozen into `options` before they can be kept.
+    /// The spec of a session being brought up, from `options` as a spec
+    /// keeps them ([`options_to_keep`]).
     async fn spec_for(
         &self,
         session_id: &str,
         log: Option<&[history::entry::EnvelopedEntry]>,
         options: Option<&SessionOptions>,
         binding: &ProjectBinding,
-    ) -> SessionSpec {
-        let options = freeze_recording_root(options, &binding.settings);
-        self.specs.spec_for(session_id, log, options.as_ref()).await
+    ) -> Result<SessionSpec, CreateError> {
+        let options = options_to_keep(options, &binding.settings)?;
+        Ok(self.specs.spec_for(session_id, log, options.as_ref()).await)
     }
 
     /// Put the next engine under live `sid`, whose slot `held` keeps turns
@@ -386,7 +386,7 @@ impl SessionPool {
         let binding = self.binding_for(core.project(), &scene_id).await;
         let spec = self
             .spec_for(sid, has_history.then_some(&recorded[..]), options, &binding)
-            .await;
+            .await?;
         let restore = if has_history {
             Restore::Kept
         } else {
@@ -623,11 +623,11 @@ impl SessionPool {
         built
             .agent
             .telemetry()
-            .record(telemetry::TelemetryEvent::session_start(
+            .record(base::telemetry::TelemetryEvent::session_start(
                 session_id,
                 0,
                 None,
-                telemetry::SessionStartPayload {
+                base::telemetry::SessionStartPayload {
                     scene: scene_id,
                     permission_mode: mode_name,
                     model: built.session_config.model_name().to_string(),
@@ -704,14 +704,14 @@ impl SessionPool {
             .any(|e| !e.is_sidechain && matches!(e.entry, history::entry::LogEntry::User { .. }));
         agent
             .telemetry()
-            .record(telemetry::TelemetryEvent::resume_action(
+            .record(base::telemetry::TelemetryEvent::resume_action(
                 session_id,
                 0,
                 None,
-                telemetry::ResumeActionPayload {
+                base::telemetry::ResumeActionPayload {
                     outcome: match &resume_result {
-                        Ok(()) => telemetry::ResumeOutcome::Succeeded,
-                        Err(_) => telemetry::ResumeOutcome::Failed,
+                        Ok(()) => base::telemetry::ResumeOutcome::Succeeded,
+                        Err(_) => base::telemetry::ResumeOutcome::Failed,
                     },
                     source: "jsonl".into(),
                     entry_count,

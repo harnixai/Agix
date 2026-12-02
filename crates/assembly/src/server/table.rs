@@ -223,6 +223,14 @@ mod tests {
                 "history-archive",
                 cfg!(feature = "history-archive"),
             ),
+            ("session.calls", "telemetry", cfg!(feature = "telemetry")),
+            ("session.call", "telemetry", cfg!(feature = "telemetry")),
+            ("session.callBlob", "telemetry", cfg!(feature = "telemetry")),
+            (
+                "session.rerunCall",
+                "telemetry",
+                cfg!(feature = "telemetry"),
+            ),
         ];
         for (name, unit, compiled) in units {
             let info = methods()

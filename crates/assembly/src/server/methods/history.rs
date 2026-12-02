@@ -2,16 +2,21 @@
 //! 录像：`session.calls` / `call` / `callBlob` / `rerunCall`；内容搜索：`session.search`。
 
 use super::*;
+#[cfg(feature = "telemetry")]
+use crate::rpc::methods::history::SystemEditParam;
 use crate::rpc::methods::history::{
     AppendEntryParams, CallBlobParams, CallParams, CallsParams, EntriesParams, ExportParams,
-    HistoryParams, ImportParams, RerunCallParams, SearchParams, SystemEditParam,
+    HistoryParams, ImportParams, RerunCallParams, SearchParams,
 };
 #[cfg(feature = "history-archive")]
 use crate::session_pool::api::SearchRequest;
+#[cfg(feature = "telemetry")]
+use crate::session_pool::api::{BlockSelector, RerunEdits, RerunRequest, SystemEdit};
 use crate::session_pool::api::{
-    BlockSelector, CallBlob, CallDetail, CallList, EntryList, EntryView, ExportSummary,
-    HistoryPage, ImportSummary, RerunEdits, RerunRequest, RerunResult, SearchResult, SystemEdit,
+    CallBlob, CallDetail, CallList, EntryList, EntryView, ExportSummary, HistoryPage,
+    ImportSummary, RerunResult, SearchResult,
 };
+#[cfg(feature = "telemetry")]
 use tokio_util::sync::CancellationToken;
 
 rpc_methods! {
@@ -22,10 +27,14 @@ rpc_methods! {
     "session.export" => export(ExportParams) -> ExportSummary ["history-archive", cfg!(feature = "history-archive")];
     #[cfg(feature = "history-archive")]
     "session.import" => import(ImportParams) -> ImportSummary ["history-archive", cfg!(feature = "history-archive")];
-    "session.calls" => calls(CallsParams) -> CallList;
-    "session.call" => call(CallParams) -> CallDetail;
-    "session.callBlob" => call_blob(CallBlobParams) -> CallBlob;
-    "session.rerunCall" => rerun_call(RerunCallParams) -> RerunResult;
+    #[cfg(feature = "telemetry")]
+    "session.calls" => calls(CallsParams) -> CallList ["telemetry", cfg!(feature = "telemetry")];
+    #[cfg(feature = "telemetry")]
+    "session.call" => call(CallParams) -> CallDetail ["telemetry", cfg!(feature = "telemetry")];
+    #[cfg(feature = "telemetry")]
+    "session.callBlob" => call_blob(CallBlobParams) -> CallBlob ["telemetry", cfg!(feature = "telemetry")];
+    #[cfg(feature = "telemetry")]
+    "session.rerunCall" => rerun_call(RerunCallParams) -> RerunResult ["telemetry", cfg!(feature = "telemetry")];
     #[cfg(feature = "history-archive")]
     "session.search" => search(SearchParams) -> SearchResult ["history-archive", cfg!(feature = "history-archive")];
 }
@@ -114,9 +123,12 @@ async fn import(
         .await
 }
 
+#[cfg(feature = "telemetry")]
 const CALLS_DEFAULT_LIMIT: u64 = 200;
+#[cfg(feature = "telemetry")]
 const CALLS_MAX_LIMIT: u64 = 500;
 
+#[cfg(feature = "telemetry")]
 async fn calls(s: &DaemonServer, _: &Call, params: CallsParams) -> Result<CallList, PoolError> {
     let limit = params
         .limit
@@ -132,6 +144,7 @@ async fn calls(s: &DaemonServer, _: &Call, params: CallsParams) -> Result<CallLi
         .await
 }
 
+#[cfg(feature = "telemetry")]
 async fn call(s: &DaemonServer, _: &Call, params: CallParams) -> Result<CallDetail, PoolError> {
     s.pool
         .session_call(
@@ -142,6 +155,7 @@ async fn call(s: &DaemonServer, _: &Call, params: CallParams) -> Result<CallDeta
         .await
 }
 
+#[cfg(feature = "telemetry")]
 async fn call_blob(
     s: &DaemonServer,
     _: &Call,
@@ -152,6 +166,7 @@ async fn call_blob(
         .await
 }
 
+#[cfg(feature = "telemetry")]
 async fn rerun_call(
     s: &DaemonServer,
     cx: &Call,
@@ -170,6 +185,7 @@ async fn rerun_call(
     }
 }
 
+#[cfg(feature = "telemetry")]
 fn rerun_request(params: RerunCallParams) -> Result<RerunRequest, PoolError> {
     let edits = params.edits.unwrap_or_default();
     let system = edits
@@ -195,6 +211,7 @@ fn rerun_request(params: RerunCallParams) -> Result<RerunRequest, PoolError> {
     })
 }
 
+#[cfg(feature = "telemetry")]
 fn system_edit(at: usize, edit: SystemEditParam) -> Result<SystemEdit, PoolError> {
     let refuse = |why: &str| PoolError::InvalidRequest(format!("edits.system[{at}]: {why}"));
     let block = match (edit.index, edit.source) {
@@ -230,6 +247,7 @@ async fn search(
         .await
 }
 
+#[cfg(any(feature = "telemetry", feature = "history-archive"))]
 fn clamp(n: u64, max: u64) -> usize {
     usize::try_from(n.min(max)).unwrap_or(usize::MAX)
 }

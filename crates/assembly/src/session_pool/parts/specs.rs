@@ -38,7 +38,7 @@ pub(in crate::session_pool) struct SessionSpec {
     /// rebuild appends to the recording it was writing and continues a replay
     /// where it stood instead of from the first recorded call. Not persisted:
     /// a daemon that starts again starts the recording over.
-    pub(in crate::session_pool) recorder: Option<Arc<telemetry::recorder::Recorder>>,
+    pub(in crate::session_pool) recorder: Option<crate::units::telemetry::RecorderShare>,
 }
 
 impl SessionSpec {
@@ -228,7 +228,7 @@ impl SpecStore {
             }
         }
         if spec.options.as_ref().is_some_and(|o| o.recorder.is_some()) {
-            spec.recorder = Some(telemetry::recorder::Recorder::new());
+            spec.recorder = Some(crate::units::telemetry::new_recorder());
         }
         let spec = self
             .lock()

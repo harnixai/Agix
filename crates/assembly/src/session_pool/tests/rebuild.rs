@@ -247,7 +247,7 @@ async fn eviction_keeps_only_the_specs_a_log_cannot_give_back() {
     let logged = new_session(&pool).await;
     let recording = new_session(&pool).await;
     pool.specs.with_mut(&recording, |spec| {
-        spec.recorder = Some(telemetry::recorder::Recorder::new())
+        spec.recorder = Some(crate::units::telemetry::new_recorder())
     });
     for sid in [&logged, &recording] {
         let live = pool.live.remove(sid).await.unwrap();

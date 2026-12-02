@@ -134,28 +134,28 @@ impl DaemonEvent {
     }
 
     /// The pool-level telemetry this event also is, if any.
-    pub(crate) fn telemetry(&self) -> Option<telemetry::TelemetryEvent> {
+    pub(crate) fn telemetry(&self) -> Option<base::telemetry::TelemetryEvent> {
         Some(match self {
             Self::McpConnected {
                 server,
                 transport,
                 tool_count,
-            } => telemetry::TelemetryEvent::mcp_server_connected(
+            } => base::telemetry::TelemetryEvent::mcp_server_connected(
                 "",
                 0,
                 None,
-                telemetry::McpServerConnectedPayload {
+                base::telemetry::McpServerConnectedPayload {
                     server_name: server.clone(),
                     transport: transport.clone(),
                     tool_count: *tool_count,
                 },
             ),
             Self::McpConnectFailed { server, error } => {
-                telemetry::TelemetryEvent::mcp_connection_error(
+                base::telemetry::TelemetryEvent::mcp_connection_error(
                     "",
                     0,
                     None,
-                    telemetry::McpConnectionErrorPayload {
+                    base::telemetry::McpConnectionErrorPayload {
                         server_name: server.clone(),
                         error_message: error.clone(),
                     },

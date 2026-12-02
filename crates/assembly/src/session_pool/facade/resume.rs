@@ -6,6 +6,7 @@ use crate::session_pool::parts::directory::{
 use crate::session_pool::parts::live::Workplace;
 use crate::session_pool::*;
 use base::context::Session;
+use base::telemetry::{ResumeActionPayload, ResumeOutcome, TelemetryEvent};
 
 impl SessionPool {
     /// See [`SceneCheck`]. Safe to call unconditionally, including for a
@@ -129,12 +130,12 @@ impl SessionPool {
             let (report, pending) = self
                 .watched_report(&core, api::ResumeStatus::AlreadyActive, mode, watcher)
                 .await;
-            self.events.record(telemetry::TelemetryEvent::resume_action(
+            self.events.record(TelemetryEvent::resume_action(
                 session_id,
                 0,
                 None,
-                telemetry::ResumeActionPayload {
-                    outcome: telemetry::ResumeOutcome::Succeeded,
+                ResumeActionPayload {
+                    outcome: ResumeOutcome::Succeeded,
                     source: "already_active".into(),
                     entry_count: report.entry_count,
                     projected_message_count: report.message_count,
@@ -324,12 +325,12 @@ impl SessionPool {
     }
 
     fn record_refused_resume(&self, session_id: &str, why: &str, started: Instant) {
-        self.events.record(telemetry::TelemetryEvent::resume_action(
+        self.events.record(TelemetryEvent::resume_action(
             session_id,
             0,
             None,
-            telemetry::ResumeActionPayload {
-                outcome: telemetry::ResumeOutcome::Failed,
+            ResumeActionPayload {
+                outcome: ResumeOutcome::Failed,
                 source: why.into(),
                 entry_count: 0,
                 projected_message_count: 0,

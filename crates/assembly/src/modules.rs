@@ -45,6 +45,7 @@ pub fn compiled() -> Vec<&'static str> {
             out.push(unit);
         }
     }
+    out.extend(crate::units::compiled());
     out
 }
 

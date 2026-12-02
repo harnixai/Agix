@@ -155,6 +155,7 @@ pub(in crate::session_pool) mod mcp_for_project;
 /// Multiple scenes coexisting in one daemon process.
 mod multi_scene;
 mod permission_mode;
+#[cfg(feature = "telemetry")]
 mod pool_telemetry;
 mod rebuild;
 mod recorded_spec;

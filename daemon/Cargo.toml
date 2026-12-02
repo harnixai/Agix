@@ -75,7 +75,7 @@ assembly = { workspace = true, features = ["rpc-schema"] }
 #     cargo build -p agixd                                            # full + scripts + packages
 #     cargo build -p agixd --no-default-features --features coding,scripts
 #     cargo build -p agixd --no-default-features                      # minimal: the kernel
-default = ["full", "scripts", "plugin-packages", "sandbox", "schedule", "watch", "admin-rpc", "history-archive"]
+default = ["full", "scripts", "plugin-packages", "sandbox", "schedule", "watch", "admin-rpc", "history-archive", "telemetry"]
 coding = ["mcp", "mcp-oauth-jwt", "agents", "skills", "web", "structured-output", "ptc"]
 full = ["coding", "ws"]
 mcp = ["assembly/mcp"]
@@ -94,7 +94,8 @@ schedule = ["assembly/schedule"]
 watch = ["assembly/watch"]
 admin-rpc = ["assembly/admin-rpc"]
 history-archive = ["assembly/history-archive"]
-otel = ["assembly/otel"]
+telemetry = ["assembly/telemetry"]
+otel = ["telemetry", "assembly/otel"]
 
 [[test]]
 name = "integration"

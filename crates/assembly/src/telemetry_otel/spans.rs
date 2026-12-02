@@ -470,6 +470,7 @@ impl SpanTree {
         let kind = match p.kind {
             telemetry::CompactKind::Compact => "compact",
             telemetry::CompactKind::Trim => "trim",
+            _ => "other",
         };
         let attributes = vec![
             KeyValue::new("agix.compact.kind", kind),

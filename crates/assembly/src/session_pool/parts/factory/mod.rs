@@ -16,7 +16,7 @@ use crate::session_pool::parts::bindings::ProjectBinding;
 use crate::session_pool::parts::hosts::HostConnections;
 use crate::session_pool::parts::phase::Generation;
 use crate::session_pool::parts::specs::SessionSpec;
-use crate::session_pool::pool_telemetry::{otel_sink, recordings_root, session_clock};
+use crate::session_pool::pool_telemetry::{recordings_root, session_clock};
 use crate::session_pool::{CreateError, SessionCtx, SessionCustomizer};
 use base::interface::permission::PermissionPolicy;
 use base::interface::scene::SceneSpec;
@@ -26,8 +26,6 @@ use runtime::agent::{Agent, Builder, EventReceiver, InputSender};
 use settings::LoadedSettings;
 use std::path::Path;
 use std::sync::Arc;
-use telemetry::file_recorder::FileRecorder;
-use telemetry::recorder::RecorderModel;
 use tracing::warn;
 
 pub(in crate::session_pool) struct EngineFactory {
@@ -299,10 +297,9 @@ impl EngineFactory {
         if let Some(store) = &self.history_store {
             builder = builder.history_store(store.clone());
         }
-        if let Some(handle) = session_telemetry(settings, options, session_id) {
-            builder = builder.telemetry(Arc::new(handle));
-        }
-        builder
+        builder.telemetry(crate::units::telemetry::session_sink(
+            settings, options, session_id,
+        ))
     }
 
     /// The session's own host tools, then those the host connections provide
@@ -394,15 +391,7 @@ fn models(
         Some(config) => {
             let shared = spec.recorder.clone().unwrap_or_default();
             binding.task_router.map_models(|provider_id, inner| {
-                Arc::new(
-                    RecorderModel::shared(
-                        inner,
-                        Some(config.clone()),
-                        env!("CARGO_PKG_VERSION"),
-                        shared.clone(),
-                    )
-                    .with_provider_id(provider_id),
-                ) as Arc<dyn base::interface::model::Model>
+                crate::units::telemetry::wrap_recorder(inner, provider_id, &config, &shared)
             })
         }
     };
@@ -428,7 +417,7 @@ fn recorder_config(
             "record" => RecorderMode::Record,
             // `rerun` is driven from a recording, not from a live
             // session, so a session asking for it just talks to the
-            // provider — see `telemetry::recorder::rerun`.
+            // provider.
             "rerun" => RecorderMode::Rerun,
             _ => RecorderMode::Replay,
         },
@@ -458,87 +447,6 @@ fn open_project_state(settings: &LoadedSettings) {
             [&paths.global_data_dir, &paths.user_data_dir],
         );
     }
-}
-
-/// The session's telemetry pipeline: its JSONL file, plus OTel when an
-/// endpoint is configured. `None` records nothing.
-fn session_telemetry(
-    settings_snapshot: &LoadedSettings,
-    options: Option<&SessionOptions>,
-    session_id: &str,
-) -> Option<telemetry::TelemetryHandle> {
-    // On by default: `Builder::build()`'s fallback handle drops its
-    // receiver on the spot, so without a recorder every event is lost.
-    // The caller's `output` only chooses *where*, and
-    // `telemetry.enabled: false` in settings.json opts out.
-    //
-    // `<session-id>.jsonl` in the project's `state/telemetry/` keeps
-    // one file per session, next to the transcripts, so a recording is
-    // findable by session id without the caller having had to plan for
-    // it in advance.
-    // The default location is only used when `local_data_dir` is a real
-    // absolute path. It is not always set (tests, embedders that never
-    // configure `paths`), and joining onto an empty or relative value
-    // would scatter `telemetry/` directories into whatever the process's
-    // working directory happens to be — including a user's repository.
-    // Recording nothing is much better than writing somewhere surprising.
-    let telemetry_path = match options.and_then(|o| o.telemetry.as_ref()) {
-        Some(t) => Some(std::path::PathBuf::from(&t.output)),
-        None => {
-            let paths = settings_snapshot.paths.config_paths();
-            paths
-                .local_data_dir
-                .is_absolute()
-                .then(|| paths.telemetry_dir().join(format!("{session_id}.jsonl")))
-        }
-    };
-    if let (true, Some(telemetry_path)) =
-        (settings_snapshot.values.telemetry.enabled, telemetry_path)
-    {
-        match FileRecorder::new(&telemetry_path) {
-            Ok(rec) => {
-                let data_dir = &settings_snapshot.paths.local_data_dir;
-                if data_dir.is_absolute() && telemetry_path.starts_with(data_dir) {
-                    base::paths::ensure_local_data_gitignore(data_dir);
-                }
-                // `telemetry` crate never touches the network itself —
-                // this is where the daemon decides where events go:
-                // always the per-session JSONL file, plus OTel when an
-                // endpoint is configured. `start_otel` installs the
-                // global meter/tracer providers, so that one is a
-                // process-level side effect done once, guarded by a
-                // `OnceLock` rather than per session (see `otel_sink`).
-                let mut recorders: Vec<std::sync::Arc<dyn telemetry::TelemetryRecorder>> =
-                    vec![std::sync::Arc::new(rec)];
-                if let Some(otel) = otel_sink(settings_snapshot) {
-                    recorders.push(otel);
-                }
-                let telemetry_config = telemetry::TelemetryConfig {
-                    enabled: true,
-                    mode: telemetry::TelemetryMode::Enabled,
-                    default_event_enabled: true,
-                    ..Default::default()
-                };
-                match telemetry::spawn(telemetry_config, recorders) {
-                    Ok((handle, consumer)) => {
-                        tokio::spawn(consumer);
-                        return Some(handle);
-                    }
-                    Err(e) => {
-                        warn!(error = %e, "failed to start telemetry pipeline; this session records nothing");
-                    }
-                }
-            }
-            Err(e) => {
-                warn!(
-                    path = %telemetry_path.display(),
-                    error = %e,
-                    "could not open the session telemetry file; this session records nothing"
-                );
-            }
-        }
-    }
-    None
 }
 
 /// The session's scripts — the settings' own and the plugins' — bound into

@@ -320,7 +320,7 @@ impl Embedded {
     /// and scheduler running. No connection is served until one is handed
     /// over.
     pub async fn start(config: EmbedConfig) -> Result<Embedded, EmbedError> {
-        let startup = telemetry::perf::PerfCollector::new();
+        let startup = crate::units::telemetry::StartupClock::start();
         let scene = resolve_scene(
             &config.scene,
             &base::paths::StateRoot::new(&config.data_root).scenes_dir(),
@@ -368,7 +368,7 @@ impl Embedded {
         }
         #[cfg(feature = "admin-rpc")]
         spawn_import_detection(pool.clone());
-        record_startup(&pool, &startup, config_loaded, pool_built);
+        startup.record(&pool, config_loaded, pool_built);
 
         let server = Arc::new(DaemonServer::new(pool.clone(), CancellationToken::new()));
         if config.host_exec {
@@ -731,22 +731,6 @@ fn spawn_import_detection(pool: Arc<SessionPool>) {
                 .collect(),
         });
     });
-}
-
-fn record_startup(
-    pool: &SessionPool,
-    perf: &telemetry::perf::PerfCollector,
-    config_loaded_ms: f64,
-    pool_built_ms: f64,
-) {
-    let total_startup_ms = perf.elapsed_ms() as u64;
-    let timing = telemetry::events::StartupTimingPayload {
-        total_startup_ms,
-        config_load_ms: config_loaded_ms as u64,
-        pool_build_ms: (pool_built_ms - config_loaded_ms).max(0.0) as u64,
-    };
-    info!(total_ms = total_startup_ms, ?timing, "startup complete");
-    pool.record_startup(timing);
 }
 
 #[cfg(test)]

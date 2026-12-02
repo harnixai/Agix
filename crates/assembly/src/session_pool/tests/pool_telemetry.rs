@@ -1,7 +1,7 @@
 //! `pool_telemetry_tests` 原样搬来的用例。
 
 use super::*;
-use crate::session_pool::parts::events::build_pool_telemetry;
+use crate::units::telemetry::pool_sink;
 
 #[tokio::test]
 async fn relative_local_data_dir_yields_a_noop_handle() {
@@ -12,27 +12,25 @@ async fn relative_local_data_dir_yields_a_noop_handle() {
         Settings::defaults_for("claude-sonnet-4-6"),
         base::paths::PathSettings::default(),
     );
-    let handle = build_pool_telemetry(&settings);
-    // A noop handle's `record` always succeeds and writes nothing
+    let handle = pool_sink(&settings);
+    // A no-op sink writes nothing
     // anywhere observable; the real assertion is in the next test,
     // which proves the non-noop path actually persists.
-    assert!(handle
-        .record(telemetry::TelemetryEvent::resume_action(
-            "sess",
-            0,
-            None,
-            telemetry::ResumeActionPayload {
-                outcome: telemetry::ResumeOutcome::Failed,
-                source: "not_found".into(),
-                entry_count: 0,
-                projected_message_count: 0,
-                compact_boundary_count: 0,
-                sidechain_entry_count: 0,
-                warning_kind: Some("not_found".into()),
-                latency_ms: 0,
-            },
-        ))
-        .is_ok());
+    handle.record(base::telemetry::TelemetryEvent::resume_action(
+        "sess",
+        0,
+        None,
+        base::telemetry::ResumeActionPayload {
+            outcome: base::telemetry::ResumeOutcome::Failed,
+            source: "not_found".into(),
+            entry_count: 0,
+            projected_message_count: 0,
+            compact_boundary_count: 0,
+            sidechain_entry_count: 0,
+            warning_kind: Some("not_found".into()),
+            latency_ms: 0,
+        },
+    ));
 }
 
 #[tokio::test]
@@ -45,7 +43,7 @@ async fn telemetry_disabled_yields_a_noop_handle_even_with_an_absolute_dir() {
     settings.values.telemetry.enabled = false;
     settings.paths.local_data_dir = dir.path().to_path_buf();
     settings.paths.workspace = base::paths::Workspace::project_of(&settings.paths.local_data_dir);
-    let _handle = build_pool_telemetry(&settings);
+    let _handle = pool_sink(&settings);
     assert!(!dir.path().join("state/telemetry/pool.jsonl").exists());
 }
 
@@ -59,25 +57,23 @@ async fn absolute_dir_and_telemetry_enabled_persists_events_to_pool_jsonl() {
     settings.values.telemetry.enabled = true;
     settings.paths.local_data_dir = dir.path().to_path_buf();
     settings.paths.workspace = base::paths::Workspace::project_of(&settings.paths.local_data_dir);
-    let handle = build_pool_telemetry(&settings);
+    let handle = pool_sink(&settings);
 
-    handle
-        .record(telemetry::TelemetryEvent::resume_action(
-            "sess-1",
-            0,
-            None,
-            telemetry::ResumeActionPayload {
-                outcome: telemetry::ResumeOutcome::Failed,
-                source: "not_found".into(),
-                entry_count: 0,
-                projected_message_count: 0,
-                compact_boundary_count: 0,
-                sidechain_entry_count: 0,
-                warning_kind: Some("not_found".into()),
-                latency_ms: 5,
-            },
-        ))
-        .expect("record should succeed");
+    handle.record(base::telemetry::TelemetryEvent::resume_action(
+        "sess-1",
+        0,
+        None,
+        base::telemetry::ResumeActionPayload {
+            outcome: base::telemetry::ResumeOutcome::Failed,
+            source: "not_found".into(),
+            entry_count: 0,
+            projected_message_count: 0,
+            compact_boundary_count: 0,
+            sidechain_entry_count: 0,
+            warning_kind: Some("not_found".into()),
+            latency_ms: 5,
+        },
+    ));
 
     // `FileRecorder` writes synchronously, but the event still has to
     // cross the channel to the fan-out task first — poll briefly rather
@@ -112,7 +108,7 @@ async fn recording_into_the_project_keeps_the_recordings_out_of_git() {
     settings.values.telemetry.enabled = true;
     settings.paths.local_data_dir = dir.path().join(".agix");
     settings.paths.workspace = base::paths::Workspace::project_of(&settings.paths.local_data_dir);
-    let _handle = build_pool_telemetry(&settings);
+    let _handle = pool_sink(&settings);
     let ignored = std::fs::read_to_string(dir.path().join(".agix").join(".gitignore")).unwrap();
     assert!(ignored.lines().any(|l| l == "state/"), "{ignored}");
     assert!(
@@ -124,11 +120,11 @@ async fn recording_into_the_project_keeps_the_recordings_out_of_git() {
     std::fs::write(mine.path().join(".gitignore"), "mine\n").unwrap();
     settings.paths.local_data_dir = mine.path().to_path_buf();
     settings.paths.workspace = base::paths::Workspace::project_of(&settings.paths.local_data_dir);
-    let _handle = build_pool_telemetry(&settings);
+    let _handle = pool_sink(&settings);
     let merged = std::fs::read_to_string(mine.path().join(".gitignore")).unwrap();
     assert_eq!(merged.lines().next(), Some("mine"), "{merged}");
     assert!(merged.lines().any(|l| l == "state/"), "{merged}");
-    let _handle = build_pool_telemetry(&settings);
+    let _handle = pool_sink(&settings);
     assert_eq!(
         std::fs::read_to_string(mine.path().join(".gitignore")).unwrap(),
         merged

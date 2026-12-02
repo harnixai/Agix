@@ -135,13 +135,7 @@ pub async fn pool(
             .with_managed(managed.settings.clone(), &crate::settings_sections::all()),
     );
     platform::configure_system_proxy(settings.values.app.system_proxy);
-    for (section, module) in crate::modules::unassembled_settings(&settings.values) {
-        tracing::warn!(
-            section,
-            module,
-            "settings configure a module this build does not include; ignored"
-        );
-    }
+    check_unbuilt(&settings)?;
 
     let credentials: Arc<dyn CredentialSource> = match &assembly.credentials {
         Some(host) => Arc::new(base::interface::credentials::ConfigThen(host.clone())),
@@ -220,6 +214,20 @@ pub async fn pool(
     pool.start_scheduler();
 
     Ok(pool)
+}
+
+/// What the settings ask of modules and units this build does not include: a
+/// warning for each section ignored, `Err` for one that cannot be.
+fn check_unbuilt(settings: &settings::LoadedSettings) -> anyhow::Result<()> {
+    for (section, module) in crate::modules::unassembled_settings(&settings.values) {
+        tracing::warn!(
+            section,
+            module,
+            "settings configure a module this build does not include; ignored"
+        );
+    }
+    crate::units::check(settings)?;
+    Ok(())
 }
 
 async fn take_up_scenes(

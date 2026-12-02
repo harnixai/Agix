@@ -50,6 +50,10 @@ impl From<PoolError> for RpcError {
             PoolError::ModuleNotCompiled { module, .. } => {
                 (codes::METHOD_NOT_FOUND, Some(json!({ "module": module })))
             }
+            PoolError::UnitNotBuilt { unit, field } => (
+                codes::INVALID_PARAMS,
+                Some(json!({ "module": unit, "field": field })),
+            ),
             PoolError::RewindPrecondition(issues) => (
                 codes::REWIND_PRECONDITION,
                 Some(json!({ "issues": issues })),

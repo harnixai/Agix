@@ -185,3 +185,22 @@ fn load_merges_three_tiers_low_to_high() {
     );
     assert_eq!(settings.values.model.max_tokens, 2000);
 }
+
+#[test]
+fn a_block_counts_as_set_only_where_a_layer_sets_a_key_under_it() {
+    let defaults_only = load_global("{}");
+    assert!(!defaults_only.sets("telemetry"));
+
+    let settings = load_global(r#"{"telemetry": {"enabled": true}, "memory": {}}"#);
+    assert!(settings.sets("telemetry"));
+    assert!(!settings.sets("memory"));
+
+    let (hosted, _) = defaults_only.overlay(
+        serde_json::json!({"telemetry": {"enabled": false}})
+            .as_object()
+            .unwrap(),
+        crate::overlay::Subject::Host,
+        &Sections::none(),
+    );
+    assert!(hosted.sets("telemetry"));
+}

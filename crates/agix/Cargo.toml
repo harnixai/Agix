@@ -21,7 +21,7 @@ platform  = { workspace = true }
 model     = { workspace = true }
 history   = { workspace = true }
 scene     = { workspace = true }
-telemetry = { workspace = true }
+telemetry = { workspace = true, optional = true }
 hooks     = { workspace = true }
 
 [dev-dependencies]
@@ -37,7 +37,7 @@ tracing-subscriber = { workspace = true }
 [features]
 # The same switches as daemon's, forwarded the same way; `ws` and `full` are
 # agixd's (the WebSocket listener), which this crate does not export.
-default = ["coding", "scripts", "plugin-packages", "sandbox", "schedule", "watch", "admin-rpc", "history-archive"]
+default = ["coding", "scripts", "plugin-packages", "sandbox", "schedule", "watch", "admin-rpc", "history-archive", "telemetry"]
 coding = ["mcp", "mcp-oauth-jwt", "agents", "skills", "web", "structured-output", "ptc"]
 mcp = ["assembly/mcp"]
 mcp-oauth-jwt = ["assembly/mcp-oauth-jwt"]
@@ -53,4 +53,5 @@ schedule = ["assembly/schedule"]
 watch = ["assembly/watch"]
 admin-rpc = ["assembly/admin-rpc"]
 history-archive = ["assembly/history-archive"]
-otel = ["assembly/otel"]
+telemetry = ["assembly/telemetry", "dep:telemetry"]
+otel = ["telemetry", "assembly/otel"]

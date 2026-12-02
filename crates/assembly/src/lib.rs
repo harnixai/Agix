@@ -28,6 +28,7 @@ pub mod model_router;
 pub mod modules;
 pub mod plugins;
 mod project_history;
+#[cfg(feature = "telemetry")]
 mod recording_view;
 mod redact;
 pub mod rpc;
@@ -37,6 +38,7 @@ pub mod settings_sections;
 mod settings_source;
 #[cfg(feature = "otel")]
 pub mod telemetry_otel;
+mod units;
 pub mod watch_hub;
 #[cfg(feature = "ws")]
 pub mod ws;

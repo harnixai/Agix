@@ -11,6 +11,7 @@ pub mod pool;
 pub mod prelude;
 pub mod process;
 pub mod prompts;
+#[cfg(feature = "telemetry")]
 pub mod recordings;
 pub mod rpc;
 pub mod scenes;

@@ -44,7 +44,7 @@ tracing-subscriber = { workspace = true, optional = true }
 reqwest       = { workspace = true, optional = true }
 time          = { workspace = true }
 futures       = { workspace = true }
-telemetry     = { workspace = true }
+telemetry     = { workspace = true, optional = true }
 notify        = { workspace = true, optional = true }
 url           = { workspace = true }
 zip           = { workspace = true, optional = true }
@@ -84,7 +84,7 @@ rpc-schema = []
 #
 #     cargo build -p agixd                                          # QuickJS + packages
 #     cargo build -p agixd --no-default-features --features full    # neither
-default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "schedule", "watch", "admin-rpc", "history-archive"]
+default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "schedule", "watch", "admin-rpc", "history-archive", "telemetry"]
 
 # The modules a session can be assembled with; see `modules.rs`.
 mcp = ["dep:mcp"]
@@ -122,6 +122,9 @@ watch = ["dep:notify"]
 admin-rpc = []
 # `session.export`, `session.import`, `session.search` and the archive format.
 history-archive = ["dep:zip"]
+# Telemetry events, session recording and replay, startup timing, and
+# `session.calls` / `call` / `callBlob` / `rerunCall`; see `units/`.
+telemetry = ["dep:telemetry"]
 
 # ── Everything else ─────────────────────────────────────────────────────
 
@@ -134,4 +137,4 @@ sandbox = ["platform/sandbox"]
 # Fan session telemetry out to an OTLP collector in addition to the per-session
 # JSONL file. Off by default: the OTLP SDK is a large dependency tree and the
 # file recorder is what makes a run debuggable out of the box.
-otel = ["dep:reqwest", "opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "opentelemetry-http", "tonic"]
+otel = ["telemetry", "dep:reqwest", "opentelemetry", "opentelemetry_sdk", "opentelemetry-otlp", "opentelemetry-http", "tonic"]

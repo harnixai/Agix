@@ -3,7 +3,7 @@
 //! This is the daemon's own `TelemetryRecorder`: the `telemetry` crate never
 //! talks to the network itself, so anything that actually sends events
 //! somewhere (here, an OTLP collector) lives on the caller's side of that
-//! trait boundary. See `session_pool::otel_sink` for where this gets
+//! trait boundary. See `units::telemetry` (`live.rs`) for where this gets
 //! constructed and wired into a session's recorder list.
 //!
 //! When the `otel` feature is enabled, this module provides an [`OtelExporter`]

@@ -9,7 +9,7 @@
 //! [`ConfigSource`](base::interface::config_source::ConfigSource) and runs the
 //! same merge.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use base::interface::config_source::{ConfigSource, Tier};
@@ -21,6 +21,7 @@ use crate::merge::{merge_fitting, merge_json_values};
 
 mod managed_layer;
 mod providers;
+mod set_blocks;
 use crate::permissions::{self, read_rule_list, take_rule_lists};
 use crate::section::Sections;
 use crate::tier_gate;
@@ -64,6 +65,7 @@ pub struct LoadedSettings {
     /// The layer whose `prompt.append` is in `values`; `None` when none
     /// recorded one.
     prompt_append_by: Option<Tier>,
+    set_blocks: BTreeSet<String>,
 }
 
 /// Where a provider was defined.
@@ -108,6 +110,7 @@ impl LoadedSettings {
             cli_layer: None,
             project_layer: ProjectLayer::default(),
             prompt_append_by: None,
+            set_blocks: BTreeSet::new(),
         };
         loaded.settle_providers();
         loaded
@@ -292,9 +295,8 @@ impl LoadedSettings {
             cli_layer: None,
             prompt_append_by: None,
         };
-        for layer in layers {
-            fold.apply(layer);
-        }
+        let set_blocks = set_blocks::of_layers(&layers);
+        layers.into_iter().for_each(|layer| fold.apply(layer));
         let LayerFold {
             merged_json,
             loaded_rules,
@@ -337,6 +339,7 @@ impl LoadedSettings {
             cli_layer,
             project_layer,
             prompt_append_by,
+            set_blocks,
         };
         loaded.settle_providers();
         if let Err(e) = loaded.place_worktrees() {

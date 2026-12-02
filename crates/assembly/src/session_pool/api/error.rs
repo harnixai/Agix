@@ -85,6 +85,9 @@ pub enum PoolError {
         method: String,
         module: &'static str,
     },
+    /// A request field only a unit this build does not include can honour.
+    #[error("`{field}` needs the `{unit}` unit, which this build does not include")]
+    UnitNotBuilt { unit: &'static str, field: String },
     /// Files a rewind cannot restore as asked; nothing was changed.
     #[error("{} file(s) cannot be restored as asked; nothing was changed", .0.len())]
     RewindPrecondition(Vec<runtime::agent::RewindIssue>),

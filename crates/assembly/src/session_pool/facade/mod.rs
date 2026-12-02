@@ -22,7 +22,9 @@ mod permission_mode;
 mod plugin_call;
 mod plugins;
 pub(super) mod providers;
+#[cfg(feature = "telemetry")]
 mod recording_rpc;
+#[cfg(feature = "telemetry")]
 mod rerun_rpc;
 mod resume;
 mod rewind;

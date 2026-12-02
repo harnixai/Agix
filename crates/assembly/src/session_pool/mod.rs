@@ -318,7 +318,7 @@ impl SessionPool {
 
     /// Record how long the daemon took to start, in the pool-level
     /// telemetry.
-    pub fn record_startup(&self, timing: telemetry::StartupTimingPayload) {
+    pub fn record_startup(&self, timing: base::telemetry::StartupTimingPayload) {
         self.events.record_startup(timing);
     }
 
@@ -432,6 +432,9 @@ pub(super) enum CreateError {
     ProjectUntrusted(String),
     /// The pair's settings define providers and none of them routes.
     Unroutable(String),
+    /// The session's `options` ask for what only a unit this build does not
+    /// include can do.
+    UnitNotBuilt(crate::units::UnitMissing),
     Failed(String),
 }
 
@@ -475,6 +478,7 @@ impl CreateError {
             Self::InvalidOptions(invalid) => Self::InvalidOptions(invalid),
             Self::ProjectUntrusted(e) => Self::ProjectUntrusted(outer(e)),
             Self::Unroutable(e) => Self::Unroutable(outer(e)),
+            Self::UnitNotBuilt(missing) => Self::UnitNotBuilt(missing),
             Self::Failed(e) => Self::Failed(outer(e)),
         }
     }
@@ -495,6 +499,10 @@ impl From<CreateError> for PoolError {
             CreateError::InvalidOptions(invalid) => Self::InvalidOptions(invalid),
             CreateError::ProjectUntrusted(e) => Self::ProjectUntrusted(e),
             CreateError::Unroutable(e) => Self::InvalidRequest(e),
+            CreateError::UnitNotBuilt(missing) => Self::UnitNotBuilt {
+                unit: missing.unit,
+                field: missing.setting,
+            },
             CreateError::Failed(e) => Self::Internal(e),
         }
     }

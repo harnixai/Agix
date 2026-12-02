@@ -1,4 +1,4 @@
-//! 录制目录、OTel sink 与会话时钟。
+//! 录制目录与会话时钟。
 
 use super::*;
 
@@ -21,25 +21,33 @@ pub(super) fn recordings_root(
     base::paths::ConfigPaths::from_settings(&settings.paths).global_recordings_dir()
 }
 
-/// `options` with a recording recorder's omitted `dir` set to the root it
-/// records under now: the spec keeps it, so a session goes on recording where
-/// it started whatever the settings say later.
-pub(super) fn freeze_recording_root(
+/// `options` as a session's spec keeps them: what this build cannot honour
+/// refused or left out, and a recording recorder's omitted `dir` set to the
+/// root it records under now, so a session goes on recording where it started
+/// whatever the settings say later.
+pub(super) fn options_to_keep(
     options: Option<&SessionOptions>,
     settings: &settings::LoadedSettings,
-) -> Option<SessionOptions> {
-    let mut options = options.cloned()?;
+) -> Result<Option<SessionOptions>, CreateError> {
+    let Some(mut options) = options.cloned() else {
+        return Ok(None);
+    };
+    crate::units::telemetry::screen_options(&mut options).map_err(CreateError::UnitNotBuilt)?;
     if let Some(recorder) = options.recorder.as_mut().filter(|r| r.records()) {
         if recorder.dir.is_none() {
             recorder.dir = Some(recordings_root(settings, None).display().to_string());
         }
     }
-    Some(options)
+    Ok(Some(options))
 }
 
 /// Where the recording of `session_id` is written: its root and its name, the
 /// session id when the recorder names none. `None` for a session that does
 /// not record.
+#[cfg_attr(
+    not(any(feature = "telemetry", feature = "history-archive")),
+    allow(dead_code)
+)]
 pub(super) fn recording_location(
     recorder: Option<&api::RecorderOptions>,
     settings: &settings::LoadedSettings,
@@ -53,54 +61,6 @@ pub(super) fn recording_location(
             .clone()
             .unwrap_or_else(|| session_id.to_string()),
     ))
-}
-
-/// A `TelemetryRecorder` that forwards turn/tool events to OpenTelemetry, or
-/// `None` when no OTLP endpoint is configured. The service is named for the
-/// settings' product.
-///
-/// Every session gets the same process-wide exporter
-/// (`crate::telemetry_otel::process_exporter`); a session's pipeline ending
-/// flushes it, and only the process's own shutdown stops it.
-///
-/// The `telemetry` crate itself never talks to the network — this recorder
-/// is how the daemon opts in to sending data anywhere. Compiled out unless
-/// the daemon's own `otel` feature is on — the OTLP SDK is a heavy
-/// dependency tree and the JSONL recorder is what makes a session debuggable
-/// by default. Build the daemon with `--features otel` to get this.
-#[cfg(feature = "otel")]
-pub(in crate::session_pool) fn otel_sink(
-    settings: &settings::LoadedSettings,
-) -> Option<std::sync::Arc<dyn telemetry::TelemetryRecorder>> {
-    let endpoint = settings
-        .values
-        .telemetry
-        .otlp_endpoint
-        .clone()
-        .or_else(|| std::env::var("OTEL_EXPORTER_OTLP_ENDPOINT").ok())
-        .filter(|e| !e.trim().is_empty())?;
-    crate::telemetry_otel::process_exporter(&endpoint, &settings.paths.layout.product_id())
-        .map(|e| e as std::sync::Arc<dyn telemetry::TelemetryRecorder>)
-}
-
-/// No-op stand-in when the `otel` feature is off.
-#[cfg(not(feature = "otel"))]
-pub(in crate::session_pool) fn otel_sink(
-    settings: &settings::LoadedSettings,
-) -> Option<std::sync::Arc<dyn telemetry::TelemetryRecorder>> {
-    if settings
-        .values
-        .telemetry
-        .otlp_endpoint
-        .as_deref()
-        .is_some_and(|e| !e.trim().is_empty())
-    {
-        warn!(
-            "an OTLP endpoint is configured but this build has no OpenTelemetry support; \
-             rebuild with `--features otel`"
-        );
-    }
-    None
 }
 
 /// The clock a session's kept time comes from, when it is not the machine's: the start the
@@ -125,7 +85,7 @@ pub(super) fn session_clock(
     }
     let recorder = recorder.filter(|r| r.mode == RecorderMode::Replay)?;
     let name = recorder.name.as_deref().unwrap_or(session_id);
-    let started = telemetry::recorder::recorded_at(&recorder.root, name)?;
+    let started = crate::units::telemetry::recording_started_at(&recorder.root, name)?;
     ShiftedEnvironment::starting_at_ms(started)
         .map(|e| Arc::new(e) as Arc<dyn base::interface::environment::Environment>)
 }
