@@ -167,6 +167,7 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::path::Path;
+    #[cfg(target_os = "macos")]
     use std::sync::Arc;
 
     fn ctx_in(cwd: &Path) -> ToolContext {
