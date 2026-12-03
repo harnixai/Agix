@@ -299,6 +299,10 @@ pub const UNIT_CAPABILITIES: &[(&str, &str)] = &[
 /// its `readable`.
 pub const EMBEDDER_CAPABILITIES: &[&str] = &["host_exec", "exec_readable"];
 
+/// Reported on every connection when sessions run under
+/// `PermitAll::everything` (`EmbedConfig::permit_everything`).
+pub const PERMIT_EVERYTHING: &str = "permit_everything";
+
 /// [`CAPABILITIES`], plus those of the modules this build carries.
 pub fn capabilities() -> Vec<&'static str> {
     let modules = crate::modules::compiled();

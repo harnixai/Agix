@@ -24,9 +24,9 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 |---|---|
 | 缺省 | `coding` + `scripts` + `plugin-packages` + `sandbox` + 全部可选单元（下面五行） |
 | `coding` | `mcp` `mcp-oauth-jwt` `agents` `skills` `web` `structured-output` `ptc` `coding-tools` |
-| `coding-tools` | Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具；隐含 `permissions` |
-| `permissions` | 权限规则引擎、写路径守卫、plan mode 工具、`exec.*`；`hooks`、`coding-tools`、`mcp`、`agents`、`plugin-packages` 隐含它 |
-| `hooks` | 生命周期 hook；隐含 `permissions` |
+| `coding-tools` | Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具 |
+| `permissions` | 权限规则引擎、plan mode 工具、`exec.*`；没有 feature 隐含它，不编时会话按没有规则的 default 模式判，宿主可用 `permit_everything` 全放行（`build_profiles.md` §2） |
+| `hooks` | 生命周期 hook |
 | `telemetry` | 遥测、录制与回放；`otel` 隐含它 |
 | `memory` | 文件式长期记忆；`agents` 隐含它 |
 | `schedule` `watch` `admin-rpc` `history-archive` | 调度器与 cron 工具、文件监听、配置与运维 RPC（`config.*` `project.*` `import.*` `scene.*` `daemon.doctor`）、会话导出导入与搜索 |
@@ -729,6 +729,7 @@ engine.shutdown().await;
 | `js_libs` | 无（agixd 不带宿主库） | 空：给插件代码的宿主 JS 库，即 `Assembly::js_libs`；不合规时 `start` 返回 `EmbedError::InvalidHostLibrary`（见「宿主 JS 库」） |
 | `credentials` | 无（agixd 只读环境变量） | `None`：给 `api_key_env` 指名的变量在环境里没有的 provider 提供密钥的来源，即 `Assembly::credentials`（`agix::embed::HostCredentials`，包一个 `Arc<dyn CredentialSource>`）；环境里有的变量照用，没有的才问它，宿主可以把密钥放在密钥库或钥匙串里 |
 | `host_exec` | 无（agixd 不提供） | `false`：`true` 时 `serve_stream` 交来的连接上有 `exec.run` / `exec.cancel`，宿主自己的命令在引擎的沙箱里跑，不经模型、不问权限、不进会话（协议 §6.9）；`serve_unix` 的 socket 上永远没有，设置文件也打不开它 |
+| `permit_everything` | `--permit-everything` | `false`：`true` 时会话除了任何模式都拒的那几样与宿主策略的 deny / ask，其余不问就放行（`PermitAll::everything`，相当于没有规则的 `bypassPermissions`），`daemon.ping` 报能力位 `permit_everything`；只在没编 `permissions` 单元的构建里能打开，编了的构建带它启动失败（`build_profiles.md` §2） |
 | `host_secrets` | 无（agixd 只扣下引擎自己的凭据） | 空：本进程里存着宿主自己密钥的环境变量，名字或以 `*` 结尾的前缀（`HARNIX_CREDENTIAL_*`）；引擎起的命令（`Bash`、`Monitor`、命令 hook、MCP stdio server）一律不继承，规矩同引擎自己的凭据，`sandbox.env.allow` 点名了才给。从 `start` 起对整个进程生效。不是变量名、或盖住了每个命令都要的变量（`PATH`、`HOME`、locale 等）时 `start` 返回 `EmbedError::InvalidHostSecret { pattern, reason }`；库式用法调 `base::interface::exec::env::hold_back_host_secrets`。它管的是继承：用户层与插件的 MCP 配置里点名的 `${VAR}` 照样展开进那个 server 的环境、参数或头（项目层的不会），不想让插件拿到的变量别让它出现在插件包能读到的地方 |
 | `model_network` | 无（agixd 自己发模型请求） | `None`：`"auth": "host"` 的 provider 的请求经它发出，即 `Assembly::model_network`（`agix::embed::HostNetwork`，包一个 `Arc<dyn Network>`）。引擎不为这样的 provider 问 `credentials`，请求交给它之前去掉一切凭据头，由它按请求的 URL 补上钥再转发、流式交回（实现 `open`）；轮被打断时它交回的流被丢弃。按 provider id 给钥不安全：能写这一项的层也能改 `base_url`。没给它而设置里有这样的 provider 时 `start` 返回 `EmbedError::Startup`。实现它要的类型在 `agix::contracts::exec`（`Network`、`HttpRequest`、`HttpResponse`、`HttpStream`、`Origin`、`ExecError`） |
 
@@ -856,6 +857,10 @@ engine.shutdown().await;
 
 守卫 `tests/guards/tests/embed_surface.rs` 钉着这三个类型的字段、变体和方法签名；这里每条都对应其中的一次变化。
 
+- **0.5.1**（相对 0.5.0；协议版本 5）
+  - **规则语言单独成 crate。** 规则的解析与匹配、shell 命令切分、URL 与路径规则、写路径守卫 `PathRules` 从 `agix-permissions` 移到新 crate `agix-rules`；`agix-permissions` 原样再导出这些模块（`permissions::shell`、`permissions::ruleset` 等路径照旧可用），`RuleHit::restricted_by` / `refusal` 改为公有。`hooks`、`mcp`、`tools` 改依赖 `agix-rules`。
+  - **feature 不再隐含 `permissions`。** `hooks`、`mcp`、`agents`、`coding-tools`、`plugin-packages` 都能在不编 `permissions` 时编译；这样的构建按没有规则的 default 模式判权限，写路径判断用 `PathRules`（以前没有引擎时 rewind、插件命令写文件、宿主起的子 Agent 写文件一律拒绝）。依赖它们隐含打开 `permissions` 的嵌入方，`default-features = false` 时要显式加上 `permissions`。
+  - **全放行。** `base::interface::permission::PermitAll::everything(host)`；`EmbedConfig.permit_everything: bool`（缺省 `false`，`agixd --permit-everything`），只在没编 `permissions` 的构建里能打开；能力位 `permit_everything`。
 - **0.5.0**（相对 0.4.x；协议版本 5；详见 `upgrading-0.5.md`；设计见 `build_profiles.md`）
   - **可选单元。** `telemetry`、`hooks`、`memory`、`permissions`、`coding-tools`、`schedule`、`watch`、`admin-rpc`、`history-archive` 是 `agix` 的 feature，缺省全开；`default-features = false` 只剩内核。`log-filter` feature 带 `tracing-subscriber`，`agix::process::log_filter` 随它。`agix` 的 `recordings` 再导出与 `telemetry` 依赖随 `telemetry` 可选；`agix::settings::HookEvent` 现在是 `base::interface::hooks::HookEvent`。
   - **遥测。** 事件、载荷、`event_kinds!`、`inventory` 搬到 `base::telemetry`，并有契约 `TelemetrySink` 与空实现 `NoTelemetry`（缺省）；`telemetry` crate 再导出事件，脱敏成了对 base 类型的扩展 trait `Redact`，`TelemetryHandle` 实现 `TelemetrySink`。`Builder::telemetry(Arc<dyn TelemetrySink>)` 取代 `Builder::telemetry_handle`；`Agent::telemetry()` 返回 `&Arc<dyn TelemetrySink>`；`TelemetryModel` 挪到 `runtime`；`Agent::perf()` 与 perf 计时删掉。

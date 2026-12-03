@@ -59,6 +59,10 @@ Options:
                                    [default: /Library/Application Support/Agix/mcp-policy.json
                                    on macOS, %ProgramData%\\Agix\\mcp-policy.json on Windows,
                                    /etc/agix/mcp-policy.json elsewhere]
+      --permit-everything          Let every tool call through that is not refused in every
+                                   mode (credentials, system files, destructive commands, a
+                                   hook's block), as bypassPermissions with no rules does.
+                                   Only in a build without the `permissions` unit
       --managed-settings <PATH>    Managed settings file to enforce instead of the system one
                                    [default: /Library/Application Support/Agix/managed-settings.json
                                    on macOS, %ProgramData%\\Agix\\managed-settings.json on
@@ -135,6 +139,8 @@ struct Cli {
 
     /// The unix socket requires `daemon.auth` as TCP does.
     unix_socket_auth: bool,
+
+    permit_everything: bool,
 }
 
 /// The flags that are `--set` of a key, with the key.
@@ -285,6 +291,7 @@ impl Cli {
             mcp_policy: None,
             managed_settings: None,
             unix_socket_auth: false,
+            permit_everything: false,
         };
         let mut parser = lexopt::Parser::from_args(args);
         while let Some(arg) = parser.next()? {
@@ -317,6 +324,7 @@ impl Cli {
                 Long("mcp-policy") => cli.mcp_policy = Some(parser.value()?.into()),
                 Long("managed-settings") => cli.managed_settings = Some(parser.value()?.into()),
                 Long("unix-socket-auth") => cli.unix_socket_auth = true,
+                Long("permit-everything") => cli.permit_everything = true,
                 Short('h') | Long("help") => return Ok(Invocation::Help),
                 Short('V') | Long("version") => return Ok(Invocation::Version),
                 _ => return Err(arg.unexpected()),
@@ -440,6 +448,7 @@ fn embed_config(cli: &Cli, data_root: PathBuf) -> EmbedConfig {
     config.socket = cli.socket.clone();
     config.mcp_policy = cli.mcp_policy.clone();
     config.managed_settings = cli.managed_settings.clone();
+    config.permit_everything = cli.permit_everything;
     config
 }
 
@@ -574,6 +583,8 @@ mod tests {
         assert_eq!(cli.managed_settings, None);
         assert!(!cli.unix_socket_auth);
         assert!(parse(&["--unix-socket-auth"]).unix_socket_auth);
+        assert!(!cli.permit_everything);
+        assert!(parse(&["--permit-everything"]).permit_everything);
     }
 
     #[test]

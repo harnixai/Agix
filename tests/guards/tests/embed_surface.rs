@@ -34,6 +34,7 @@ const CONFIG_FIELDS: &[(&str, &str)] = &[
     ("js_libs", "Vec<HostJsLib>"),
     ("credentials", "Option<HostCredentials>"),
     ("host_exec", "bool"),
+    ("permit_everything", "bool"),
     ("host_secrets", "Vec<String>"),
     ("model_network", "Option<HostNetwork>"),
 ];

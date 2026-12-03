@@ -7,7 +7,9 @@
 //! host's own policy, a host tool's declaration, and the deny rules a
 //! delegation adds, which nothing here can read and so refuse the call. A call
 //! that stays where the session works runs; any other is asked about, and
-//! refused where nobody can be asked.
+//! refused where nobody can be asked. [`PermitAll::everything`], which the
+//! host chooses, lets those through too, as the engine's `bypassPermissions`
+//! with no rules does; what is refused above and the host's own answers stand.
 //!
 //! The default mode's table, and the reading of a call's words as paths, are
 //! kept here rather than taken from the engine, which is an optional unit base
@@ -31,11 +33,22 @@ use crate::permission::{is_path_bypass_immune, RuleBehavior};
 
 pub struct PermitAll {
     host: Option<Arc<dyn PermissionPolicy>>,
+    everything: bool,
 }
 
 impl PermitAll {
     pub fn new(host: Option<Arc<dyn PermissionPolicy>>) -> Self {
-        Self { host }
+        Self {
+            host,
+            everything: false,
+        }
+    }
+
+    pub fn everything(host: Option<Arc<dyn PermissionPolicy>>) -> Self {
+        Self {
+            host,
+            everything: true,
+        }
     }
 }
 
@@ -77,6 +90,9 @@ impl PermitAll {
                 } => return asked(req, reason, answerable, None),
             }
         }
+        if self.everything {
+            return Judged::Permit(Basis::Bypass);
+        }
         match default_mode_question(req) {
             None => Judged::Permit(Basis::NoPolicy),
             Some(reason)
@@ -91,9 +107,10 @@ impl PermitAll {
             Some(reason) => {
                 let remedy = match req.facts.origin {
                     ToolOrigin::Host => {
-                        "declare it `permit: \"allow\"`, or build with the `permissions` unit"
+                        "declare it `permit: \"allow\"`, start with `permit_everything`, or build \
+                         with the `permissions` unit"
                     }
-                    _ => "build with the `permissions` unit",
+                    _ => "start with `permit_everything`, or build with the `permissions` unit",
                 };
                 asked(req, reason, Answerable::HookOrPerson, Some(remedy))
             }

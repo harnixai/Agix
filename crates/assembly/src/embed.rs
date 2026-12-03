@@ -116,6 +116,16 @@ pub struct EmbedConfig {
     /// turns it on. Off by default; a build without the `permissions` unit
     /// refuses to start with it on.
     pub host_exec: bool,
+    /// Sessions run under `PermitAll::everything` in place of the default
+    /// mode with no rules: every call that no mode lets through — a
+    /// credential, a host skill directory, a system file or destructive
+    /// command line, a `PreToolUse` hook's block, the tool's own refusal, a
+    /// command `sandbox.require` cannot hold — is still refused, and the
+    /// rest runs without a question, as under `bypassPermissions` with no
+    /// rules. `daemon.ping` reports `permit_everything`. Only a build without
+    /// the `permissions` unit starts with it on; with the unit, run sessions
+    /// in permission mode `bypassPermissions` instead.
+    pub permit_everything: bool,
     /// The variables of this process that hold the host's own secrets: names,
     /// or prefixes ending in `*` (`HARNIX_CREDENTIAL_*`). No command the
     /// engine starts inherits them, the way it keeps its own credentials,
@@ -176,6 +186,7 @@ impl EmbedConfig {
             js_libs: Vec::new(),
             credentials: None,
             host_exec: false,
+            permit_everything: false,
             host_secrets: Vec::new(),
             model_network: None,
         }
@@ -326,6 +337,9 @@ impl Embedded {
             crate::units::permissions::serves_host_exec()
                 .map_err(|missing| EmbedError::Startup(missing.to_string()))?;
         }
+        if config.permit_everything {
+            crate::units::permissions::serves_permit_everything().map_err(EmbedError::Startup)?;
+        }
         let scene = resolve_scene(
             &config.scene,
             &base::paths::StateRoot::new(&config.data_root).scenes_dir(),
@@ -362,6 +376,9 @@ impl Embedded {
                 js_libs: config.js_libs.clone(),
                 credentials: config.credentials.as_ref().map(|c| c.0.clone()),
                 model_network: config.model_network.as_ref().map(|n| n.0.clone()),
+                host_policy: config.permit_everything.then(|| {
+                    Arc::new(base::interface::permission::PermitAll::everything(None)) as _
+                }),
                 ..Default::default()
             },
         )
@@ -378,6 +395,9 @@ impl Embedded {
         let server = Arc::new(DaemonServer::new(pool.clone(), CancellationToken::new()));
         if config.host_exec {
             server.enable_host_exec();
+        }
+        if config.permit_everything {
+            server.enable_permit_everything();
         }
         Ok(Embedded {
             server,

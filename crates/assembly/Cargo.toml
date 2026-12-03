@@ -23,6 +23,7 @@ agents        = { workspace = true, optional = true }
 model         = { workspace = true }
 mcp           = { workspace = true, optional = true }
 permissions   = { workspace = true, optional = true }
+rules         = { workspace = true }
 libc          = { workspace = true }
 scene         = { workspace = true }
 history       = { workspace = true }
@@ -87,12 +88,12 @@ rpc-schema = []
 default = ["scripts", "plugin-packages", "mcp", "agents", "skills", "sandbox", "coding-tools", "schedule", "watch", "admin-rpc", "history-archive", "telemetry", "hooks", "permissions", "memory"]
 
 # The modules a session can be assembled with; see `modules.rs`.
-mcp = ["dep:mcp", "permissions"]
+mcp = ["dep:mcp"]
 # `oauth.private_key_jwt` for MCP servers; see `mcp`'s feature of the same name.
 mcp-oauth-jwt = ["mcp", "mcp/mcp-oauth-jwt"]
 # The WebSocket listener.
 ws = ["dep:tokio-tungstenite"]
-agents = ["dep:agents", "permissions", "memory"]
+agents = ["dep:agents", "memory"]
 skills = ["dep:skills"]
 
 # The script carrier. Off means no JavaScript engine is compiled into the
@@ -108,7 +109,7 @@ scripts = ["dep:script-host"]
 # disclosure, enable state. It runs nothing itself: a package's `[[mcp]]`
 # servers, `[[script]]` bindings, scene directory and agent types are honored
 # through the parts of the engine that already exist.
-plugin-packages = ["dep:packages", "permissions"]
+plugin-packages = ["dep:packages"]
 
 # `logging::log_filter`, the `RUST_LOG` filter that holds rmcp's secret-bearing
 # targets at `info`. For whoever installs a tracing subscriber: `agixd`, and
@@ -117,7 +118,7 @@ log-filter = ["dep:tracing-subscriber"]
 
 # Bash, Read, Write, Edit, Grep, Glob, NotebookEdit, Monitor and the worktree
 # tools. Without them a scene that names one simply does not get it.
-coding-tools = ["runtime/coding", "permissions"]
+coding-tools = ["runtime/coding"]
 # Scheduled prompts: `schedule.*`, the pool's scheduler and the cron tools.
 schedule = ["runtime/cron"]
 web = ["runtime/web"]
@@ -137,12 +138,16 @@ telemetry = ["dep:telemetry"]
 # Lifecycle hooks: the settings' `hooks`, the four executors, the
 # `FileChanged` watcher, the hooks host connections register, and
 # `daemon.setHooks` / `session.respondHook`; see `units/`.
-hooks = ["dep:hooks", "permissions"]
-# The permission engine: rules, modes, the managed layer's rules, the engine's
-# write-path judgments, plan mode and its tools, `session.setPermissionMode`
-# and `exec.*`. Without it every call runs unless a hook, the tool itself or
-# the host refuses it, and settings that configure permissions fail startup;
-# see `units/`.
+hooks = ["dep:hooks"]
+# The permission engine: rules, modes, the managed layer's rules, plan mode
+# and its tools, `session.setPermissionMode` and `exec.*`. Without it a
+# session is judged as the engine's default mode with no rules judges it: what
+# stays where the session works runs, anything else is asked about when
+# someone attends and refused when nobody does, and what every mode refuses
+# (credentials, system files, destructive commands, a hook's block) is refused.
+# `EmbedConfig::permit_everything` lets the rest through as `bypassPermissions`
+# with no rules would. Settings that configure permissions fail startup; see
+# `units/` and docs/build_profiles.md. No other feature implies it.
 permissions = ["dep:permissions"]
 # File-based durable memory: recall, extraction, the memory prompt and index,
 # and `daemon.doctor`'s memory check; see `units/`.

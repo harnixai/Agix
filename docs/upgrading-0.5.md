@@ -24,16 +24,17 @@
 | 单元 | `agix` / `agixd` 的 feature | 缺省 |
 |---|---|---|
 | 遥测、录制与回放 | `telemetry`(`otel` 隐含它) | 开 |
-| hooks | `hooks`(隐含 `permissions`) | 开 |
+| hooks | `hooks` | 开 |
 | 文件式长期记忆 | `memory`(`agents` 隐含它) | 开 |
-| 权限规则引擎、写路径守卫、plan mode | `permissions` | 开 |
-| Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具 | `coding-tools`(隐含 `permissions`;也在 `coding` 档里) | 开 |
+| 权限规则引擎、plan mode | `permissions` | 开 |
+| Bash、Read、Write、Edit、Grep、Glob、NotebookEdit、Monitor、worktree 工具 | `coding-tools`(也在 `coding` 档里) | 开 |
 | 调度器与 cron 工具 | `schedule` | 开 |
 | 设置与 skill 的文件监听 | `watch` | 开 |
 | 配置、项目、导入、场景与 `daemon.doctor` | `admin-rpc` | 开 |
 | 会话导出、导入与搜索 | `history-archive` | 开 |
 
-`mcp`、`agents`、`plugin-packages` 也隐含 `permissions`。`log-filter` 带 `tracing-subscriber`,
+从 0.5.1 起没有 feature 隐含 `permissions`(0.5.0 里 `hooks`、`coding-tools`、`mcp`、`agents`、
+`plugin-packages` 隐含它):`default-features = false` 又要规则引擎的,显式写上 `permissions`。`log-filter` 带 `tracing-subscriber`,
 `agix` 与 `agixd` 总是打开它。用缺省 feature 的应用什么都不用改。
 
 ## 没编进某个单元时
@@ -54,9 +55,11 @@
   拒绝,改写宿主 skill 目录、系统文件与毁灭性命令行(`/etc/passwd`、`rm -rf /`)也一样,有人值守也不问;宿主策略的 deny 照旧、ask 照问、allow 放行;不出会话工作范围的调用放行;**其余的调用**——联网的
   (`Ping`)、留下以后自己动作的(durable 的 `CronCreate`)、声明了 `permit: "ask"`(缺省)的宿主工具、
   说不清自己够到哪的——有人值守时询问(hook 的 approve 可以代答),无人值守时拒绝并说明改声明
-  `permit: "allow"` 或编入 `permissions`。无人值守跑在最小档上、靠这些调用的宿主,要把自己的工具声明
-  成 `allow`。需要护栏的内建工具(Bash、Read 等)在没有策略的会话里注册不了,所以没有
-  `permissions` 就没有 `coding-tools`。
+  `permit: "allow"`、打开 `permit_everything` 或编入 `permissions`。无人值守跑在最小档上、靠这些调用的宿主,
+  要把自己的工具声明成 `allow`。写路径判断与有引擎时相同(`agix-rules` 的 `PathRules`,0.5.1 起)。
+  0.5.1 起 `coding-tools`、`hooks`、`mcp`、`agents`、`plugin-packages` 都能在不编 `permissions` 时编译,
+  会话照上面判;宿主要不问就放行,打开 `EmbedConfig.permit_everything`(`agixd --permit-everything`):
+  任何模式都拒的那几样与宿主策略的 deny / ask 照旧,其余放行,相当于没有规则的 `bypassPermissions`。
 - **没有 `coding-tools` 时。** 场景里点名 Bash、Read 等的不注册,与未注册的工具名同样处理;内联命令得到
   `Tool not found: Bash`;场景的工作守则只列会话有的工具。**长结果外置成文件要求会话注册了 `Read`**
   (标记会叫模型用 `Read` 读后续),没有 `Read` 就不外置,交给单条预算截断。
@@ -68,7 +71,7 @@
 `agixd --no-default-features`(`agix` 的 `default-features = false`)现在是纯内核:模型、turn loop、场景、
 会话、宿主工具、`AskUserQuestion`、`TodoWrite`、goal。**没有 Bash、Read、Write、Edit、Grep、Glob**,也没有
 遥测、hooks、记忆、权限。靠它做"只有宿主工具的引擎"的应用不受影响;以前指望最小档里有文件与 shell 工具的,
-要打开 `coding-tools`(它隐含 `permissions`)。`WebSearch` / `WebFetch`、`StructuredOutput`、cron 工具、`RunCode`
+要打开 `coding-tools`(0.5.0 里它隐含 `permissions`,0.5.1 起不再隐含)。`WebSearch` / `WebFetch`、`StructuredOutput`、cron 工具、`RunCode`
 同样只随 `web`、`structured-output`、`schedule`、`ptc` 进来——别的 crate 打开了 `agix-tools` 或 `agix-runtime`
 的同名开关也不会带进来。
 

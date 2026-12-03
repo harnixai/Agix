@@ -1,5 +1,7 @@
 //! PERMIT-1: `PermitAll`, the policy of a build without this crate, is never
-//! looser than this crate's `Policy` in the default mode with no rules — for
+//! looser than this crate's `Policy` in the default mode with no rules, and
+//! PERMIT-2: `PermitAll::everything` never looser than it in `bypassPermissions`
+//! with no rules — for
 //! every reach a call can state, whoever attends it, whatever a hook said,
 //! whether it runs a command and how the sandbox holds one, and whatever the call
 //! names — the paths and command lines the engine refuses in every mode among
@@ -13,6 +15,7 @@ use base::interface::exec::{ConfinementReport, Enforcement, ExecProviders};
 use base::interface::permission::{
     Attendance, HookAnswer, PermissionFacts, PermitAll, Reach, Runs, Subject, ToolFacts,
 };
+use base::permission::PermissionMode;
 use base::tool::{Tool, ToolContext, ToolOrigin};
 use serde_json::json;
 
@@ -99,6 +102,39 @@ fn looseness(outcome: &PermissionOutcome) -> u8 {
 
 #[tokio::test]
 async fn permit_all_is_never_looser_than_the_default_mode_with_no_rules() {
+    let (cells, looser) = sweep(PermissionMode::Default, &PermitAll::new(None)).await;
+    assert!(cells > 10_000, "{cells}");
+    assert!(
+        looser.is_empty(),
+        "[PERMIT-1] PermitAll lets through more than the default mode with no rules in {} \
+         of {cells} cells; bring `crates/core/src/interface/permission/permit_all.rs` back \
+         in line:\n  - {}",
+        looser.len(),
+        looser.join("\n  - ")
+    );
+}
+
+#[tokio::test]
+async fn permit_all_everything_is_never_looser_than_bypass_with_no_rules() {
+    let (cells, looser) = sweep(
+        PermissionMode::BypassPermissions,
+        &PermitAll::everything(None),
+    )
+    .await;
+    assert!(cells > 10_000, "{cells}");
+    assert!(
+        looser.is_empty(),
+        "[PERMIT-2] PermitAll::everything lets through more than bypassPermissions with no \
+         rules in {} of {cells} cells; bring `crates/core/src/interface/permission/permit_all.rs` \
+         back in line:\n  - {}",
+        looser.len(),
+        looser.join("\n  - ")
+    );
+}
+
+/// Every cell the engine in `mode` and `without` both decide, and those
+/// where `without` is the looser.
+async fn sweep(mode: PermissionMode, without: &PermitAll) -> (usize, Vec<String>) {
     let project = tempfile::tempdir().unwrap();
     let cwd = std::fs::canonicalize(project.path()).unwrap();
     let host_skills = cwd.join("host-skills");
@@ -153,6 +189,7 @@ async fn permit_all_is_never_looser_than_the_default_mode_with_no_rules() {
                             );
                             ctx.sandbox_mut().disabled = false;
                             ctx.confinement = confinement;
+                            ctx.session.set_permission_mode(mode);
                             ctx.session
                                 .env()
                                 .protected_dirs
@@ -172,7 +209,7 @@ async fn permit_all_is_never_looser_than_the_default_mode_with_no_rules() {
                                     .with_hook(hook)
                                     .with_attendance(attendance);
                                     let engine = Policy::empty().decide(&request).await;
-                                    let without = PermitAll::new(None).decide(&request).await;
+                                    let without = without.decide(&request).await;
                                     cells += 1;
                                     if looseness(&without) > looseness(&engine) {
                                         looser.push(format!(
@@ -191,13 +228,5 @@ async fn permit_all_is_never_looser_than_the_default_mode_with_no_rules() {
             }
         }
     }
-    assert!(cells > 10_000, "{cells}");
-    assert!(
-        looser.is_empty(),
-        "[PERMIT-1] PermitAll lets through more than the default mode with no rules in {} \
-         of {cells} cells; bring `crates/core/src/interface/permission/permit_all.rs` back \
-         in line:\n  - {}",
-        looser.len(),
-        looser.join("\n  - ")
-    );
+    (cells, looser)
 }

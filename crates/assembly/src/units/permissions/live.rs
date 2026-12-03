@@ -129,6 +129,15 @@ pub(crate) fn serves(_method: &'static str) -> Result<(), PoolError> {
     Ok(())
 }
 
+/// `PermitAll::everything` stands in for the engine only where there is none.
+pub(crate) fn serves_permit_everything() -> Result<(), String> {
+    Err(
+        "`permit_everything` is for a build without the `permissions` unit; this build has \
+         the permission engine: run sessions in permission mode `bypassPermissions` instead"
+            .into(),
+    )
+}
+
 /// `Ok` when the embedder may turn on `exec.*`.
 pub(crate) fn serves_host_exec() -> Result<(), UnitMissing> {
     Ok(())

@@ -43,6 +43,7 @@ mod mcp_project_root;
 mod mcp_tasks;
 mod memory_extraction_events;
 mod minimal_tier;
+mod no_permission_engine;
 mod openai_responses;
 mod other_instances;
 mod package_trust;

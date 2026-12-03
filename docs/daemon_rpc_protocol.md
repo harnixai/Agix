@@ -907,6 +907,7 @@ tab 不能拖住 turn,也不能拖住其他正在看的 tab。被取消的一方
 | `plugin_functions` | 有 `plugin.functions` / `plugin.call` / `plugin.cancel`:宿主按名字调包的 `[[function]]`,拿回结构化结果(§6.5、`docs/runext.md` §12) |
 | `host_exec` | 有 `exec.run` / `exec.cancel`:宿主自己的命令在引擎的沙箱里跑,不经模型、不问权限、不进会话(§6.9)。**只在嵌入方经 `Embedded::serve_stream` 交来的连接上、且装配时打开了 `EmbedConfig.host_exec` 才报**;别的连接上没有这一项,也没有这两个方法 |
 | `exec_readable` | `exec.run` 收 `readable`(§6.9),与 `host_exec` 一起报;没有这一项的引擎因为不认识的字段整个请求以 `INVALID_PARAMS` 失败 |
+| `permit_everything` | 这个引擎没有编入 `permissions` 单元，且由宿主以 `EmbedConfig.permit_everything` / `agixd --permit-everything` 启动：会话不按"没有规则的 default 模式"询问或拒绝，而是除了任何模式都拒的那几样（凭据路径、系统文件与毁灭性命令、hook 的拦截、工具自己的拒绝）与宿主策略的 deny / ask，其余一律放行，相当于没有规则的 `bypassPermissions`（`docs/build_profiles.md` §2）。每条连接上都报 |
 | `plugin_call_hooks` | 不带会话的 `plugin.call` 也问连接登记的 hook:`hook_call` 帧发给登记者,`session_id` 是这次调用的临时会话,帧带 `plugin_call:{function,run_id?}`,用 `session.respondHook` 回答(§6.1 `daemon.setHooks`、§6.5 `plugin.call`、§7.6) |
 | `plugin_call_limits` | `plugin.call` 收 `network:false` 与 `deny_read`,只收紧这次调用和它的子调用(§6.3);没有这一项的引擎会忽略它们 |
 

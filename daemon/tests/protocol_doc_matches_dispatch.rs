@@ -364,6 +364,7 @@ fn the_capability_table_lists_what_the_daemon_reports() {
     let mut reported: Vec<String> = daemon::discovery::capabilities()
         .into_iter()
         .chain(daemon::discovery::EMBEDDER_CAPABILITIES.iter().copied())
+        .chain([daemon::discovery::PERMIT_EVERYTHING])
         .map(str::to_string)
         .collect();
     if !cfg!(feature = "mcp-oauth-jwt") {

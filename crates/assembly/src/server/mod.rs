@@ -95,6 +95,7 @@ pub struct DaemonServer {
     tcp_token: tokio::sync::RwLock<Option<String>>,
     unix_socket_auth: std::sync::atomic::AtomicBool,
     host_exec: std::sync::atomic::AtomicBool,
+    permit_everything: std::sync::atomic::AtomicBool,
 }
 
 /// Who is on the other end of a byte stream.
@@ -116,6 +117,7 @@ impl DaemonServer {
             tcp_token: tokio::sync::RwLock::new(None),
             unix_socket_auth: std::sync::atomic::AtomicBool::new(false),
             host_exec: std::sync::atomic::AtomicBool::new(false),
+            permit_everything: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -138,6 +140,12 @@ impl DaemonServer {
             .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
+    /// Sessions run under `PermitAll::everything` (`EmbedConfig::permit_everything`).
+    pub(crate) fn enable_permit_everything(&self) {
+        self.permit_everything
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
     /// `exec.*` is offered to `client`.
     pub(crate) fn host_exec_for(&self, client: &Client) -> bool {
         client.is_embedder() && self.host_exec.load(std::sync::atomic::Ordering::SeqCst)
@@ -147,6 +155,14 @@ impl DaemonServer {
     /// daemon's identity, with the capabilities only its connection has.
     pub(crate) fn identity_for(&self, client: &Client) -> crate::discovery::DaemonIdentity {
         let mut identity = crate::discovery::identity();
+        if self
+            .permit_everything
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            identity
+                .capabilities
+                .push(crate::discovery::PERMIT_EVERYTHING.to_string());
+        }
         if self.host_exec_for(client) {
             identity.capabilities.extend(
                 crate::discovery::EMBEDDER_CAPABILITIES
