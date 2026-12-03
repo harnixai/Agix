@@ -50,22 +50,47 @@ pub(crate) fn type_of(value: &Value) -> u8 {
     }
 }
 
+/// `n` as an exact integer, when it is one: from either integer form, or a
+/// float with no fraction (every float that size is a whole number exactly).
+pub(crate) fn exact_integer(n: &Number) -> Option<i128> {
+    n.as_i64()
+        .map(i128::from)
+        .or_else(|| n.as_u64().map(i128::from))
+        .or_else(|| {
+            let f = n.as_f64()?;
+            (f.fract() == 0.0 && f.abs() < 1.0e38).then_some(f as i128)
+        })
+}
+
 fn numbers_equal(a: &Number, b: &Number) -> bool {
-    match (a.as_i64(), b.as_i64(), a.as_u64(), b.as_u64()) {
-        (Some(x), Some(y), _, _) => x == y,
-        (_, _, Some(x), Some(y)) => x == y,
+    match (exact_integer(a), exact_integer(b)) {
+        (Some(x), Some(y)) => x == y,
         _ => a.as_f64() == b.as_f64(),
     }
 }
 
-pub(crate) fn equal(a: &Value, b: &Value) -> bool {
+/// Comparing costs a unit per this many bytes of strings, or nodes, gone over.
+pub(crate) const BYTES_PER_UNIT: u64 = 64;
+
+/// Whether `a` and `b` are the same JSON value, and the bytes and nodes the
+/// comparison went over to find out, added to `work`.
+pub(crate) fn equal(a: &Value, b: &Value, work: &mut u64) -> bool {
+    *work += 1;
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => numbers_equal(x, y),
+        (Value::String(x), Value::String(y)) => {
+            *work += x.len().min(y.len()) as u64;
+            x == y
+        }
         (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| equal(a, b))
+            x.len() == y.len() && x.iter().zip(y).all(|(a, b)| equal(a, b, work))
         }
         (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len() && x.iter().all(|(k, a)| y.get(k).is_some_and(|b| equal(a, b)))
+            x.len() == y.len()
+                && x.iter().all(|(k, a)| {
+                    *work += k.len() as u64;
+                    y.get(k).is_some_and(|b| equal(a, b, work))
+                })
         }
         _ => a == b,
     }
@@ -79,11 +104,13 @@ struct Enough(Vec<u8>);
 
 impl std::io::Write for Enough {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        if self.0.len() > SHOWN * 4 {
+        let room = (SHOWN * 4).saturating_sub(self.0.len());
+        if room == 0 {
             return Err(std::io::ErrorKind::WriteZero.into());
         }
-        self.0.extend_from_slice(bytes);
-        Ok(bytes.len())
+        let taken = bytes.len().min(room);
+        self.0.extend_from_slice(&bytes[..taken]);
+        Ok(taken)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
@@ -110,20 +137,9 @@ pub(crate) fn canonical(value: &Value, out: &mut String) {
         Value::Null => out.push('n'),
         Value::Bool(b) => out.push(if *b { 't' } else { 'f' }),
         Value::Number(n) => {
-            let _ = match (n.as_i64(), n.as_u64(), n.as_f64()) {
-                (Some(i), _, _) => write!(out, "i{i}"),
-                (_, Some(u), _) => write!(out, "i{u}"),
-                (_, _, Some(f))
-                    if f.fract() == 0.0 && (0.0..18_446_744_073_709_551_616.0).contains(&f) =>
-                {
-                    write!(out, "i{}", f as u64)
-                }
-                (_, _, Some(f))
-                    if f.fract() == 0.0 && (-9_223_372_036_854_775_808.0..0.0).contains(&f) =>
-                {
-                    write!(out, "i{}", f as i64)
-                }
-                (_, _, f) => write!(out, "f{:?}", f.unwrap_or(f64::NAN)),
+            let _ = match exact_integer(n) {
+                Some(i) => write!(out, "i{i}"),
+                None => write!(out, "f{:?}", n.as_f64().unwrap_or(f64::NAN)),
             };
         }
         Value::String(s) => {

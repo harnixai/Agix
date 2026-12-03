@@ -64,6 +64,10 @@ fn translate(pattern: &str) -> Result<String, String> {
                 out.push('\\');
                 out.push(c);
             }
+            '-' if in_class && chars.peek() == Some(&'-') => {
+                chars.next();
+                out.push_str("-\\-");
+            }
             '.' if !in_class => out.push_str("[^\\n\\r\\u{2028}\\u{2029}]"),
             '(' if !in_class && chars.peek() == Some(&'?') => {
                 let rest: String = chars.clone().skip(1).take(2).collect();

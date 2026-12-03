@@ -207,9 +207,15 @@ impl<'s> Compiler<'s> {
                 if let Some(anchor) = map.get("$anchor").and_then(Value::as_str) {
                     self.anchors.insert(anchor.to_string(), pointer.clone());
                 }
-                if let Some(id) = map.get("$id").and_then(Value::as_str) {
-                    let id = id.trim_end_matches('#');
-                    self.ids.insert(id.to_string(), pointer.clone());
+                match map.get("$id").and_then(Value::as_str) {
+                    Some(name) if name.starts_with('#') => {
+                        self.anchors.insert(name[1..].to_string(), pointer.clone());
+                    }
+                    Some(id) => {
+                        let id = id.trim_end_matches('#');
+                        self.ids.insert(id.to_string(), pointer.clone());
+                    }
+                    None => {}
                 }
                 for (k, v) in map {
                     self.index(v, format!("{pointer}/{}", escape(k)), depth + 1);

@@ -321,3 +321,66 @@ fn ecma_patterns_mean_what_they_say_or_are_refused() {
     assert!(!not_digit.is_valid(&json!("3")));
     assert!(Schema::compile(&json!({"pattern": "(?i)abc"})).is_err());
 }
+
+#[test]
+fn ordinary_records_with_small_enums_are_not_too_complex() {
+    let schema = Schema::compile(&json!({"items": {"properties": {
+        "a": {"enum": (0..23).collect::<Vec<i32>>()},
+        "b": {"enum": (0..23).collect::<Vec<i32>>()},
+        "c": {"enum": (0..23).collect::<Vec<i32>>()}
+    }}}))
+    .unwrap();
+    let records: Vec<Value> = (0..20_000)
+        .map(|i| json!({"a": i % 23, "b": 22, "c": 0}))
+        .collect();
+    assert_eq!(schema.validate(&Value::Array(records)), Ok(Vec::new()));
+}
+
+#[test]
+fn comparing_large_values_spends_the_budget() {
+    let long = "x".repeat(100_000);
+    let mut other = long.clone();
+    other.push('y');
+    let constant = Schema::compile(&fanned_out(json!({"const": long}))).unwrap();
+    assert_eq!(constant.validate(&json!(other)), Err(TooComplex));
+    let unique = Schema::compile(&fanned_out(json!({"uniqueItems": true, "minItems": 3}))).unwrap();
+    assert_eq!(unique.validate(&json!([long, other])), Err(TooComplex));
+}
+
+#[test]
+fn a_hash_id_names_a_location_and_starts_no_resource() {
+    let schema = Schema::compile(&json!({
+        "definitions": {
+            "a": {"$id": "#a", "properties": {"p": {"$ref": "#/definitions/b"}}},
+            "b": {"type": "string"}
+        },
+        "properties": {"via_name": {"$ref": "#a"}},
+        "$ref": "#/definitions/a"
+    }))
+    .unwrap();
+    assert!(schema.is_valid(&json!({"p": "s", "via_name": {"p": "t"}})));
+    assert!(!schema.is_valid(&json!({"p": 1})));
+}
+
+#[test]
+fn whole_numbers_past_i64_are_judged_exactly() {
+    let two = Schema::compile(&json!({"multipleOf": 2})).unwrap();
+    assert!(!two.is_valid(&json!(18446744073709551615u64)));
+    assert!(two.is_valid(&json!(18446744073709551614u64)));
+    let three = Schema::compile(&json!({"multipleOf": 3})).unwrap();
+    assert!(!three.is_valid(&serde_json::from_str::<Value>("1.00000000000000016e17").unwrap()));
+    let big = serde_json::from_str::<Value>("[9007199254740993, 9007199254740992.0]").unwrap();
+    let unique = Schema::compile(&json!({"uniqueItems": true})).unwrap();
+    let listed = Schema::compile(&json!({"enum": [9007199254740993u64]})).unwrap();
+    assert!(unique.is_valid(&big));
+    assert!(!listed.is_valid(&big[1]));
+}
+
+#[test]
+fn a_dash_after_a_dash_in_a_class_is_a_range_end() {
+    let schema = Schema::compile(&json!({"pattern": "^[+--]$"})).unwrap();
+    for c in ["+", ",", "-"] {
+        assert!(schema.is_valid(&json!(c)), "{c}");
+    }
+    assert!(!schema.is_valid(&json!("a")));
+}

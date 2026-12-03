@@ -228,13 +228,21 @@ impl<'n> Run<'n> {
             failures.push(("type", format!("{} is not of {expected}", show(value))));
         }
         if let Some(options) = &r.enumeration {
-            self.spend(options.len() as u64)?;
-            if !options.iter().any(|o| value::equal(o, value)) {
+            let mut work = 0;
+            let found = options.iter().any(|o| value::equal(o, value, &mut work));
+            self.spend(work / value::BYTES_PER_UNIT)?;
+            if !found {
                 let listed = show(options.as_slice());
                 failures.push(("enum", format!("{} is not one of {listed}", show(value))));
             }
         }
-        if let Some(constant) = r.constant.as_ref().filter(|c| !value::equal(c, value)) {
+        let mut work = 0;
+        let differs = r
+            .constant
+            .as_ref()
+            .filter(|c| !value::equal(c, value, &mut work));
+        self.spend(work / value::BYTES_PER_UNIT)?;
+        if let Some(constant) = differs {
             failures.push(("const", format!("{} was expected", show(constant))));
         }
         Ok(self.report(node, at, failures))
@@ -462,11 +470,14 @@ impl<'n> Run<'n> {
         if r.unique_items && items.len() > 1 {
             self.spend(len)?;
             let mut seen = std::collections::HashSet::with_capacity(items.len());
+            let mut bytes = 0;
             let repeated = !items.iter().all(|item| {
                 let mut key = String::new();
                 value::canonical(item, &mut key);
+                bytes += key.len() as u64;
                 seen.insert(key)
             });
+            self.spend(bytes / value::BYTES_PER_UNIT)?;
             if repeated {
                 failures.push((
                     "uniqueItems",
@@ -634,15 +645,16 @@ impl<'n> Run<'n> {
     }
 }
 
-/// Whether `x` (the number `n`) is a multiple of `m`: exactly for integers,
-/// and for the rest whether a whole multiple of `m` lands on `x` to within
-/// the rounding of the larger of the two.
+/// Whether `x` (the number `n`) is a multiple of `m`: exactly when both are
+/// whole numbers, and otherwise whether a whole multiple of `m` lands on `x`
+/// to within the rounding of the larger of the two.
 fn multiple(n: &serde_json::Number, x: f64, m: f64) -> bool {
-    match (n.as_i64(), m.fract() == 0.0 && m <= i64::MAX as f64) {
-        (Some(i), true) => i % (m as i64) == 0,
-        _ => {
-            let q = (x / m).round();
-            q.is_finite() && (q * m - x).abs() <= f64::EPSILON * x.abs().max(m.abs())
-        }
+    if m.fract() == 0.0 && m.abs() < 1.0e38 {
+        return match value::exact_integer(n) {
+            Some(i) => i % (m as i128) == 0,
+            None => false,
+        };
     }
+    let q = (x / m).round();
+    q.is_finite() && (q * m - x).abs() <= f64::EPSILON * x.abs().max(m.abs())
 }
