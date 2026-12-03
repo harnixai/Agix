@@ -101,7 +101,7 @@ pub fn serve_loopback(
     stop: CancellationToken,
 ) -> (mpsc::Receiver<LoopbackCallback>, JoinHandle<()>) {
     let (tx, rx) = mpsc::channel(4);
-    let serving = tokio::spawn(async move {
+    let serving = spawn::task(async move {
         loop {
             let accepted = tokio::select! {
                 _ = stop.cancelled() => return,
@@ -305,7 +305,7 @@ mod tests {
 
         assert!(get("/favicon.ico").await.starts_with("HTTP/1.1 404"));
 
-        let browser = tokio::spawn(get("/callback?code=c1&state=s1"));
+        let browser = spawn::task(get("/callback?code=c1&state=s1"));
         let callback = rx.recv().await.unwrap();
         assert_eq!(callback.url, format!("{redirect}?code=c1&state=s1"));
         callback.reply.send(Err("state mismatch".into())).unwrap();
@@ -313,7 +313,7 @@ mod tests {
         assert!(page.starts_with("HTTP/1.1 400"), "{page}");
         assert!(page.contains("state mismatch"), "{page}");
 
-        let browser = tokio::spawn(get("/callback?code=c2&state=s2"));
+        let browser = spawn::task(get("/callback?code=c2&state=s2"));
         let callback = rx.recv().await.unwrap();
         callback.reply.send(Ok("docs".into())).unwrap();
         let page = browser.await.unwrap();

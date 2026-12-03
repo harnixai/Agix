@@ -180,7 +180,7 @@ impl McpCredentialStore for FileCredentialStore {
         let dir = self.dir.clone();
         let path = self.path_for(server_url);
         let bytes = serde_json::to_vec_pretty(credentials)?;
-        tokio::task::spawn_blocking(move || write_private(&dir, &path, &bytes))
+        spawn::blocking(move || write_private(&dir, &path, &bytes))
             .await
             .map_err(std::io::Error::other)?
     }
@@ -195,7 +195,7 @@ impl McpCredentialStore for FileCredentialStore {
     async fn lock(&self, server_url: &str) -> std::io::Result<Option<Box<dyn Send>>> {
         let dir = self.dir.clone();
         let path = self.lock_path_for(server_url);
-        let held = tokio::task::spawn_blocking(move || {
+        let held = spawn::blocking(move || {
             create_private_dir(&dir)?;
             let mut options = std::fs::OpenOptions::new();
             options.read(true).write(true).create(true).truncate(false);

@@ -362,7 +362,7 @@ async fn a_message_sent_during_a_tool_step_reaches_the_next_model_call() {
         .build()
         .expect("build should succeed");
     let steering = agent.steer_handle();
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
 
     input_tx
         .send(InputMessage::User {
@@ -449,7 +449,7 @@ async fn a_message_sent_while_the_model_answers_is_answered_in_the_same_turn() {
         .build()
         .expect("build should succeed");
     let steering = agent.steer_handle();
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
 
     input_tx
         .send(InputMessage::User {
@@ -518,7 +518,7 @@ async fn an_interrupted_turn_hands_back_what_it_never_delivered() {
         .build()
         .expect("build should succeed");
     let steering = agent.steer_handle();
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
 
     input_tx
         .send(InputMessage::User {

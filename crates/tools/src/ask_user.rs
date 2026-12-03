@@ -324,7 +324,7 @@ mod waiting_tests {
     async fn a_question_is_withdrawn_when_its_turn_is_cancelled() {
         let ctx = ctx_with(Arc::new(NeverAnswers), 0);
         let cancel = ctx.cancel.clone();
-        let asked = tokio::spawn(AskUserQuestionTool.call(
+        let asked = spawn::task(AskUserQuestionTool.call(
             json!({"question": "which branch?"}),
             ctx,
             ProgressSender::noop("ask"),

@@ -657,7 +657,7 @@ mod slot_tests {
         let started = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let waiting = {
             let (slots, cancel, started) = (slots.clone(), cancel.clone(), started.clone());
-            tokio::spawn(async move {
+            spawn::task(async move {
                 in_a_slot(slots, &cancel, || async move {
                     started.store(true, std::sync::atomic::Ordering::SeqCst);
                     Ok(base::interface::tool_middleware::ToolAnswer::text("ran"))

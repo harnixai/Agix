@@ -249,7 +249,7 @@ impl<'a> Run<'a> {
 
         let team_memory = {
             let memory = self.memory.clone();
-            tokio::task::spawn_blocking(move || memory.build_team_memory_prompt())
+            spawn::blocking(move || memory.build_team_memory_prompt())
                 .await
                 .unwrap_or_default()
         };

@@ -1442,7 +1442,7 @@ async fn cancel_kills_child_quickly() {
         dir.path().to_path_buf(),
     );
     let cancel = ctx.cancel.clone();
-    let task = tokio::spawn(async move {
+    let task = spawn::task(async move {
         tool.call(
             json!({"command": "sleep 30"}),
             ctx,

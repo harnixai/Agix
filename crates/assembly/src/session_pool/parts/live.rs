@@ -235,7 +235,7 @@ impl SessionCore {
 
     pub(in crate::session_pool) fn reap_process_groups_later(&self) {
         let ledger = self.process_groups.clone();
-        tokio::spawn(async move { ledger.reap(PROCESS_GROUP_GRACE).await });
+        spawn::task(async move { ledger.reap(PROCESS_GROUP_GRACE).await });
     }
 }
 

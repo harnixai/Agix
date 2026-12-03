@@ -13,6 +13,7 @@ description = "Agix — RunCode and RunExt: JavaScript that calls the session's 
 name = "ptc"
 
 [dependencies]
+spawn         = { workspace = true }
 base        = { workspace = true }
 js-lib      = { workspace = true }
 json-schema  = { workspace = true }

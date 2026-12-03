@@ -564,7 +564,7 @@ mod tests {
         ));
         let asking = {
             let host = host.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 host.call(
                     call("hc_1", Duration::from_secs(60)),
                     &CancellationToken::new(),
@@ -609,7 +609,7 @@ mod tests {
         let child: Arc<dyn HostCalls> =
             Arc::new(DelegateHostCalls::new(root, Some("t1".into()), "child"));
         let grandchild = DelegateHostCalls::new(child, None, "grandchild");
-        let asking = tokio::spawn(async move {
+        let asking = spawn::task(async move {
             grandchild
                 .call(
                     call("hc_1", Duration::from_secs(60)).made_in("/repo/wt", 2),
@@ -677,7 +677,7 @@ mod tests {
         ));
         let asking = {
             let host = host.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 host.call(
                     call("hc_none", Duration::from_secs(600)),
                     &CancellationToken::new(),
@@ -692,7 +692,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let asking = {
             let (host, cancel) = (host.clone(), cancel.clone());
-            tokio::spawn(async move {
+            spawn::task(async move {
                 host.call(call("hc_cancel", Duration::from_secs(600)), &cancel)
                     .await
             })
@@ -826,7 +826,7 @@ mod tests {
         let (host, pending, _, mut rx) = channel();
         let asking = {
             let host = host.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 host.call(
                     hook_call("hk_1", Duration::from_secs(60)),
                     &CancellationToken::new(),
@@ -885,7 +885,7 @@ mod tests {
         let cancel = CancellationToken::new();
         let asking = {
             let (host, cancel) = (host.clone(), cancel.clone());
-            tokio::spawn(async move {
+            spawn::task(async move {
                 host.call(hook_call("hk_c", Duration::from_secs(600)), &cancel)
                     .await
             })
@@ -921,7 +921,7 @@ mod tests {
         let sender = ProgressSender::with_callback("toolu_1", seen.clone());
         let asking = {
             let host = host.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 host.call(
                     call("hc_p", Duration::from_secs(60)).with_progress(sender),
                     &CancellationToken::new(),

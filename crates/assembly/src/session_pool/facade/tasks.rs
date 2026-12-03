@@ -38,7 +38,7 @@ impl SessionPool {
             cancel.clone(),
         );
         let session_key: Arc<str> = Arc::from(session_id);
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 tokio::select! {
                     _ = cancel.cancelled() => return,
@@ -85,7 +85,7 @@ impl SessionPool {
         let hub = Arc::downgrade(core.hub());
         let state = Arc::downgrade(core.state());
         let session_id = core.id().to_string();
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 match events.recv().await {
                     Ok(event) => {
@@ -458,7 +458,7 @@ impl SessionPool {
             .await?
             .ok_or_else(|| PoolError::no_session(session_id))??;
         let pool = self.this.clone();
-        let operation = tokio::spawn(async move {
+        let operation = spawn::task(async move {
             let answer = ask_engine(input_tx, request).await;
             if let Some(pool) = pool.upgrade() {
                 pool.end_context_operation(&core, generation).await;

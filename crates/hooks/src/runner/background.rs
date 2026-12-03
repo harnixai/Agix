@@ -22,12 +22,12 @@ impl BackgroundHooks {
         Self::default()
     }
 
-    pub(super) fn spawn<F>(&self, task: F) -> tokio::task::JoinHandle<F::Output>
+    pub(super) fn start<F>(&self, task: F) -> tokio::task::JoinHandle<F::Output>
     where
         F: std::future::Future + Send + 'static,
         F::Output: Send + 'static,
     {
-        self.tasks.spawn(task)
+        spawn::task(self.tasks.track_future(task))
     }
 
     /// What stops these hooks: cancelled only by [`Self::drain`].

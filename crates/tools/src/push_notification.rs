@@ -141,7 +141,7 @@ fn desktop_notification(ctx: &ToolContext, msg: &str) {
     let process = ctx.exec.process.clone();
     // Not awaited: `osascript` can hang for good when Notification Center
     // does not answer, and the call would hang with it.
-    tokio::spawn(async move {
+    spawn::task(async move {
         let _shown = shown;
         let shown = tokio::time::timeout(
             DESKTOP_NOTIFICATION_LIMIT,

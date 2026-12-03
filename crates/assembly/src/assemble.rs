@@ -455,7 +455,7 @@ impl KeyedOnUse {
             return client;
         }
         let inner = self.0.clone();
-        match tokio::task::spawn_blocking(move || inner.kept_or_built()).await {
+        match spawn::blocking(move || inner.kept_or_built()).await {
             Ok(client) => client,
             Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
             Err(_) => Arc::new(NoCredentialsClient::new(

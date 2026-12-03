@@ -13,6 +13,7 @@ description  = "Agix — MCP client (server connection, tool adaptation, OAuth a
 name = "mcp"
 
 [dependencies]
+spawn         = { workspace = true }
 base          = { workspace = true }
 rules         = { workspace = true }
 platform      = { workspace = true }

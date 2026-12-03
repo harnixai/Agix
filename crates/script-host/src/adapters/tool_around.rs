@@ -410,7 +410,7 @@ mod tests {
         ))];
         let turn = CancellationToken::new();
         let fires = turn.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(Duration::from_millis(20)).await;
             fires.cancel();
         });

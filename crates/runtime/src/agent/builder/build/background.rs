@@ -19,7 +19,7 @@ pub(super) fn spawn_task_hooks(
         let mut events = session_state.subscribe_tasks();
         let ambient = hook_ambient.clone();
         let ended = session_ended.clone();
-        handle.spawn(async move {
+        spawn::task_on(&handle, async move {
             loop {
                 let event = tokio::select! {
                     _ = ended.cancelled() => return,
@@ -72,7 +72,7 @@ pub(super) fn spawn_cron(
         (None, _) => {}
         (Some(store), Ok(handle)) => {
             let tx = input_tx.clone();
-            handle.spawn(async move {
+            spawn::task_on(&handle, async move {
                 let mut ticker = tokio::time::interval(std::time::Duration::from_secs(60));
                 ticker.tick().await; // first tick is immediate — skip it
                 loop {

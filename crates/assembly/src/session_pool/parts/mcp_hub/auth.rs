@@ -30,7 +30,7 @@ impl SessionPool {
                 },
             });
             if let AuthEvent::Required { url, .. } = event {
-                tokio::spawn(async move { pool.demote_mcp_servers(&url).await });
+                spawn::task(async move { pool.demote_mcp_servers(&url).await });
             }
         }));
     }
@@ -213,7 +213,7 @@ impl SessionPool {
         if let Some(mut callbacks) = start.callbacks.take() {
             let pool = Arc::downgrade(self);
             let flow_id = start.flow_id.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 while let Some(callback) = callbacks.recv().await {
                     let Some(pool) = pool.upgrade() else {
                         return;

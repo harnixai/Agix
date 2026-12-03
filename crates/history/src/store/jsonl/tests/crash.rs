@@ -273,7 +273,7 @@ async fn a_session_whose_write_is_stuck_does_not_hold_up_another() {
     store.append(stuck, user("before")).await.unwrap();
 
     let writing = store.clone();
-    let stuck_append = tokio::spawn(async move {
+    let stuck_append = spawn::task(async move {
         writing
             .append(
                 stuck,
@@ -288,7 +288,7 @@ async fn a_session_whose_write_is_stuck_does_not_hold_up_another() {
             )
             .await
     });
-    tokio::task::spawn_blocking(move || entered_rx.recv())
+    spawn::blocking(move || entered_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -424,8 +424,8 @@ async fn an_append_given_up_mid_write_finishes_its_line_before_the_next_append()
         },
     );
     let giving_up = store.clone();
-    let two = tokio::spawn(async move { giving_up.append(s, user("two")).await });
-    tokio::task::spawn_blocking(move || entered_rx.recv())
+    let two = spawn::task(async move { giving_up.append(s, user("two")).await });
+    spawn::blocking(move || entered_rx.recv())
         .await
         .unwrap()
         .unwrap();
@@ -441,7 +441,7 @@ async fn an_append_given_up_mid_write_finishes_its_line_before_the_next_append()
         release_tx.send(()).unwrap();
         store.append(s, user("three")).await.unwrap();
     }
-    tokio::task::spawn_blocking(move || finished_rx.recv())
+    spawn::blocking(move || finished_rx.recv())
         .await
         .unwrap()
         .unwrap();

@@ -22,7 +22,7 @@ pub(in crate::session_pool) fn relay_events(
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let arrived = Arc::new(tokio::sync::Notify::new());
     let notify = arrived.clone();
-    tokio::spawn(async move {
+    spawn::task(async move {
         while let Some(event) = from_engine.recv().await {
             if tx.send(event).is_err() {
                 return;

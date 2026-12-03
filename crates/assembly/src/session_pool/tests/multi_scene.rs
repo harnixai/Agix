@@ -142,7 +142,7 @@ async fn a_deactivated_scene_keeps_no_session_in_memory() {
     let held = pool.bindings.hold().await;
     let creating = {
         let pool = pool.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.create_session(Some("harnix"), ProjectSelector::Default, None)
                 .await
         })

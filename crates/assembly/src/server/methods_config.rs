@@ -23,7 +23,7 @@ impl DaemonServer {
         }
         let (mut rx, waiting) = self.pool.subscribe_events_with_question();
         let forward = client;
-        tokio::spawn(async move {
+        spawn::task(async move {
             if let Some(event) = waiting {
                 let frame = crate::rpc::DaemonEventFrame::pool(&event);
                 if !send_frame(&forward, &frame).await {

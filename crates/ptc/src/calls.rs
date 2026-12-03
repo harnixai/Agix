@@ -138,7 +138,7 @@ impl Dispatcher {
             };
             if request.host_library {
                 let (this, slots) = (this.clone(), host_slots.clone());
-                running.spawn(async move {
+                spawn::task_in(&mut running, async move {
                     let reply = tokio::select! {
                         biased;
                         _ = this.hard_stop.cancelled() => host_answer(Err(crate::host_libs::stopped())),
@@ -187,7 +187,7 @@ impl Dispatcher {
                 (None, None)
             };
             let (this, slots) = (this.clone(), slots.clone());
-            running.spawn(async move {
+            spawn::task_in(&mut running, async move {
                 let _turn = turn;
                 if let Some(previous) = after {
                     let _ = previous.await;

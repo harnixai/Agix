@@ -410,7 +410,7 @@ async fn a_stop_request_lets_the_program_wrap_up() {
     ctx.dispatch = Some(fake.clone());
     let session = ctx.session.clone();
     let tool = RunCodeTool::new(&[], limits(), Library::default());
-    let running = tokio::spawn(async move {
+    let running = spawn::task(async move {
         tool.call(
             json!({"code": "let n = 0;
                 while (!stopRequested()) { await tools.Echo({text: 'x', delay_ms: 20}); n++; }
@@ -439,7 +439,7 @@ async fn messages_sent_to_the_task_reach_the_program() {
     ctx.dispatch = Some(fake.clone());
     let session = ctx.session.clone();
     let tool = RunCodeTool::new(&[], limits(), Library::default());
-    let running = tokio::spawn(async move {
+    let running = spawn::task(async move {
         tool.call(
             json!({"code": "for (let i = 0; i < 100; i++) {
                     const m = messages(); if (m.length) return m;
@@ -1021,7 +1021,7 @@ async fn an_interrupted_turn_does_not_wait_for_a_stuck_native_call() {
     ctx.dispatch = Some(Arc::new(Fake::default()));
     let turn = ctx.cancel.clone();
     let tool = RunCodeTool::new(&[], limits(), Library::default());
-    let running = tokio::spawn(async move {
+    let running = spawn::task(async move {
         tool.call(
             json!({ "code": "log('blocking'); __blockFor(600000); return 1;" }),
             ctx,

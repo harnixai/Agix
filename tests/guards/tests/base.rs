@@ -257,6 +257,11 @@ fn thread_starts(f: &SourceFile) -> Vec<(String, Hit)> {
         "try_current",
         "thread::spawn",
         "tokio::spawn",
+        "spawn::task",
+        "spawn::task_on",
+        "spawn::task_in",
+        "spawn::blocking",
+        "spawn::blocking_on",
     ];
     scan::calls(f, View::Prod)
         .into_iter()

@@ -219,7 +219,7 @@ async fn a_stopped_script_cancels_the_host_call() {
     let ctx = context();
     let turn = ctx.cancel.clone();
     let tool = tool.with_limits(Limits::for_commands());
-    let running = tokio::spawn(async move { run_in(&tool, ctx).await });
+    let running = spawn::task(async move { run_in(&tool, ctx).await });
     tokio::time::sleep(Duration::from_millis(200)).await;
     turn.cancel();
     let r = tokio::time::timeout(Duration::from_secs(5), running)

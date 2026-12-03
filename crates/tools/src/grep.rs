@@ -164,7 +164,7 @@ impl Tool for GrepTool {
                 usize::MAX
             },
         };
-        let result = tokio::task::spawn_blocking(move || walk.run()).await;
+        let result = spawn::blocking(move || walk.run()).await;
 
         if ctx.cancel.is_cancelled() {
             return Err(ToolError::Cancelled);

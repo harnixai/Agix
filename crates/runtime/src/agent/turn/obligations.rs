@@ -70,7 +70,7 @@ fn settle_when_its_task_ends(
         return;
     };
     let (ctx, name, input) = (ctx.clone(), name.to_string(), input.clone());
-    tokio::spawn(async move {
+    spawn::task(async move {
         task.wait_ended().await;
         let lines = settle(&ctx, &name, &input, &after).await;
         if !lines.is_empty() {

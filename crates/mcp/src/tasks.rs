@@ -368,7 +368,7 @@ impl crate::tasks::TaskPeer for Polling<'_> {
         let svc = self.svc.clone();
         let params = rmcp::model::CancelTaskParams::new(task_id);
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
+            spawn::task_on(&runtime, async move {
                 let _ = tokio::time::timeout(Duration::from_secs(5), svc.cancel_task(params)).await;
             });
         }

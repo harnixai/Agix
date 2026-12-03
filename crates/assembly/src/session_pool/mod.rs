@@ -539,7 +539,7 @@ pub enum GoalChange {
 /// Run `work` — disk reads and directory scans — on the blocking pool rather
 /// than on a runtime worker.
 async fn off_the_runtime<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
-    match tokio::task::spawn_blocking(work).await {
+    match spawn::blocking(work).await {
         Ok(value) => value,
         Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
         Err(e) => panic!("blocking work did not finish: {e}"),

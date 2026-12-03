@@ -213,7 +213,7 @@ mod tests {
         register(&session, "a");
         register(&session, "b");
         let s = session.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             s.find_running_task("b")
                 .unwrap()
@@ -239,7 +239,7 @@ mod tests {
         session.finish_task("a", RunningStatus::Completed);
         session.post_notice(Some("a".into()), "a finished".into());
         let s = session.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             s.finish_task("b", RunningStatus::Failed("boom".into()));
         });

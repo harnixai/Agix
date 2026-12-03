@@ -109,7 +109,7 @@ async fn bind_network_listeners(
             .map_err(|e| anyhow::anyhow!("could not bind --listen `{addr}`: {e}"))?;
         info!(%addr, "TCP listener bound (token-auth required)");
         let s = server.clone();
-        tokio::spawn(async move { s.serve_tcp_listener(listener).await });
+        spawn::task(async move { s.serve_tcp_listener(listener).await });
     }
     if let Some(addr) = listeners.ws {
         #[cfg(not(feature = "ws"))]
@@ -121,7 +121,7 @@ async fn bind_network_listeners(
                 .map_err(|e| anyhow::anyhow!("could not bind --listen-ws `{addr}`: {e}"))?;
             info!(%addr, "WebSocket listener bound (token-auth required)");
             let s = server.clone();
-            tokio::spawn(async move { crate::ws::serve_ws_listener(s, listener).await });
+            spawn::task(async move { crate::ws::serve_ws_listener(s, listener).await });
         }
     }
     Ok(())

@@ -21,6 +21,7 @@ mod process_state;
 mod session_state;
 mod size;
 mod sources;
+mod spawn;
 mod support_selftest;
 mod tool_pipeline;
 mod transcript_writers;

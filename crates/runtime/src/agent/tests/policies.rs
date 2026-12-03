@@ -236,7 +236,7 @@ async fn a_registered_wrapper_can_put_a_deadline_on_one_tool() {
     let session = CancellationToken::new();
     let engine = {
         let session = session.clone();
-        tokio::spawn(async move { agent.run(session).await })
+        spawn::task(async move { agent.run(session).await })
     };
     input_tx
         .send(InputMessage::User {
@@ -338,7 +338,7 @@ async fn a_result_transformer_is_the_last_thing_to_touch_a_tool_result() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "run it".into(),
@@ -427,7 +427,7 @@ async fn a_substituted_retriever_and_its_hooks_decide_what_is_recalled() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "what did we decide about deploys".into(),
@@ -533,7 +533,7 @@ async fn a_model_interceptor_sees_whole_things_never_chunks() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "say a lot".into(),
@@ -608,7 +608,7 @@ async fn a_turn_policy_decides_when_the_loop_stops() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "go".into(),
@@ -693,7 +693,7 @@ async fn a_context_hard_cap_ends_a_turn_the_scene_would_have_allowed() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "go".into(),
@@ -791,7 +791,7 @@ async fn the_egress_policy_reaches_the_tool_that_has_to_obey_it() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "go".into(),
@@ -864,7 +864,7 @@ async fn a_host_registers_a_health_check_and_reads_the_report_back() {
     // `run()` takes the agent by `&mut self` for the life of the session,
     // so a handle taken before that is the only way to ask afterwards.
     let mut agent = agent;
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
 
     let report = health.report();
     assert_eq!(report.status, HealthStatus::Ok);
@@ -923,7 +923,7 @@ async fn a_recovery_policy_can_refuse_the_fallback_the_engine_would_take() {
         .build()
         .expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "go".into(),
@@ -1008,7 +1008,7 @@ pub(super) async fn prompt_blocks_for_one_turn(
     }
     let (mut agent, mut event_rx, input_tx) = builder.build().expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "go".into(),

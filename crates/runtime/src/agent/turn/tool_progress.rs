@@ -166,7 +166,7 @@ impl ProgressGate {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        runtime.spawn(async move {
+        spawn::task_on(&runtime, async move {
             tokio::time::sleep_until(at).await;
             let (due, again) = {
                 let mut throttle = self.lock();

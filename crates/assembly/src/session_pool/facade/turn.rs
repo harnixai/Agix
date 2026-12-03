@@ -256,7 +256,7 @@ impl SessionPool {
             let Ok(runtime) = tokio::runtime::Handle::try_current() else {
                 return;
             };
-            runtime.spawn(async move {
+            spawn::task_on(&runtime, async move {
                 if let Some(pool) = weak.upgrade() {
                     pool.evict_faulted(&core, generation).await;
                 }
@@ -270,7 +270,7 @@ impl SessionPool {
             initiator,
             initiator_id,
         };
-        match tokio::spawn(turn_driver(self.this.clone(), claimed)).await {
+        match spawn::task(turn_driver(self.this.clone(), claimed)).await {
             Ok(outcome) => outcome,
             Err(e) => {
                 warn!(%sid, error = %e, "the turn's driver failed");

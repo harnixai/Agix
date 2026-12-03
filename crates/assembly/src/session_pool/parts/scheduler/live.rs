@@ -88,7 +88,7 @@ impl Scheduler {
     /// resolution, for as long as `launcher` lives.
     pub(in crate::session_pool) fn start(&self, launcher: Weak<dyn TurnLauncher>) {
         let store = self.store.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 let into_minute = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -99,7 +99,7 @@ impl Scheduler {
                     return;
                 };
                 let store = store.clone();
-                tokio::spawn(async move {
+                spawn::task(async move {
                     run_due(&store, &*launcher, time::OffsetDateTime::now_utc()).await;
                 });
             }

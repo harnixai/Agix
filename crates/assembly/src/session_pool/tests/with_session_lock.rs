@@ -67,7 +67,7 @@ async fn concurrent_calls_for_the_same_id_never_overlap() {
         let pool = pool.clone();
         let concurrent = concurrent.clone();
         let max_concurrent = max_concurrent.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.push(spawn::task(async move {
             pool.live
                 .with_session_lock("shared-id", async {
                     let now = concurrent.fetch_add(1, Ordering::SeqCst) + 1;
@@ -105,7 +105,7 @@ async fn distinct_ids_run_concurrently() {
         let concurrent = concurrent.clone();
         let max_concurrent = max_concurrent.clone();
         let barrier = barrier.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.push(spawn::task(async move {
             pool.live
                 .with_session_lock(&format!("id-{i}"), async {
                     barrier.wait().await;

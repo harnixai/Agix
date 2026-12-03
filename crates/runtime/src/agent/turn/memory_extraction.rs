@@ -106,7 +106,7 @@ pub(crate) async fn extract_memories_after_turn(
     }
 
     let asking_room = store.clone();
-    let room = tokio::task::spawn_blocking(move || asking_room.room())
+    let room = spawn::blocking(move || asking_room.room())
         .await
         .unwrap_or(0);
     if room == 0 {
@@ -291,7 +291,7 @@ fn parse_memories(
 
 /// How many it wrote, `None` when writing failed.
 async fn save(store: Arc<dyn DurableStore>, memories: Vec<DurableMemory>) -> Option<u32> {
-    match tokio::task::spawn_blocking(move || store.save_extracted(memories)).await {
+    match spawn::blocking(move || store.save_extracted(memories)).await {
         Ok(Ok(saved)) => Some(saved),
         Ok(Err(e)) => {
             tracing::debug!(error = %e, "auto memory extraction: persist failed");

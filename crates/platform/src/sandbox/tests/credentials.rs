@@ -924,7 +924,7 @@ async fn linux_a_stopped_command_leaves_nothing_to_make_a_directory_after_the_cl
     assert!(held, "the command's sandbox never held .claude");
     cancel.cancel();
     let _ = stopped.wait().await;
-    let cleaned = tokio::task::spawn_blocking({
+    let cleaned = spawn::blocking({
         let (project, policy) = (project.clone(), policy.clone());
         move || run_confined(&project, &policy, &[], "true")
     })

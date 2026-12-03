@@ -252,7 +252,7 @@ impl Drop for EndsForTheHooks {
         let input = input.with_reason(reason);
         let hooks = Arc::clone(&self.hooks);
         let stop = self.session_ended.child_token();
-        runtime.spawn(async move {
+        spawn::task_on(&runtime, async move {
             let _ = hooks
                 .run(HookEvent::PostToolUseFailure, &input, &stop)
                 .await;
@@ -429,53 +429,61 @@ async fn execute_tool_inner(
     }
 }
 
-async fn run_admitted(
-    ctx: &ToolExecCtx,
-    name: &str,
+// Boxed where it is built: an async body is compiled again into every crate
+// that polls it, and the turn loop is polled from `agents` and `assembly` too.
+fn run_admitted<'a>(
+    ctx: &'a ToolExecCtx,
+    name: &'a str,
     input: serde_json::Value,
     admitted: Admitted,
-) -> base::interface::tool_middleware::ToolOutcome {
-    let Admitted {
-        tool,
-        tool_ctx,
-        facts,
-        by_person,
-        owed,
-        checkpoint,
-        deferred,
-        ends,
-    } = admitted;
-    let input_for_post_hook = input.clone();
-    let (result, latency_ms, input_json_size) =
-        call_tool(ctx, name, &tool, input, tool_ctx, deferred).await;
-    if let Some(pending) = checkpoint {
-        pending.finish(result.is_ok()).await;
-    }
+) -> std::pin::Pin<
+    Box<
+        dyn std::future::Future<Output = base::interface::tool_middleware::ToolOutcome> + Send + 'a,
+    >,
+> {
+    Box::pin(async move {
+        let Admitted {
+            tool,
+            tool_ctx,
+            facts,
+            by_person,
+            owed,
+            checkpoint,
+            deferred,
+            ends,
+        } = admitted;
+        let input_for_post_hook = input.clone();
+        let (result, latency_ms, input_json_size) =
+            call_tool(ctx, name, &tool, input, tool_ctx, deferred).await;
+        if let Some(pending) = checkpoint {
+            pending.finish(result.is_ok()).await;
+        }
 
-    let mut answered = answer_of(result);
-    fence_what_came_back(ctx, name, &input_for_post_hook, &facts, &mut answered.0);
-    if let Some(after) = owed {
-        super::obligations::fulfil(
+        let mut answered = answer_of(result);
+        fence_what_came_back(ctx, name, &input_for_post_hook, &facts, &mut answered.0);
+        if let Some(after) = owed {
+            super::obligations::fulfil(
+                ctx,
+                name,
+                &input_for_post_hook,
+                after,
+                facts.runs.is_some_and(|r| r.background),
+                &mut answered.0,
+            )
+            .await;
+        }
+        let measured = (latency_ms, input_json_size, by_person);
+        record_execution(ctx, name, &answered.0, measured, ran_outcome(&answered.0));
+
+        deliver(
             ctx,
             name,
             &input_for_post_hook,
-            after,
-            facts.runs.is_some_and(|r| r.background),
-            &mut answered.0,
+            answered,
+            (tool.spec().pages_itself, ends),
         )
-        .await;
-    }
-    let measured = (latency_ms, input_json_size, by_person);
-    record_execution(ctx, name, &answered.0, measured, ran_outcome(&answered.0));
-
-    deliver(
-        ctx,
-        name,
-        &input_for_post_hook,
-        answered,
-        (tool.spec().pages_itself, ends),
-    )
-    .await
+        .await
+    })
 }
 
 /// The result on its way back: the post-call hooks, then the transformers,

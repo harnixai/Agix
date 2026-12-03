@@ -155,7 +155,7 @@ async fn run_batch(
     let tx = crate::event_bus::EventBus::new(tx);
     let results = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
     let collected = Arc::clone(&results);
-    let listener = tokio::spawn(async move {
+    let listener = spawn::task(async move {
         while let Some(event) = rx.recv().await {
             if let AgentEvent::ToolResult { id, content, .. } = event {
                 on_result(&id);

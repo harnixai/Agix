@@ -40,6 +40,7 @@ pub(crate) const CRATES: &[(&str, Tier)] = &[
     ("base", Contract),
     ("js-lib", Contract),
     ("json-schema", Contract),
+    ("spawn", Contract),
     ("platform", Machine),
     ("model", K1),
     ("memory", K1),
@@ -442,11 +443,12 @@ fn the_contracts_and_the_machine_sit_at_the_bottom() {
     );
     let platform: Vec<&str> = first_party_edges(ws().package("platform"))
         .map(|d| d.name.as_str())
-        .filter(|d| *d != "base")
+        .filter(|d| *d != "base" && *d != "spawn")
         .collect();
     assert!(
         platform.is_empty(),
-        "platform depends on {platform:?}; it implements base's contracts and nothing above them"
+        "platform depends on {platform:?}; it implements base's contracts and nothing above them \
+         (spawning its tasks through `spawn`)"
     );
 }
 

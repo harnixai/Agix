@@ -256,7 +256,7 @@ pub(crate) async fn run_one_turn_detached(
             cancel: stop.clone(),
             ..turn
         };
-        tokio::spawn(
+        spawn::task(
             async move {
                 let outcome = run_one_turn(&mut agent, &mut event_rx, turn, task.as_deref()).await;
                 drop(input_tx);
@@ -265,7 +265,7 @@ pub(crate) async fn run_one_turn_detached(
             .instrument(span),
         )
     };
-    let ends = tokio::spawn(async move {
+    let ends = spawn::task(async move {
         let mut turn = turn;
         let ran = tokio::select! {
             ran = &mut turn => joined(ran),
@@ -318,7 +318,7 @@ fn joined(outcome: Result<(String, DelegateEnd), tokio::task::JoinError>) -> (St
 pub(crate) async fn without_panics(
     run: impl std::future::Future<Output = (String, DelegateEnd)> + Send + 'static,
 ) -> (String, DelegateEnd) {
-    joined(tokio::spawn(run).await)
+    joined(spawn::task(run).await)
 }
 
 pub(crate) fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {

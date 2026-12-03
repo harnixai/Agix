@@ -263,7 +263,7 @@ impl SessionPool {
         let log = log.as_slice();
         let names = {
             let dir = dir.clone();
-            tokio::task::spawn_blocking(move || runtime::saved_results::files_in(&dir))
+            spawn::blocking(move || runtime::saved_results::files_in(&dir))
                 .await
                 .unwrap_or_default()
         };
@@ -297,7 +297,7 @@ impl SessionPool {
                 }
             }
         }
-        let removed = tokio::task::spawn_blocking(move || {
+        let removed = spawn::blocking(move || {
             let keep = runtime::saved_results::mentioned_in(
                 logs.iter().flatten().map(|env| &env.entry),
                 &dir,

@@ -240,7 +240,7 @@ impl Tool for TeamMemorySaveTool {
         }
         let name = memory.name.clone();
         let store = self.store.clone();
-        tokio::task::spawn_blocking(move || {
+        spawn::blocking(move || {
             let _serial = store.write_lock.lock().unwrap_or_else(|e| e.into_inner());
             store
                 .ensure_dir()
@@ -294,7 +294,7 @@ impl Tool for TeamMemoryReadTool {
     ) -> Result<ToolResult, ToolError> {
         let input: TeamMemoryReadInput = serde_json::from_value(input)?;
         let store = self.store.clone();
-        let found = tokio::task::spawn_blocking(move || {
+        let found = spawn::blocking(move || {
             store
                 .load_team_memories()
                 .into_iter()

@@ -773,7 +773,7 @@ fn run_engine(
     let exited = CancellationToken::new();
     let exited_on_drop = exited.clone().drop_guard();
     let run_cancel = cancel.clone();
-    tokio::spawn(async move {
+    spawn::task(async move {
         let _exited_on_drop = exited_on_drop;
         let _claim = claim;
         let mut agent = agent;

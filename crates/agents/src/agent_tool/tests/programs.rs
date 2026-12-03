@@ -68,7 +68,7 @@ async fn a_sub_agent_a_program_started_is_refused_what_it_would_ask_about() {
     }
 
     let (agent_tool, _runs, dir, mut rx) = asking_agent_tool();
-    let direct = tokio::spawn(async move {
+    let direct = spawn::task(async move {
         base::tool::Tool::call(
             agent_tool.as_ref(),
             serde_json::json!({"prompt": "go", "description": "probe"}),

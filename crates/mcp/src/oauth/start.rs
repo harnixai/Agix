@@ -333,7 +333,7 @@ impl McpAuth {
         });
         let weak: Weak<Shared> = Arc::downgrade(&self.shared);
         let expiring = flow_id.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(ttl).await;
             if let Some(shared) = weak.upgrade() {
                 shared.expire(&expiring).await;

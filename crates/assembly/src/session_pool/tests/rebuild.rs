@@ -346,7 +346,7 @@ async fn a_late_turn_complete_of_a_closed_session_leaves_the_resumed_one_alone()
             on_busy: OnBusy::Reject,
             initiator: Initiator::Client,
         };
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     while pool.current_turn_of(&sid).await.is_none() {
         tokio::task::yield_now().await;
@@ -808,9 +808,9 @@ async fn a_session_being_rebuilt_reads_as_rebuilding() {
 
     let rebuild = {
         let (pool, sid) = (pool.clone(), sid.clone());
-        tokio::spawn(async move { pool.set_session_prompt(&sid, append()).await.is_ok() })
+        spawn::task(async move { pool.set_session_prompt(&sid, append()).await.is_ok() })
     };
-    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+    spawn::blocking(move || entered_rx.recv().unwrap())
         .await
         .unwrap();
     assert_eq!(
@@ -855,14 +855,14 @@ async fn a_shutdown_during_a_rebuild_keeps_the_new_engine_off_the_session() {
 
     let rebuild = {
         let (pool, sid) = (pool.clone(), sid.clone());
-        tokio::spawn(async move { pool.set_session_prompt(&sid, append()).await.is_ok() })
+        spawn::task(async move { pool.set_session_prompt(&sid, append()).await.is_ok() })
     };
-    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+    spawn::blocking(move || entered_rx.recv().unwrap())
         .await
         .unwrap();
     let shutdown = {
         let pool = pool.clone();
-        tokio::spawn(async move { pool.shutdown_all().await })
+        spawn::task(async move { pool.shutdown_all().await })
     };
     while pool.live.refuse_while_shutting_down().is_ok() {
         tokio::task::yield_now().await;
@@ -934,18 +934,18 @@ async fn a_shutdown_during_a_create_starts_no_engine() {
     hold.store(true, Ordering::SeqCst);
     let create = {
         let pool = pool.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.create_session(None, ProjectSelector::Default, None)
                 .await
                 .is_ok()
         })
     };
-    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+    spawn::blocking(move || entered_rx.recv().unwrap())
         .await
         .unwrap();
     let shutdown = {
         let pool = pool.clone();
-        tokio::spawn(async move { pool.shutdown_all().await })
+        spawn::task(async move { pool.shutdown_all().await })
     };
     while pool.live.refuse_while_shutting_down().is_ok() {
         tokio::task::yield_now().await;
@@ -1007,20 +1007,20 @@ async fn close_during_a_rebuild_is_not_undone_by_the_rebuild() {
     let rebuild = {
         let pool = pool.clone();
         let sid = sid.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_prompt(&sid, appending("Answer briefly."))
                 .await
                 .is_ok()
         })
     };
-    tokio::task::spawn_blocking(move || entered_rx.recv().unwrap())
+    spawn::blocking(move || entered_rx.recv().unwrap())
         .await
         .unwrap();
 
     let close = {
         let pool = pool.clone();
         let sid = sid.clone();
-        tokio::spawn(async move { pool.shutdown_session(&sid).await })
+        spawn::task(async move { pool.shutdown_session(&sid).await })
     };
     while !close.is_finished() && !waits_on_session_lock(&pool, &sid).await {
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;

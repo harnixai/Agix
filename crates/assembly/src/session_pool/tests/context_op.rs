@@ -67,7 +67,7 @@ async fn a_turn_asked_for_while_the_context_is_being_changed_is_refused_or_waits
     let writing = store.writing.notified();
     let edit = {
         let (pool, sid) = (pool.clone(), sid.clone());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.edit_message(&sid, 0, "first, edited".into(), None)
                 .await
         })
@@ -90,7 +90,7 @@ async fn a_turn_asked_for_while_the_context_is_being_changed_is_refused_or_waits
     }
     let queued = {
         let (pool, sid) = (pool.clone(), sid.clone());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.run_turn(turn(&sid, "t3", "third", OnBusy::Queue), None)
                 .await
         })

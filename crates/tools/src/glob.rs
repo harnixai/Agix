@@ -125,7 +125,7 @@ impl Tool for GlobTool {
         let excluded = crate::security::walk_exclusion(self.name(), &ctx, &root);
         let cancel = ctx.cancel.clone();
         let respect_gitignore = input.respect_gitignore;
-        let scan = tokio::task::spawn_blocking(move || {
+        let scan = spawn::blocking(move || {
             scan_matches(
                 &root,
                 &glob,

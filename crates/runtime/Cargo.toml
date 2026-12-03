@@ -13,6 +13,7 @@ description  = "Agix — agent runtime (turn loop, Agent + Builder)"
 name = "runtime"
 
 [dependencies]
+spawn         = { workspace = true }
 session-state  = { workspace = true }
 base          = { workspace = true }
 settings          = { workspace = true }

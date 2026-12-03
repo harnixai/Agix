@@ -1,0 +1,19 @@
+[package]
+name = "agix-spawn"
+version      = { workspace = true }
+edition      = { workspace = true }
+rust-version = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+homepage     = { workspace = true }
+documentation = "https://docs.rs/agix-spawn"
+description  = "Agix — spawning onto tokio through one boxed future type"
+
+[lib]
+name = "spawn"
+
+[dependencies]
+tokio         = { workspace = true }
+
+[dev-dependencies]
+tokio         = { workspace = true, features = ["macros", "rt-multi-thread"] }

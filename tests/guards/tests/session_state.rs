@@ -732,7 +732,21 @@ impl Spawns<'_> {
 impl<'ast> Visit<'ast> for Spawns<'_> {
     fn visit_expr_call(&mut self, c: &'ast syn::ExprCall) {
         if let syn::Expr::Path(p) = &*c.func {
-            if p.path.segments.last().is_some_and(|s| s.ident == "spawn") {
+            let segments: Vec<String> = p
+                .path
+                .segments
+                .iter()
+                .map(|s| s.ident.to_string())
+                .collect();
+            let through_agix_spawn = matches!(
+                segments
+                    .iter()
+                    .map(String::as_str)
+                    .collect::<Vec<_>>()
+                    .as_slice(),
+                ["spawn", "task" | "task_on" | "task_in"]
+            );
+            if segments.last().is_some_and(|s| s == "spawn") || through_agix_spawn {
                 self.spawn(&c.args);
             }
         }

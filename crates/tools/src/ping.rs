@@ -199,7 +199,7 @@ mod tests {
             content-length: 0\r\n\
             connection: close\r\n\
             \r\n";
-        tokio::spawn(async move {
+        spawn::task(async move {
             if let Ok((mut sock, _)) = listener.accept().await {
                 let mut buf = vec![0u8; 4096];
                 let _ = tokio::io::AsyncReadExt::read(&mut sock, &mut buf).await;

@@ -20,6 +20,7 @@ default = ["quickjs"]
 quickjs = ["dep:rquickjs", "dep:js-lib"]
 
 [dependencies]
+spawn         = { workspace = true }
 base        = { workspace = true }
 runtime     = { workspace = true }
 async-trait = { workspace = true }

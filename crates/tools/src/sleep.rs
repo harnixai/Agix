@@ -139,7 +139,7 @@ mod tests {
             "/tmp".into(),
         );
         let cancel = ctx.cancel.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
             cancel.cancel();
         });

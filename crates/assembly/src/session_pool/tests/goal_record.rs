@@ -220,7 +220,7 @@ async fn an_interrupt_while_a_goal_round_records_its_claim_stops_that_round() {
     let running = {
         let pool = pool.clone();
         let sid = sid.clone();
-        tokio::spawn(async move { pool.run_goal_round(sid, round).await })
+        spawn::task(async move { pool.run_goal_round(sid, round).await })
     };
     writing.await;
     assert!(
@@ -285,7 +285,7 @@ async fn an_interrupt_before_a_claimed_turn_s_message_reaches_the_engine_cancels
             on_busy: OnBusy::Queue,
             initiator: Initiator::Goal,
         };
-        tokio::spawn(async move { pool.run_turn(request, Some(watcher)).await })
+        spawn::task(async move { pool.run_turn(request, Some(watcher)).await })
     };
     writing.await;
     assert_eq!(
@@ -421,7 +421,7 @@ async fn an_interrupt_while_an_answered_goal_round_records_the_goal_stops_the_ne
     let running = {
         let pool = pool.clone();
         let sid = sid.clone();
-        tokio::spawn(async move { pool.run_goal_round(sid, round).await })
+        spawn::task(async move { pool.run_goal_round(sid, round).await })
     };
     writing.await;
     let interrupted = pool.interrupt_session(&sid).await.expect("the session");

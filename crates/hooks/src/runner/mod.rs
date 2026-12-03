@@ -351,7 +351,7 @@ impl HookRunner {
         }
         let runner = self.sharing_state();
         let input = input.clone();
-        let mut ran = self.background.spawn(async move {
+        let mut ran = self.background.start(async move {
             let shutdown = runner.background.shutdown().clone();
             runner.run_now(event, &input, &shutdown).await
         });
@@ -1949,7 +1949,7 @@ mod tests {
         .with_agent_executor(Arc::new(Judging(judging.clone())));
         let stop = CancellationToken::new();
         let stopper = stop.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             judging.notified().await;
             stopper.cancel();
         });

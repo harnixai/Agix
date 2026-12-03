@@ -28,7 +28,7 @@ impl SessionPool {
         round: base::context::goal::GoalRound,
     ) {
         if let Some(pool) = self.this.upgrade() {
-            tokio::spawn(goal_round_task(pool, sid.to_string(), round));
+            spawn::task(goal_round_task(pool, sid.to_string(), round));
         }
     }
 
@@ -224,7 +224,7 @@ impl SessionPool {
         let mut events = core.state().subscribe_goal();
         let hub = Arc::downgrade(core.hub());
         let session_id = core.id().to_string();
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 match events.recv().await {
                     Ok(goal) => {

@@ -267,7 +267,7 @@ impl RunCodeTool {
             self.library.clone(),
             self.slots_for(ctx),
         );
-        tokio::spawn(async move {
+        spawn::task(async move {
             let outcome = run_program(
                 input,
                 Launch {

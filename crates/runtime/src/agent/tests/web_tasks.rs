@@ -184,7 +184,7 @@ connection: close\r\n\
 the whole page";
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    tokio::spawn(async move {
+    spawn::task(async move {
         while let Ok((mut sock, _)) = listener.accept().await {
             let mut buf = vec![0u8; 4096];
             let _ = sock.read(&mut buf).await;

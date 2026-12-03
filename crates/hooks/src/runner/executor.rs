@@ -177,7 +177,7 @@ impl HookRunner {
         #[allow(clippy::expect_used)]
         let output = child.output().expect("the stream is taken once");
         let stop_reading = CancellationToken::new();
-        let mut collect = tokio::spawn(collect_output(output, stop_reading.clone()));
+        let mut collect = spawn::task(collect_output(output, stop_reading.clone()));
 
         let status = tokio::select! {
             _ = tokio::time::sleep(timeout) => {

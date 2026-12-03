@@ -38,7 +38,7 @@ to be deployed by the hundred and embedded where every megabyte counts: a
 single small binary, a predictable footprint, and a loop that keeps working
 when no one is watching.
 
-1. **Small enough to run anywhere.** `agixd` is one 17 MB binary with no
+1. **Small enough to run anywhere.** `agixd` is one 15 MB binary with no
    runtime to install. It idles at about 10 MB of memory and starts in about
    30 ms. A real task — four sub-agents in parallel plus a program, 91 model
    calls over six minutes — peaked under 30 MB and used about 8 s of CPU (measured
@@ -131,7 +131,7 @@ record of this run — versions, environment and every round:
 - Or embed the engine: one `Agent` from the builder, the daemon's whole
   session pool in your own process, or `agix::embed` — `agixd`'s arguments
   in, protocol connections out.
-- `release` builds a 17 MB binary; `release-fast` trades twice the size for
+- `release` builds a 15 MB binary; `release-fast` trades twice the size for
   a little speed and unwinding on panic.
 - Build tiers (`minimal`, `coding`, `full`) and per-module and per-unit features: MCP,
   sub-agents, skills, web tools, structured output, `RunCode`, WebSocket,
@@ -336,7 +336,7 @@ without each are in [`docs/build_profiles.md`](docs/build_profiles.md) (Chinese)
 | kernel | `rules` | permission rule language and command/path analysis shared by the engine, hooks, MCP and the coding tools |
 | kernel | `ptc` | `RunCode`: the model's programs, run in an embedded QuickJS ([`docs/ptc.md`](docs/ptc.md)) |
 | library | `js-lib` | the `agix` global every embedded QuickJS gets: YAML, glob, paths, JSON Schema ([`docs/agix_js.md`](docs/agix_js.md)) |
-| library | `json-schema` | the JSON Schema validator for host, plugin and MCP schemas ([`docs/json_schema.md`](docs/json_schema.md)) |
+| library | `json-schema` · `spawn` | the JSON Schema validator for host, plugin and MCP schemas ([`docs/json_schema.md`](docs/json_schema.md)); the one way production code starts tokio tasks |
 | module | `agents` · `team` | the `Agent` tool, agent types, teams |
 | module | `mcp` | MCP client and tool adapters, MCP OAuth authorization |
 | module | `skills` | skill catalog and the `Skill` tool |
@@ -352,8 +352,8 @@ The names above are crate names, the ones code `use`s. As packages — for
 two are what you depend on or install; the `agix-*` crates are their
 implementation.
 
-28 crates under `crates/`, plus `daemon/`, the eight test members and the
-example plugin in `examples/plugins/rust` — 38 workspace members in total.
+29 crates under `crates/`, plus `daemon/`, the eight test members and the
+example plugin in `examples/plugins/rust` — 39 workspace members in total.
 
 ---
 
@@ -622,7 +622,7 @@ the call's `prompt` instead.
 
 | profile | command | on panic |
 |---|---|---|
-| `release` (the default) | `cargo build --release -p agixd --bin agixd` | aborts the process; about 17 MB (8.7 MB for the kernel alone, see docs/build_profiles.md §4) |
+| `release` (the default) | `cargo build --release -p agixd --bin agixd` | aborts the process; about 15 MB (7.6 MB for the kernel alone, see docs/build_profiles.md §4) |
 | `release-fast` | `cargo build --profile release-fast -p agixd --bin agixd` | unwinds; a panic inside a task ends that task; twice the size, a little faster |
 
 Commands the agent runs live in their own process groups and outlive a crashed

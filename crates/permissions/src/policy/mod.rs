@@ -286,7 +286,7 @@ impl Policy {
         };
         let matching = grant.matching;
         let writer = file.clone();
-        match tokio::task::spawn_blocking(move || writer.append_allow(&rule, matching)).await {
+        match spawn::blocking(move || writer.append_allow(&rule, matching)).await {
             Ok(Ok(_)) => Ok(()),
             Ok(Err(reason)) => Err(not_persisted(reason)),
             Err(e) => Err(not_persisted(e.to_string())),

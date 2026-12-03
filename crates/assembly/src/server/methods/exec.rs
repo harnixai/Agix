@@ -19,7 +19,7 @@ async fn run(s: &DaemonServer, cx: &Call, p: ExecRunParams) -> Result<HostExecRe
     as_named_run(cx, run_id.as_deref(), |cancel| async move {
         let shutdown = s.shutdown_token();
         let stopper = cancel.clone();
-        let on_shutdown = tokio::spawn(async move {
+        let on_shutdown = spawn::task(async move {
             shutdown.cancelled().await;
             stopper.cancel();
         });

@@ -485,7 +485,7 @@ impl SessionPool {
             return;
         };
         let name = name.to_string();
-        tokio::spawn(async move {
+        spawn::task(async move {
             for key in others {
                 pool.reconcile_mcp_server(&key, &name, false).await;
             }

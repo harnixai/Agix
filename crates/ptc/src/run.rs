@@ -121,7 +121,7 @@ pub(crate) async fn execute(front: Front, launch: Launch<'_>) -> Result<Ended, S
         host_libraries: host_libraries.scripts(),
     };
 
-    let dispatcher = tokio::spawn(
+    let dispatcher = spawn::task(
         Dispatcher {
             dispatch,
             task: task.clone(),
@@ -382,7 +382,7 @@ fn spawn_watchers(
             done.clone(),
             limits.stop_grace,
         );
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::select! {
                 _ = done.cancelled() => return,
                 _ = task_cancel.cancelled() => {}
@@ -404,7 +404,7 @@ fn spawn_watchers(
             cause.clone(),
             done.clone(),
         );
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::select! {
                 _ = done.cancelled() => {}
                 _ = turn_cancel.cancelled() => {
@@ -421,7 +421,7 @@ fn spawn_watchers(
             cause.clone(),
             done.clone(),
         );
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 let left = deadline
                     .load(Ordering::Relaxed)
@@ -440,7 +440,7 @@ fn spawn_watchers(
     }
     {
         let (task, done) = (task.clone(), done.clone());
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 tokio::select! {
                     _ = done.cancelled() => return,

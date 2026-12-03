@@ -172,7 +172,7 @@ impl base::interface::script::ScriptEngine for QuickJsEngine {
         // spins would hold one until its deadline.
         let joined = tokio::time::timeout(
             limits.timeout + ABANDON_AFTER,
-            tokio::task::spawn_blocking(move || {
+            spawn::blocking(move || {
                 run_blocking(code, entry, input, deadline, memory_limit_bytes, &library)
             }),
         )

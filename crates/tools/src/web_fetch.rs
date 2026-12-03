@@ -481,7 +481,7 @@ content-length: 67\r\n\
 connection: close\r\n\
 \r\n\
 <html><body><h1>Hello</h1><p>This is a test page.</p></body></html>";
-        tokio::spawn(async move {
+        spawn::task(async move {
             if let Ok((mut sock, _)) = listener.accept().await {
                 let mut buf = vec![0u8; 4096];
                 let _ = tokio::io::AsyncReadExt::read(&mut sock, &mut buf).await;
@@ -526,7 +526,7 @@ hello";
         let port = listener.local_addr().unwrap().port();
         let seen = Arc::new(AtomicUsize::new(0));
         let counter = seen.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             while let Ok((mut sock, _)) = listener.accept().await {
                 counter.fetch_add(1, Ordering::SeqCst);
                 let mut buf = vec![0u8; 4096];
@@ -606,7 +606,7 @@ content-length: 9\r\n\
 connection: close\r\n\
 \r\n\
 not found";
-        tokio::spawn(async move {
+        spawn::task(async move {
             if let Ok((mut sock, _)) = listener.accept().await {
                 let mut buf = vec![0u8; 4096];
                 let _ = tokio::io::AsyncReadExt::read(&mut sock, &mut buf).await;
@@ -798,7 +798,7 @@ not found";
         });
         let ctx = ctx_in(Path::new("/tmp"));
         let cancel = ctx.cancel.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(Duration::from_millis(100)).await;
             cancel.cancel();
         });

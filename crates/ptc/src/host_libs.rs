@@ -138,7 +138,7 @@ impl HostBinding {
         // called inside the task: a panic before its future is made is the
         // task's, reported as `failed` like one inside it.
         let f = f.clone();
-        let answer = tokio::spawn(async move { f.call(context, input).await });
+        let answer = spawn::task(async move { f.call(context, input).await });
         let value = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(stopped()),

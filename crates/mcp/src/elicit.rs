@@ -492,7 +492,7 @@ mod tests {
         let route = Arc::new(ElicitRoute::default());
         let release = Arc::new(tokio::sync::Notify::new());
         let call = route.enter(Some(Arc::new(Held(release.clone()))));
-        let asking = tokio::spawn({
+        let asking = spawn::task({
             let route = route.clone();
             async move { route.answer("demo", form()).await }
         });

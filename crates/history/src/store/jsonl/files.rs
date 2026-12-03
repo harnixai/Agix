@@ -250,7 +250,7 @@ pub(super) fn write_line(
 pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, HistoryError> + Send + 'static,
 ) -> Result<T, HistoryError> {
-    tokio::task::spawn_blocking(work)
+    spawn::blocking(work)
         .await
         .map_err(|e| HistoryError::Io(std::io::Error::other(e)))?
 }

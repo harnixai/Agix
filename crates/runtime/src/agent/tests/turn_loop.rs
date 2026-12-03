@@ -205,7 +205,7 @@ async fn run_starts_goal_rounds_until_the_limit() {
         .unwrap();
     let cancel = CancellationToken::new();
     let stop = cancel.clone();
-    let engine = tokio::spawn(async move { agent.run(cancel).await });
+    let engine = spawn::task(async move { agent.run(cancel).await });
     input_tx
         .send(InputMessage::User {
             content: "go".into(),
@@ -825,7 +825,7 @@ async fn an_async_rewake_hook_runs_again_once_a_running_task_ends() {
         serde_json::json!({}),
     );
     let cancel = CancellationToken::new();
-    let running = tokio::spawn({
+    let running = spawn::task({
         let cancel = cancel.clone();
         async move { agent.run(cancel).await }
     });
@@ -1180,7 +1180,7 @@ async fn a_permission_answer_reaches_a_turn_that_is_blocked_waiting_for_it() {
         .expect("build should succeed");
 
     let cancel = CancellationToken::new();
-    let engine = tokio::spawn(async move { agent.run(cancel).await });
+    let engine = spawn::task(async move { agent.run(cancel).await });
 
     input_tx
         .send(InputMessage::User {
@@ -1266,7 +1266,7 @@ async fn cancel_turn_interrupts_the_turn_and_leaves_the_session_usable() {
     let session_cancel = CancellationToken::new();
     let engine = {
         let session_cancel = session_cancel.clone();
-        tokio::spawn(async move { agent.run(session_cancel).await })
+        spawn::task(async move { agent.run(session_cancel).await })
     };
 
     input_tx
@@ -1354,7 +1354,7 @@ async fn cancel_turn_lands_on_the_turn_it_names() {
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     let cancel = |turn_id: &str| {
         input_tx
             .send(InputMessage::System {
@@ -1419,7 +1419,7 @@ async fn cancel_turn_names_the_running_turn_while_another_is_queued() {
         .skip_warmup(true)
         .build()
         .expect("build should succeed");
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     let turn = |turn_id: &str| {
         input_tx
             .send(InputMessage::User {
@@ -1491,7 +1491,7 @@ async fn cancelling_the_session_still_stops_the_turn_in_flight() {
     let session_cancel = CancellationToken::new();
     let engine = {
         let session_cancel = session_cancel.clone();
-        tokio::spawn(async move { agent.run(session_cancel).await })
+        spawn::task(async move { agent.run(session_cancel).await })
     };
 
     input_tx

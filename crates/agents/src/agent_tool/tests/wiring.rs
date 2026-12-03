@@ -1140,7 +1140,7 @@ async fn a_task_sub_agents_question_reaches_the_parents_host_naming_its_task() {
         serde_json::json!({}),
     );
     let asker = agent_tool.sub_relay(Some(task.clone())).elicitation;
-    let asked = tokio::spawn(async move { asker.ask(authorization("p1", "run the probe?")).await });
+    let asked = spawn::task(async move { asker.ask(authorization("p1", "run the probe?")).await });
     let (prompt_id, message, task_id, tool_use_id, agent_session_id) = loop {
         match rx.recv().await.expect("the question reaches the parent") {
             AgentEvent::PermissionPrompt {
@@ -1208,7 +1208,7 @@ async fn a_sub_agents_question_given_up_on_is_withdrawn_from_the_parents_host() 
     }
     .agent_tool();
     let asker = agent_tool.sub_relay(None).elicitation;
-    let asked = tokio::spawn(async move { asker.ask(authorization("p2", "run it?")).await });
+    let asked = spawn::task(async move { asker.ask(authorization("p2", "run it?")).await });
     loop {
         if let AgentEvent::PermissionPrompt { .. } = rx.recv().await.expect("asked") {
             break;
@@ -1338,7 +1338,7 @@ async fn a_nested_sub_agents_question_names_the_session_its_call_is_in() {
     {
         *tool_use_id = Some("toolu_inner".into());
     }
-    let asked = tokio::spawn(async move { inner.ask(request).await });
+    let asked = spawn::task(async move { inner.ask(request).await });
     let (tool_use_id, agent_session_id) = loop {
         match rx.recv().await.expect("the question reaches the parent") {
             AgentEvent::PermissionPrompt {
@@ -1407,7 +1407,7 @@ async fn a_nested_question_carries_the_outer_task_and_the_inner_session() {
         tool_use_id: Some("toolu_inner_mcp".into()),
         limited: false,
     };
-    let asked = tokio::spawn(async move {
+    let asked = spawn::task(async move {
         tokio::join!(inner.ask(permission), inner.ask(mcp));
     });
 

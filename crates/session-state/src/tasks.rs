@@ -38,7 +38,7 @@ impl TaskTable {
             self.announce(&task);
         } else if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             let (task, events) = (task.clone(), self.events.clone());
-            runtime.spawn(async move {
+            spawn::task_on(&runtime, async move {
                 let a_second = std::time::Duration::from_secs(1);
                 tokio::select! {
                     _ = tokio::time::sleep(a_second) => {}
@@ -216,7 +216,7 @@ impl TaskTable {
         match tokio::runtime::Handle::try_current() {
             Ok(runtime) => {
                 let events = self.events.clone();
-                runtime.spawn(async move {
+                spawn::task_on(&runtime, async move {
                     tokio::time::sleep(Self::STOPPED_WORK_GRACE).await;
                     Self::close_on(&events, &task);
                 });

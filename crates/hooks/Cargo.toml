@@ -13,6 +13,7 @@ description  = "Agix — lifecycle hook runner"
 name = "hooks"
 
 [dependencies]
+spawn         = { workspace = true }
 base          = { workspace = true }
 rules         = { workspace = true }
 tokio         = { workspace = true }

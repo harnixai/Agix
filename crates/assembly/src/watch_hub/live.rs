@@ -280,7 +280,7 @@ impl Inner {
         let my_gen = gen_counter.fetch_add(1, Ordering::SeqCst) + 1;
 
         let inner = self.clone();
-        self.runtime_handle.spawn(async move {
+        spawn::task_on(&self.runtime_handle, async move {
             tokio::time::sleep(DEBOUNCE).await;
             if gen_counter.load(Ordering::SeqCst) == my_gen && inner.has_changed(&key) {
                 let _ = inner.changes_tx.send(key);

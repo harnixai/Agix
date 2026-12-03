@@ -220,8 +220,8 @@ impl Agent {
         // `last_had_tool_uses` starts `true` so the first turn scans too.
         let should_run = self.last_had_tool_uses;
         if should_run {
-            Some(tokio_util::task::AbortOnDropHandle::new(
-                tokio::task::spawn_blocking(move || {
+            Some(tokio_util::task::AbortOnDropHandle::new(spawn::blocking(
+                move || {
                     let discovered = skills.discover_for_paths(&[local_dir]);
                     let new_names: Vec<String> = discovered
                         .iter()
@@ -229,8 +229,8 @@ impl Agent {
                         .map(|s| s.name.clone())
                         .collect();
                     (discovered, new_names)
-                }),
-            ))
+                },
+            )))
         } else {
             None
         }

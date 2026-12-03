@@ -1616,7 +1616,7 @@ mod call_failure_tests {
         let model = AnthropicModel::new(Arc::new(Silent));
         let cancel = CancellationToken::new();
         let trigger = cancel.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(Duration::from_millis(20)).await;
             trigger.cancel();
         });

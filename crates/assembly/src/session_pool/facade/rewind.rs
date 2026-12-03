@@ -32,7 +32,7 @@ impl SessionPool {
         let (input_tx, core, generation) = self.hold_for_rewind(&sid).await?;
         let pool = self.this.clone();
         let fork_first = request.fork_first && !request.dry_run;
-        let operation = tokio::spawn(async move {
+        let operation = spawn::task(async move {
             let Some(this) = pool.upgrade() else {
                 return Err(PoolError::engine_unreachable("the daemon is stopping"));
             };

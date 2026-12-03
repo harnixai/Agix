@@ -106,7 +106,7 @@ pub async fn install(
         layout: layout.clone(),
         libraries: libraries.to_vec(),
     };
-    tokio::task::spawn_blocking(move || {
+    spawn::blocking(move || {
         unpack_into(
             &PluginCache::new(root),
             &name,

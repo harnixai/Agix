@@ -121,7 +121,7 @@ pub async fn serve_ws_listener(
             accepted = listener.accept() => {
                 let Ok((stream, peer)) = accepted else { continue };
                 let server = server.clone();
-                tokio::spawn(async move {
+                spawn::task(async move {
                     if let Err(e) = handle(server, stream).await {
                         debug!(peer = %peer, error = %e, "WebSocket connection ended");
                     }

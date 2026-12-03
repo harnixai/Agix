@@ -53,7 +53,7 @@ pub(super) async fn run_one_turn_with_sinks(
     }
     let (mut agent, mut event_rx, input_tx) = builder.build().expect("build should succeed");
 
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input_tx
         .send(InputMessage::User {
             content: "say something".into(),
@@ -516,7 +516,7 @@ pub(super) async fn steer_during_a_tool_step(
     .build()
     .expect("build should succeed");
     let steering = agent.steer_handle();
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
 
     input_tx
         .send(InputMessage::User {

@@ -107,7 +107,7 @@ impl Client {
         let dropped: std::sync::Arc<std::sync::Mutex<Vec<DroppedSubscription>>> =
             std::sync::Arc::default();
         let pending = dropped.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             let mut written: u64 = 0;
             while let Some(item) = rx.recv().await {
                 let ok = sink.send_json(item.json).await;

@@ -25,7 +25,7 @@ pub(super) async fn hold_session_lock(
     let holder = {
         let pool = pool.clone();
         let sid = sid.to_string();
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.live
                 .with_session_lock(&sid, async {
                     let _ = entered_tx.send(());
@@ -73,7 +73,7 @@ mod switch {
         let switching = {
             let pool = pool.clone();
             let sid = sid.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 pool.set_permission_mode(&sid, PermissionMode::DontAsk)
                     .await
             })

@@ -71,7 +71,7 @@ impl QuotaKeeper {
             }
         };
         match tokio::runtime::Handle::try_current() {
-            Ok(runtime) => drop(runtime.spawn_blocking(write)),
+            Ok(runtime) => drop(spawn::blocking_on(&runtime, write)),
             Err(_) => drop(std::thread::spawn(write)),
         }
     }

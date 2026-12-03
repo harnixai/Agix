@@ -201,10 +201,9 @@ impl telemetry::TelemetryRecorder for OtelExporter {
         let meter_provider = self.meter_provider.clone();
         let tracer_provider = self.tracer_provider.clone();
         Box::pin(async move {
-            let flushed = tokio::task::spawn_blocking(move || {
-                flush(meter_provider.as_ref(), tracer_provider.as_ref())
-            })
-            .await;
+            let flushed =
+                spawn::blocking(move || flush(meter_provider.as_ref(), tracer_provider.as_ref()))
+                    .await;
             if let Err(e) = flushed {
                 tracing::warn!(error = %e, "otel flush did not finish");
             }
@@ -548,10 +547,10 @@ mod tests {
         let endpoint = format!("http://{}", listener.local_addr().unwrap());
         let paths = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = paths.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             while let Ok((mut sock, _)) = listener.accept().await {
                 let seen = seen.clone();
-                tokio::spawn(async move {
+                spawn::task(async move {
                     let mut buf = Vec::new();
                     let mut chunk = [0u8; 4096];
                     let head_end = loop {
@@ -603,7 +602,7 @@ mod tests {
             .u64_counter("agix.test.count")
             .build()
             .add(1, &[]);
-        tokio::task::spawn_blocking(move || flush(Some(&meter_provider), Some(&tracer_provider)))
+        spawn::blocking(move || flush(Some(&meter_provider), Some(&tracer_provider)))
             .await
             .unwrap();
 

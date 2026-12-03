@@ -28,7 +28,7 @@ impl FileSystem for LocalFileSystem {
         use sha2::Digest;
         use std::io::Read;
         let owned = path.to_path_buf();
-        tokio::task::spawn_blocking(move || {
+        spawn::blocking(move || {
             let mut file = std::fs::File::open(&owned)?;
             let mut hasher = sha2::Sha256::new();
             let mut chunk = vec![0u8; 64 * 1024];
@@ -52,7 +52,7 @@ impl FileSystem for LocalFileSystem {
 
     async fn write_not_following(&self, path: &Path, bytes: &[u8]) -> Result<(), ExecError> {
         let (owned, bytes) = (path.to_path_buf(), bytes.to_vec());
-        let written = tokio::task::spawn_blocking(move || {
+        let written = spawn::blocking(move || {
             use std::io::Write;
             let mut options = std::fs::OpenOptions::new();
             options.write(true).create(true).truncate(true);
@@ -73,7 +73,7 @@ impl FileSystem for LocalFileSystem {
         create_parents: bool,
     ) -> Result<(), ExecError> {
         let (owned, bytes) = (path.to_path_buf(), bytes.to_vec());
-        tokio::task::spawn_blocking(move || {
+        spawn::blocking(move || {
             unlinked::write(&owned, &bytes, create_parents).map_err(|e| {
                 if e.raw_os_error() == Some(libc::ELOOP) {
                     ExecError::failed(format!(

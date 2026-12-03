@@ -46,7 +46,7 @@ pub(in crate::session_pool) async fn edit_settings_dir<R: Send + 'static>(
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default();
-    tokio::task::spawn_blocking(move || {
+    spawn::blocking(move || {
         let tier = settings::file::SettingsDir::lock(&dir).map_err(|e| match e {
             locked @ settings::file::SettingsFileError::Locked { .. } => {
                 SettingsEditError::Locked(locked.to_string())

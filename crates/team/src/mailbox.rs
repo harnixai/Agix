@@ -355,7 +355,7 @@ impl base::tool::Tool for SendMessageTool {
         let input: SendMessageInput = serde_json::from_value(input)?;
         let (mailbox, from) = (self.mailbox.clone(), self.from_label.clone());
         let (peer, message) = (input.peer.clone(), input.message);
-        let sent = tokio::task::spawn_blocking(move || mailbox.send(&from, &peer, &message))
+        let sent = spawn::blocking(move || mailbox.send(&from, &peer, &message))
             .await
             .map_err(|e| ToolError::exec(format!("sending the message failed: {e}")))?;
         if let Err(unknown) = sent {
@@ -444,7 +444,7 @@ impl base::tool::Tool for ReadMailTool {
     ) -> Result<ToolResult, ToolError> {
         let input: ReadMailInput = serde_json::from_value(input)?;
         let (mailbox, me) = (self.mailbox.clone(), self.my_label.clone());
-        let msgs = tokio::task::spawn_blocking(move || mailbox.drain(&me, input.max))
+        let msgs = spawn::blocking(move || mailbox.drain(&me, input.max))
             .await
             .map_err(|e| ToolError::exec(format!("reading the mailbox failed: {e}")))?;
         let msgs = match msgs {

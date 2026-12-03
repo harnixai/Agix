@@ -364,7 +364,7 @@ impl Delegator {
         let task_id = inbox
             .deliver(self, &cancel, prompt, spec.spend.clone())
             .ok_or_else(|| DelegateError::Build("the new member's inbox closed".into()))?;
-        tokio::spawn(member_loop(MemberLoop {
+        spawn::task(member_loop(MemberLoop {
             id,
             live: live.clone(),
             delegate,

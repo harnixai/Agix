@@ -175,7 +175,7 @@ impl Process for LocalProcess {
                 // prints before it reads would otherwise fill its stdout pipe
                 // while this call is still blocked writing, and a child reading
                 // to EOF needs the pipe closed.
-                tokio::spawn(async move {
+                spawn::task(async move {
                     use tokio::io::AsyncWriteExt;
                     let _ = stdin.write_all(&bytes).await;
                 });
@@ -225,7 +225,7 @@ impl LocalProcess {
 fn stop_on_cancel(spawned: Spawned, cancel: CancellationToken) -> tokio_util::sync::DropGuard {
     let handle_gone = CancellationToken::new();
     let watching = handle_gone.clone();
-    tokio::spawn(async move {
+    spawn::task(async move {
         tokio::select! {
             _ = watching.cancelled() => {}
             _ = cancel.cancelled() => {

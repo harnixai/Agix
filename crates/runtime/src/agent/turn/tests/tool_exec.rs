@@ -331,7 +331,7 @@ async fn tool_execution_says_a_user_approved_the_call_they_were_asked_about() {
         crate::event_bus::EventBus::new(events),
         pending.clone(),
     ));
-    let answer = tokio::spawn(async move {
+    let answer = spawn::task(async move {
         loop {
             if let Some(tx) = pending.lock().unwrap().remove("asked") {
                 let _ = tx.send(crate::agent::PermissionDecision::Permit);

@@ -181,7 +181,7 @@ impl SessionMemory {
 
 async fn write_replacing(path: &std::path::Path, content: String) -> std::io::Result<()> {
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || {
+    spawn::blocking(move || {
         base::fs::write_atomic(&path, content.as_bytes(), base::fs::WriteOpts::FAST)
     })
     .await

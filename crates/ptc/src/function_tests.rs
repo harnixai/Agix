@@ -238,7 +238,7 @@ async fn a_cancelled_call_is_stopped_and_says_so() {
     let tool = PluginCallTool::new(f, false).unwrap();
     let ctx = context(&Arc::new(Fake::default()));
     let cancel = ctx.cancel.clone();
-    tokio::spawn(async move {
+    spawn::task(async move {
         tokio::time::sleep(Duration::from_millis(200)).await;
         cancel.cancel();
     });

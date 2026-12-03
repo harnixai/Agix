@@ -13,6 +13,7 @@ description  = "Agix — the assembly: modules into sessions, sessions into a po
 name = "assembly"
 
 [dependencies]
+spawn         = { workspace = true }
 session-state  = { workspace = true }
 base          = { workspace = true }
 settings          = { workspace = true }

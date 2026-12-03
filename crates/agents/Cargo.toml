@@ -13,6 +13,7 @@ description  = "Agix — sub-agents: the Agent tool, agent types, and team orche
 name = "agents"
 
 [dependencies]
+spawn         = { workspace = true }
 base          = { workspace = true }
 settings          = { workspace = true }
 runtime       = { workspace = true }

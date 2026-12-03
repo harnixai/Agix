@@ -13,6 +13,7 @@ description  = "Agix — in-memory session state management"
 name = "session"
 
 [dependencies]
+spawn         = { workspace = true }
 base          = { workspace = true }
 history       = { workspace = true }
 tokio         = { workspace = true }

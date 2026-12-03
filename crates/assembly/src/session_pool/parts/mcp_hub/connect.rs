@@ -268,7 +268,7 @@ impl SessionPool {
     pub fn connect_mcp_servers_in_background(self: &Arc<Self>) {
         self.watch_mcp_auth();
         let pool = self.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             let settings = pool.bindings.pool_settings().await;
             if pool.configured_mcp_servers(&settings.values).is_empty() {
                 return;
@@ -337,7 +337,7 @@ impl SessionPool {
         update.set(manager.clone());
         drop(update);
         if let (Some(pool), Some(late)) = (pool, late) {
-            tokio::spawn(Self::finish_mcp_connects(Arc::downgrade(&pool), key, late));
+            spawn::task(Self::finish_mcp_connects(Arc::downgrade(&pool), key, late));
         }
         manager
     }
@@ -464,7 +464,7 @@ impl SessionPool {
         update.set(Arc::new(manager));
         drop(update);
         if let (Some(pool), Some(late)) = (pool, late) {
-            tokio::spawn(Self::finish_mcp_connects(Arc::downgrade(&pool), key, late));
+            spawn::task(Self::finish_mcp_connects(Arc::downgrade(&pool), key, late));
         }
         (connected, failed, connecting)
     }

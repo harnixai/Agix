@@ -124,7 +124,7 @@ impl SessionPool {
             saved_results: self.exported_results(&request).await,
             warnings,
         };
-        tokio::task::spawn_blocking(move || crate::export::write(&request, snapshot))
+        spawn::blocking(move || crate::export::write(&request, snapshot))
             .await
             .map_err(|e| PoolError::Internal(format!("export did not finish: {e}")))?
             .map_err(PoolError::from)

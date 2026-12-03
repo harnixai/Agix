@@ -182,7 +182,7 @@ impl Tool for MonitorTool {
                 return Err(ToolError::from(e));
             }
         };
-        tokio::spawn(
+        spawn::task(
             Watch {
                 session: ctx.session.clone(),
                 task,
@@ -372,7 +372,7 @@ fn spawn_stdout_reader(
     lines_tx: tokio::sync::mpsc::UnboundedSender<String>,
     stop: CancellationToken,
 ) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
+    spawn::task(async move {
         // Only stdout is an event. Stderr is kept as output rather than
         // left unread: a pipe nobody drains stalls the child.
         let stdout = tokio_util::io::StreamReader::new(chunks.map(move |chunk| match chunk {

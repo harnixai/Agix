@@ -213,7 +213,7 @@ impl McpManager {
         }
 
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        tokio::spawn(async move {
+        spawn::task(async move {
             let mut set = JoinSet::new();
             let mut queued = servers.into_iter();
             loop {
@@ -227,7 +227,7 @@ impl McpManager {
                         launch: launch.clone(),
                         auth: auth.clone(),
                     };
-                    set.spawn(async move {
+                    spawn::task_in(&mut set, async move {
                         let result = Self::connect_with_retry(&name, &cfg, &link).await;
                         Outcome::of(name, result)
                     });

@@ -26,7 +26,7 @@ async fn a_steered_message_reaches_the_conversation_once_however_slow_the_engine
     let first = {
         let pool = pool.clone();
         let request = turn(&sid, "t1", "start", OnBusy::Reject);
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     holding.await;
 
@@ -38,7 +38,7 @@ async fn a_steered_message_reaches_the_conversation_once_however_slow_the_engine
         })
         .await
         .unwrap();
-    tokio::spawn(async move {
+    spawn::task(async move {
         while let Some(message) = slow_rx.recv().await {
             tokio::time::sleep(Duration::from_secs(6)).await;
             let _ = engine_input.send(message);
@@ -48,7 +48,7 @@ async fn a_steered_message_reaches_the_conversation_once_however_slow_the_engine
     let steered = {
         let pool = pool.clone();
         let request = turn(&sid, "t2", MARKER, OnBusy::Steer);
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     tokio::time::sleep(Duration::from_secs(7)).await;
     release.send(()).unwrap();
@@ -91,7 +91,7 @@ async fn a_session_being_closed_takes_no_steered_message() {
     let first = {
         let pool = pool.clone();
         let request = turn(&sid, "t1", "start", OnBusy::Reject);
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     holding.await;
     pool.live
@@ -102,7 +102,7 @@ async fn a_session_being_closed_takes_no_steered_message() {
     let steered = {
         let pool = pool.clone();
         let request = turn(&sid, "t2", MARKER, OnBusy::Steer);
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     tokio::time::sleep(Duration::from_millis(100)).await;
     pool.shutdown_session(&sid).await.unwrap();

@@ -218,7 +218,7 @@ impl SessionPool {
         let mut events = core.state().subscribe_permission_mode();
         let hub = Arc::downgrade(core.hub());
         let session_id = core.id().to_string();
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 match events.recv().await {
                     Ok(change) => {

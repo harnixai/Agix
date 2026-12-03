@@ -741,7 +741,7 @@ async fn a_project_grant_writes_to_disk_off_the_async_thread() {
     });
     locked_rx.recv().unwrap();
 
-    let granting = tokio::spawn({
+    let granting = spawn::task({
         let perm = perm.clone();
         async move {
             perm.grant(Grant::new(

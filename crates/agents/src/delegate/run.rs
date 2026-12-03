@@ -179,7 +179,7 @@ impl Delegator {
             background: true,
             stage: None,
         };
-        tokio::spawn(async move {
+        spawn::task(async move {
             let (text, end) =
                 without_panics(async move { me.run_delegate(admission, shot).await }).await;
             let end = if by_host { budget_ran_out(end) } else { end };

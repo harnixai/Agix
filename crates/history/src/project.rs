@@ -304,7 +304,7 @@ pub async fn session_stats_in(
 /// takes the one index that finds a session outside the daemon's cwd.
 async fn create_dir_durably(dir: &Path) -> Result<(), HistoryError> {
     let dir = dir.to_path_buf();
-    tokio::task::spawn_blocking(move || {
+    spawn::blocking(move || {
         let created: Vec<PathBuf> = dir
             .ancestors()
             .take_while(|d| !d.as_os_str().is_empty() && !d.exists())
@@ -330,11 +330,9 @@ async fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> Result<(), H
     }
     let bytes = serde_json::to_vec_pretty(value)?;
     let path = path.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        base::fs::write_atomic(&path, &bytes, base::fs::WriteOpts::DURABLE)
-    })
-    .await
-    .map_err(std::io::Error::other)??;
+    spawn::blocking(move || base::fs::write_atomic(&path, &bytes, base::fs::WriteOpts::DURABLE))
+        .await
+        .map_err(std::io::Error::other)??;
     Ok(())
 }
 

@@ -21,7 +21,7 @@ async fn a_turn_whose_caller_went_away_still_ends_and_gives_the_session_back() {
     let caller = {
         let pool = pool.clone();
         let request = turn(&sid, "t1", "first", OnBusy::Reject);
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     holding.await;
     caller.abort();
@@ -186,7 +186,7 @@ async fn an_engine_past_its_grace_stays_out_of_the_session_that_comes_back() {
     let first = {
         let pool = pool.clone();
         let request = turn(&sid, "t1", "first", OnBusy::Reject);
-        tokio::spawn(async move { pool.run_turn(request, None).await })
+        spawn::task(async move { pool.run_turn(request, None).await })
     };
     writing.await;
     pool.shutdown_session(&sid).await.expect("closed");

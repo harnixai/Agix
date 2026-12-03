@@ -105,12 +105,12 @@ impl SessionPool {
             return Ok(None);
         };
         let writing = self.live.contains(session_id).await;
-        tokio::task::spawn_blocking(move || {
-            match recording_view::open(&dir).map_err(PoolError::Internal)? {
+        spawn::blocking(
+            move || match recording_view::open(&dir).map_err(PoolError::Internal)? {
                 Some(opened) => read(&opened, writing).map(Some),
                 None => Ok(None),
-            }
-        })
+            },
+        )
         .await
         .map_err(|e| PoolError::Internal(format!("reading the recording failed: {e}")))?
     }

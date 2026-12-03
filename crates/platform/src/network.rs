@@ -784,7 +784,7 @@ mod tests {
         let port = listener.local_addr().expect("addr").port();
         let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let seen = hits.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             while let Ok((mut sock, _)) = listener.accept().await {
                 seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let mut buf = vec![0u8; 8192];
@@ -829,7 +829,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-        tokio::spawn(async move {
+        spawn::task(async move {
             while let Ok((mut sock, _)) = listener.accept().await {
                 let mut buf = vec![0u8; 8192];
                 let n = sock.read(&mut buf).await.unwrap_or(0);

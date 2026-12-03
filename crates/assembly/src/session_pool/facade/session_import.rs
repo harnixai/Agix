@@ -27,7 +27,7 @@ impl SessionPool {
         )?;
         let source = request.path.clone();
         let product = settings.paths.layout.product_name().to_string();
-        let archive = tokio::task::spawn_blocking(move || read_archive(&source, &product))
+        let archive = spawn::blocking(move || read_archive(&source, &product))
             .await
             .map_err(|e| PoolError::Internal(format!("the import task failed: {e}")))??;
         let target = self.placement(
@@ -128,7 +128,7 @@ impl SessionPool {
             return None;
         };
         let (dir, files) = (to.clone(), saved.files.clone());
-        let placed = tokio::task::spawn_blocking(move || {
+        let placed = spawn::blocking(move || {
             let mut moved = std::collections::BTreeSet::new();
             let mut failures = Vec::new();
             for (name, bytes) in &files {
@@ -329,7 +329,7 @@ async fn write_file(file: &Path, text: &str) -> std::io::Result<()> {
         tokio::fs::create_dir_all(dir).await?;
     }
     let (file, text) = (file.to_path_buf(), text.to_string());
-    tokio::task::spawn_blocking(move || {
+    spawn::blocking(move || {
         base::fs::write_atomic(&file, text.as_bytes(), base::fs::WriteOpts::DURABLE)
     })
     .await

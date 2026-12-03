@@ -39,7 +39,7 @@ pub(super) async fn spill_oversized(
     let saved = {
         let (dir, body) = (dir.clone(), text.clone());
         let stem = file_stem_of(&ctx.session_id, &ctx.tool_use_id);
-        tokio::task::spawn_blocking(move || crate::saved_results::write(&dir, &stem, &body)).await
+        spawn::blocking(move || crate::saved_results::write(&dir, &stem, &body)).await
     };
     let path = match saved {
         Ok(Ok(path)) => path,

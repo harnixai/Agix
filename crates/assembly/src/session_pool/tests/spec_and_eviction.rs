@@ -37,7 +37,7 @@ where
     T: Send + 'static,
 {
     let (release, holder) = hold_session_lock(pool, sid).await;
-    let changing = tokio::spawn(change);
+    let changing = spawn::task(change);
     wait_for_lock_waiter(pool, sid).await;
     let live = pool.live.remove(sid).await.unwrap();
     pool.evict(sid, &live);

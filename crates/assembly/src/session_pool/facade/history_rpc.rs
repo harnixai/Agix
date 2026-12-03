@@ -253,7 +253,7 @@ impl SessionPool {
             &from,
         );
         let wanted_count = wanted.len();
-        let moved = tokio::task::spawn_blocking({
+        let moved = spawn::blocking({
             let (from, to) = (from.clone(), to.clone());
             move || runtime::saved_results::link_into(&from, &to, &wanted)
         })

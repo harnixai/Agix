@@ -1835,7 +1835,7 @@ mod tests {
         use futures::StreamExt;
         let cancel = CancellationToken::new();
         let trigger = cancel.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(std::time::Duration::from_millis(20)).await;
             trigger.cancel();
         });
@@ -1870,7 +1870,7 @@ mod tests {
         let started = Arc::new(tokio::sync::Notify::new());
         let cancel = CancellationToken::new();
         let (trigger, waits) = (cancel.clone(), Arc::clone(&started));
-        tokio::spawn(async move {
+        spawn::task(async move {
             waits.notified().await;
             trigger.cancel();
         });

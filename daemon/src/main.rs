@@ -416,7 +416,7 @@ async fn serve(cli: Cli, data_root: PathBuf) -> anyhow::Result<()> {
     #[cfg(feature = "otel")]
     let _ = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        tokio::task::spawn_blocking(assembly::telemetry_otel::shutdown_process_exporter),
+        spawn::blocking(assembly::telemetry_otel::shutdown_process_exporter),
     )
     .await;
     served?;
@@ -521,9 +521,9 @@ fn init_logging() {
 /// Ctrl-C, and the SIGTERM a supervisor stops a service with, shut down
 /// gracefully; a second one exits at once.
 fn spawn_shutdown_handler(embedded: Arc<Embedded>) {
-    tokio::spawn(async move {
+    spawn::task(async move {
         shutdown_signal().await;
-        tokio::spawn(async {
+        spawn::task(async {
             shutdown_signal().await;
             std::process::exit(130);
         });

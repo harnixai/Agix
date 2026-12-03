@@ -310,7 +310,7 @@ mod tests {
     async fn running_with_block_waits_for_completion() {
         let ctx = ctx_with_tasks(&[("ag-blocking", "initial output", RunningStatus::Running)]);
         let session = ctx.session.clone();
-        let call = tokio::spawn(output_of(
+        let call = spawn::task(output_of(
             ctx,
             json!({"task_id": "ag-blocking", "block": true, "timeout": 10000}),
         ));

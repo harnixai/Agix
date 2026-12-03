@@ -13,6 +13,7 @@ description  = "Agix — one session's mutable state: permission mode, todos, ta
 name = "session_state"
 
 [dependencies]
+spawn         = { workspace = true }
 base       = { workspace = true }
 tokio      = { workspace = true }
 tokio-util = { workspace = true }

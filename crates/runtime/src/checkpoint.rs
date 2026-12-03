@@ -263,7 +263,7 @@ impl Checkpoints {
         let listed = || {
             let objects = objects.clone();
             async move {
-                tokio::task::spawn_blocking(move || objects.list())
+                spawn::blocking(move || objects.list())
                     .await
                     .map_err(|e| e.to_string())?
                     .map_err(|e| e.to_string())
@@ -304,7 +304,7 @@ impl Checkpoints {
                 .map_err(|e| e.to_string())?;
         }
         let objects = self.objects.clone();
-        tokio::task::spawn_blocking(move || doomed.iter().try_for_each(|id| objects.remove(id)))
+        spawn::blocking(move || doomed.iter().try_for_each(|id| objects.remove(id)))
             .await
             .map_err(|e| e.to_string())?
             .map_err(|e| e.to_string())?;

@@ -496,11 +496,11 @@ mod tests {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let (counter, reply) = (seen.clone(), Arc::new(reply));
-        tokio::spawn(async move {
+        spawn::task(async move {
             while let Ok((mut stream, _)) = listener.accept().await {
                 counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let reply = reply.clone();
-                tokio::spawn(async move {
+                spawn::task(async move {
                     let mut buf = vec![0u8; 4096];
                     let n = stream.read(&mut buf).await.unwrap_or(0);
                     let head = String::from_utf8_lossy(&buf[..n]).to_string();

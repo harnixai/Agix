@@ -298,7 +298,7 @@ async fn a_cancel_while_waiting_to_resend_ends_the_turn_cancelled() {
     let (mut agent, mut events) = agent(model.clone(), Some(policy), tmp.path());
     let cancel = CancellationToken::new();
     let trigger = cancel.clone();
-    let watcher = tokio::spawn(async move {
+    let watcher = spawn::task(async move {
         while let Some(event) = events.recv().await {
             if matches!(event, AgentEvent::ModelRetry { .. }) {
                 trigger.cancel();

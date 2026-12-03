@@ -114,7 +114,7 @@ impl HistoryStore for JsonlHistoryStore {
     async fn sync(&self, session: SessionId) -> Result<(), HistoryError> {
         let (path, _) = self.session_path_of(session, Access::Write).await?;
         let dir_done = self.synced_dirs.lock().await.contains(&session);
-        tokio::task::spawn_blocking(move || sync_log(&path, dir_done))
+        spawn::blocking(move || sync_log(&path, dir_done))
             .await
             .map_err(|e| HistoryError::Io(std::io::Error::other(e)))??;
         self.synced_dirs.lock().await.insert(session);

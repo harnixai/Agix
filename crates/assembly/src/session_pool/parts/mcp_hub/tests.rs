@@ -141,7 +141,7 @@ async fn a_pair_stuck_connecting_holds_up_no_other_pairs_connect() {
     let other = dir.path().join("other");
     std::fs::create_dir_all(&other).unwrap();
 
-    let mut connecting = tokio::spawn({
+    let mut connecting = spawn::task({
         let pool = pool.clone();
         async move { pool.mcp_for_project(Some(&stuck), "code").await }
     });

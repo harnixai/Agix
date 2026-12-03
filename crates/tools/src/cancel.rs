@@ -66,7 +66,7 @@ mod tests {
 
         // Spawn a task that fires the token after 50 ms.
         let cancel_clone = cancel.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             sleep(Duration::from_millis(50)).await;
             cancel_clone.cancel();
         });

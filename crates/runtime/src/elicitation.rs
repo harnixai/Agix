@@ -512,7 +512,7 @@ mod tests {
         let pending: Pending = Default::default();
         let asker = ChannelElicitation::new(events, pending.clone());
 
-        let ask = tokio::spawn(async move { asker.ask(authorization("p1")).await });
+        let ask = spawn::task(async move { asker.ask(authorization("p1")).await });
 
         let emitted = rx.recv().await.expect("the question must reach the host");
         assert!(matches!(
@@ -675,7 +675,7 @@ mod tests {
         let asker =
             ChannelElicitation::new(events, Default::default()).with_questions(questions.clone());
 
-        let ask = tokio::spawn(async move { asker.ask(clarification("tool-1")).await });
+        let ask = spawn::task(async move { asker.ask(clarification("tool-1")).await });
 
         match rx.recv().await.expect("the question must reach the host") {
             base::event::AgentEvent::QuestionPrompt {
@@ -717,7 +717,7 @@ mod tests {
         let asker =
             ChannelElicitation::new(events, Default::default()).with_questions(questions.clone());
 
-        let ask = tokio::spawn(async move { asker.ask(clarification("tool-2")).await });
+        let ask = spawn::task(async move { asker.ask(clarification("tool-2")).await });
         registered(&questions, "tool-2")
             .await
             .send(QuestionAnswer::Decline {

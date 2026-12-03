@@ -511,7 +511,7 @@ async fn a_host_call_runs_beside_a_turn_that_is_running_a_call() {
         runner,
         ..
     } = s;
-    let engine = tokio::spawn(async move { agent.run(CancellationToken::new()).await });
+    let engine = spawn::task(async move { agent.run(CancellationToken::new()).await });
     input
         .send(InputMessage::User {
             content: "hold on".into(),

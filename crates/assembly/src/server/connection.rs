@@ -80,12 +80,12 @@ impl DaemonServer {
                     "this connection already has {MAX_IN_FLIGHT_PER_CONNECTION} requests in flight"
                 ),
             );
-            tokio::spawn(async move {
+            spawn::task(async move {
                 send_frame(&client, &refusal).await;
             });
             return;
         };
-        tokio::spawn(async move {
+        spawn::task(async move {
             let method = req.method.clone();
             let dispatched = std::panic::AssertUnwindSafe(self.dispatch(req, client.clone()));
             let resp = match futures::FutureExt::catch_unwind(dispatched).await {

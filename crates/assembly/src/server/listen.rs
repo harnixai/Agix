@@ -70,7 +70,7 @@ impl DaemonServer {
         {
             debug!(peer=%peer);
             let (r, w) = stream.into_split();
-            tokio::spawn(self.clone().serve_byte_stream(
+            spawn::task(self.clone().serve_byte_stream(
                 Box::new(r),
                 Box::new(w),
                 Peer::Accepted { needs_auth: true },
@@ -105,7 +105,7 @@ mod tests {
         let attempts = std::sync::atomic::AtomicUsize::new(0);
         let shutdown = tokio_util::sync::CancellationToken::new();
         let stopper = shutdown.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;
             stopper.cancel();
         });

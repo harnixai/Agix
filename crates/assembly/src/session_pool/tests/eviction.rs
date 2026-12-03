@@ -221,7 +221,7 @@ async fn a_session_whose_lock_is_held_is_not_evicted() {
     let (release, released) = tokio::sync::oneshot::channel::<()>();
     let holder = {
         let live = live.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             live.with_session_lock("held", async {
                 let _ = entered_tx.send(());
                 let _ = released.await;

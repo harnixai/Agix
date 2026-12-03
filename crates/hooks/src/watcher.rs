@@ -155,7 +155,7 @@ fn run_watcher_loop(
                     );
                     let runner = runner.clone();
                     let stop = stop.clone();
-                    handle.spawn(async move {
+                    spawn::task_on(&handle, async move {
                         runner.run(HookEvent::FileChanged, &input, &stop).await;
                     });
                 }

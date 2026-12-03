@@ -28,7 +28,7 @@ impl SessionPool {
     /// the first change after the pool is gone.
     pub fn start_config_watcher(self: &Arc<Self>) -> tokio::task::JoinHandle<()> {
         let this = self.this.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             let changes = match this.upgrade() {
                 Some(pool) => pool.bindings.watch_own_tiers().await,
                 None => None,
@@ -144,7 +144,7 @@ impl SessionPool {
         // needlessly often.
         let sweep_interval =
             (self.live.idle_timeout() / 4).clamp(Duration::from_secs(30), Duration::from_secs(300));
-        tokio::spawn(async move {
+        spawn::task(async move {
             loop {
                 tokio::time::sleep(sweep_interval).await;
                 let Some(pool) = this.upgrade() else {

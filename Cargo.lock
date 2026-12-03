@@ -46,6 +46,7 @@ dependencies = [
  "agix-session-state",
  "agix-settings",
  "agix-skills",
+ "agix-spawn",
  "agix-team",
  "agix-tools",
  "anyhow",
@@ -86,6 +87,7 @@ dependencies = [
  "agix-session-state",
  "agix-settings",
  "agix-skills",
+ "agix-spawn",
  "agix-telemetry",
  "agix-tools",
  "anyhow",
@@ -157,6 +159,7 @@ name = "agix-history"
 version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
+ "agix-spawn",
  "async-trait",
  "hex",
  "libc",
@@ -177,6 +180,7 @@ dependencies = [
  "agix-base",
  "agix-platform",
  "agix-rules",
+ "agix-spawn",
  "async-trait",
  "futures",
  "globset",
@@ -227,6 +231,7 @@ dependencies = [
  "agix-scene",
  "agix-session-state",
  "agix-settings",
+ "agix-spawn",
  "anyhow",
  "async-trait",
  "base64 0.22.1",
@@ -278,6 +283,7 @@ version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
  "agix-platform",
+ "agix-spawn",
  "anyhow",
  "async-stream",
  "async-trait",
@@ -303,6 +309,7 @@ dependencies = [
  "agix-platform",
  "agix-prompt-files",
  "agix-scene",
+ "agix-spawn",
  "hex",
  "libc",
  "semver",
@@ -326,6 +333,7 @@ dependencies = [
  "agix-rules",
  "agix-session-state",
  "agix-settings",
+ "agix-spawn",
  "async-trait",
  "serde_json",
  "tempfile",
@@ -339,6 +347,7 @@ version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
  "agix-platform",
+ "agix-spawn",
  "async-trait",
  "futures",
  "hex",
@@ -375,6 +384,7 @@ dependencies = [
  "agix-json-schema",
  "agix-platform",
  "agix-session-state",
+ "agix-spawn",
  "async-trait",
  "hex",
  "libc",
@@ -425,6 +435,7 @@ dependencies = [
  "agix-session",
  "agix-session-state",
  "agix-settings",
+ "agix-spawn",
  "agix-tools",
  "anyhow",
  "async-trait",
@@ -460,6 +471,7 @@ dependencies = [
  "agix-base",
  "agix-js-lib",
  "agix-runtime",
+ "agix-spawn",
  "async-trait",
  "rquickjs",
  "serde",
@@ -475,6 +487,7 @@ version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
  "agix-history",
+ "agix-spawn",
  "async-trait",
  "serde_json",
  "tempfile",
@@ -488,6 +501,7 @@ name = "agix-session-state"
 version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
+ "agix-spawn",
  "serde",
  "serde_json",
  "tempfile",
@@ -537,6 +551,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "agix-spawn"
+version = "0.5.0-2026120201"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "agix-team"
 version = "0.5.0-2026120201"
 dependencies = [
@@ -544,6 +565,7 @@ dependencies = [
  "agix-memory",
  "agix-platform",
  "agix-session-state",
+ "agix-spawn",
  "anyhow",
  "async-trait",
  "futures",
@@ -587,6 +609,7 @@ dependencies = [
  "agix-rules",
  "agix-session-state",
  "agix-settings",
+ "agix-spawn",
  "anyhow",
  "async-trait",
  "base64 0.22.1",
@@ -629,6 +652,7 @@ dependencies = [
  "agix-session-state",
  "agix-settings",
  "agix-skills",
+ "agix-spawn",
  "agix-telemetry",
  "agix-tools",
  "anyhow",

@@ -418,7 +418,7 @@ impl Embedded {
         S: AsyncRead + AsyncWrite + Send + 'static,
     {
         let (reader, writer) = tokio::io::split(stream);
-        tokio::spawn(self.server.clone().serve_byte_stream(
+        spawn::task(self.server.clone().serve_byte_stream(
             Box::new(reader),
             Box::new(writer),
             crate::server::Peer::Embedder,
@@ -649,7 +649,7 @@ impl Groups {
     async fn claim(file: PathBuf, instance: Option<&str>) -> Result<Groups, EmbedError> {
         let slot = RecordSlot::take(instance, &file)?;
         let reaping = file.clone();
-        let (reaped, holder) = tokio::task::spawn_blocking(move || {
+        let (reaped, holder) = spawn::blocking(move || {
             let reaped = platform::orphans::reap_previous(&reaping, Duration::from_millis(500));
             (reaped, platform::orphans::live_owner(&reaping))
         })
@@ -738,7 +738,7 @@ impl Instance {
 fn spawn_import_detection(pool: Arc<SessionPool>) {
     let cwd = pool.cwd().to_path_buf();
     let layout = pool.layout();
-    tokio::spawn(async move {
+    spawn::task(async move {
         if settings::import::already_decided(&cwd, &layout).await {
             return;
         }

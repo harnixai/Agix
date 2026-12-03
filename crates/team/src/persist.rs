@@ -334,7 +334,7 @@ async fn run_blocking<F>(f: F) -> io::Result<()>
 where
     F: FnOnce() -> io::Result<()> + Send + 'static,
 {
-    match tokio::task::spawn_blocking(f).await {
+    match spawn::blocking(f).await {
         Ok(result) => result,
         Err(join_err) => Err(io::Error::other(format!(
             "blocking team-persist task panicked: {join_err}"

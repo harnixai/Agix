@@ -1395,7 +1395,7 @@ mod tests {
         let read = refreshing.load().await.unwrap().expect("tokens to refresh");
 
         let signing_out = auth.clone();
-        let logout = tokio::spawn(async move { signing_out.logout("docs", &cfg).await });
+        let logout = spawn::task(async move { signing_out.logout("docs", &cfg).await });
         // Room for a logout that does not wait for the refresh to finish first.
         tokio::time::sleep(Duration::from_millis(200)).await;
         refreshing.save(read).await.unwrap();

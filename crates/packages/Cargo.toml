@@ -13,6 +13,7 @@ description  = "Agix — plugin packages: manifest, discovery, cache, install"
 name = "packages"
 
 [dependencies]
+spawn         = { workspace = true }
 base          = { workspace = true }
 prompt-files = { workspace = true }
 platform      = { workspace = true }
@@ -22,7 +23,6 @@ serde_json    = { workspace = true }
 json-schema    = { workspace = true }
 thiserror     = { workspace = true }
 toml          = { workspace = true }
-tokio         = { workspace = true }
 tracing       = { workspace = true }
 semver        = { workspace = true }
 sha2          = { workspace = true }
@@ -34,4 +34,5 @@ uuid          = { workspace = true }
 libc          = { workspace = true }
 
 [dev-dependencies]
+tokio = { workspace = true }
 tempfile = { workspace = true }

@@ -74,7 +74,7 @@ impl EventBus {
             let (tx, mut rx) = tokio::sync::mpsc::channel(SINK_QUEUE);
             let dropped = Arc::new(AtomicU64::new(0));
             let counter = dropped.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 while let Some(ev) = rx.recv().await {
                     // The sink is synchronous and may be slow; it is slow on
                     // this task, which belongs to it alone.
@@ -127,7 +127,7 @@ impl EventBus {
     pub fn unbounded_bridge(&self) -> tokio::sync::mpsc::UnboundedSender<AgentEvent> {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
         let bus = self.clone();
-        tokio::spawn(async move {
+        spawn::task(async move {
             while let Some(ev) = rx.recv().await {
                 let _ = bus.send(ev);
             }
@@ -197,7 +197,7 @@ mod tests {
             })],
         );
 
-        let sending = tokio::task::spawn_blocking(move || {
+        let sending = spawn::blocking(move || {
             for i in 0..5 {
                 bus.send(text(&i.to_string())).unwrap();
             }

@@ -131,7 +131,7 @@ impl DaemonServer {
             accept_backing_off(&self.shutdown_token, || listener.accept()).await
         {
             let this = self.clone();
-            tokio::spawn(async move {
+            spawn::task(async move {
                 if from_another_user(&stream) {
                     warn!("refused a unix socket connection from another user");
                     return;

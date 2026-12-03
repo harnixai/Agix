@@ -372,7 +372,7 @@ async fn concurrent_appends_do_not_interleave_lines() {
     let mut tasks = Vec::new();
     for i in 0..30u32 {
         let st = store.clone();
-        tasks.push(tokio::spawn(async move {
+        tasks.push(spawn::task(async move {
             st.append(
                 s,
                 LogEntry::User {

@@ -76,7 +76,7 @@ impl Memory {
         let store = self.keeps().then(|| self.memory_store.clone());
         async move {
             let store = store?;
-            tokio::task::spawn_blocking(move || store.index_for_prompt())
+            spawn::blocking(move || store.index_for_prompt())
                 .await
                 .ok()
                 .flatten()
@@ -91,8 +91,8 @@ impl Memory {
         let store = self.memory_store.clone();
         let retriever = Arc::clone(&self.memory_retriever);
         let hooks = Arc::clone(&self.retrieval_hooks);
-        tokio_util::task::AbortOnDropHandle::new(tokio::spawn(async move {
-            let memories = tokio::task::spawn_blocking(move || store.load_all())
+        tokio_util::task::AbortOnDropHandle::new(spawn::task(async move {
+            let memories = spawn::blocking(move || store.load_all())
                 .await
                 .unwrap_or_default();
             // The retriever reads what was just loaded rather than
@@ -120,7 +120,7 @@ impl Memory {
 
     pub(super) fn record_recalled(&self, names: Vec<String>) {
         let store = self.memory_store.clone();
-        tokio::task::spawn_blocking(move || {
+        spawn::blocking(move || {
             if let Err(e) = store.record_recalled(&names) {
                 tracing::debug!(error = %e, "recording a memory recall failed");
             }
@@ -142,7 +142,7 @@ impl Memory {
         };
         let store = self.memory_store.clone();
         while self.extractions.try_join_next().is_some() {}
-        self.extractions.spawn(async move {
+        spawn::task_in(&mut self.extractions, async move {
             let events = job.events;
             let mut report = Report::new(job.turn_id, move |event| {
                 let _ = events.send(event);

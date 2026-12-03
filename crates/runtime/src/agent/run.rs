@@ -143,7 +143,7 @@ impl Agent {
     /// dropped. It stops once every sender of that input is gone.
     pub fn serve_host_answers(&mut self) {
         let (mut unrun, _) = self.spawn_input_demux(&CancellationToken::new());
-        tokio::spawn(async move { while unrun.recv().await.is_some() {} });
+        spawn::task(async move { while unrun.recv().await.is_some() {} });
     }
 
     /// Start the agent event loop. Runs until cancelled (caller calls `.cancel()` on the token)
@@ -245,7 +245,7 @@ impl Agent {
             let steering = self.channels.steering.clone();
             let host_calls = self.channels.pending_host_calls.clone();
             let host_progress = self.channels.pending_host_progress.clone();
-            tokio::spawn(
+            spawn::task(
                 InputDemux {
                     raw_rx,
                     fwd_tx,

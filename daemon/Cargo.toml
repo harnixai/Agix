@@ -21,6 +21,7 @@ name = "agixd"
 path = "src/main.rs"
 
 [dependencies]
+spawn         = { workspace = true }
 settings          = { workspace = true }
 platform      = { workspace = true }
 tokio         = { workspace = true, features = ["full"] }

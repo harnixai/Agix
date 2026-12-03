@@ -148,7 +148,7 @@ fn pipeline(file: FileRecorder, settings: &LoadedSettings) -> Option<TelemetryHa
     };
     match telemetry::spawn(config, recorders) {
         Ok((handle, consumer)) => {
-            tokio::spawn(consumer);
+            spawn::task(consumer);
             Some(handle)
         }
         Err(e) => {

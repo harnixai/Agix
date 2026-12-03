@@ -207,7 +207,7 @@ impl Tool for BashTool {
 
         let stop_reading = tokio_util::sync::CancellationToken::new();
         let sink = Sink::new(progress.clone(), task_scope.task().clone());
-        let mut drain = tokio::spawn(drain_output(output, sink, stop_reading.clone()));
+        let mut drain = spawn::task(drain_output(output, sink, stop_reading.clone()));
 
         // A timeout is a result the model can read, not an error that throws
         // the output away: the command is killed and whatever it printed before

@@ -46,7 +46,7 @@ impl SessionPool {
             .ok_or_else(|| PoolError::Internal("the pool is shutting down".into()))?;
         let stop = cancel.child_token();
         let _stop_if_dropped = stop.clone().drop_guard();
-        let mut run = tokio::spawn(call(pool, stop.clone()));
+        let mut run = spawn::task(call(pool, stop.clone()));
         tokio::select! {
             joined = &mut run => joined_result(joined),
             _ = tokio::time::sleep(time) => {
@@ -169,7 +169,7 @@ fn relay_to_hosts(
 ) -> DropGuard {
     let done = CancellationToken::new();
     let session_id: Arc<str> = Arc::from(session_id);
-    tokio::spawn({
+    spawn::task({
         let done = done.clone();
         async move {
             loop {

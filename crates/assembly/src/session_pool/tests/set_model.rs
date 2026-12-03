@@ -129,7 +129,7 @@ async fn choose_a_model_while_a_rebuild_takes_the_session(pool: &Arc<SessionPool
     let bindings = pool.bindings.hold().await;
     let chosen = {
         let (pool, sid) = (pool.clone(), sid.to_string());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_model(&sid, Some("claude-opus-4-6"), None, Default::default())
                 .await
                 .map(|_| ())
@@ -138,7 +138,7 @@ async fn choose_a_model_while_a_rebuild_takes_the_session(pool: &Arc<SessionPool
     until_the_session_lock_is_held(pool, sid).await;
     let rebuilt = {
         let (pool, sid) = (pool.clone(), sid.to_string());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_prompt(&sid, super::rebuild::appending("Answer briefly."))
                 .await
                 .map(|_| ())
@@ -224,7 +224,7 @@ async fn a_failed_rebuild_keeps_a_model_chosen_while_it_was_on_its_way() {
     let bindings = pool.bindings.hold().await;
     let chosen = {
         let (pool, sid) = (pool.clone(), sid.clone());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_model(&sid, Some("claude-opus-4-6"), None, Default::default())
                 .await
                 .map(|_| ())
@@ -233,7 +233,7 @@ async fn a_failed_rebuild_keeps_a_model_chosen_while_it_was_on_its_way() {
     until_the_session_lock_is_held(&pool, &sid).await;
     let rebuilt = {
         let (pool, sid) = (pool.clone(), sid.clone());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_prompt(&sid, super::rebuild::appending("Answer briefly."))
                 .await
                 .map(|_| ())
@@ -242,7 +242,7 @@ async fn a_failed_rebuild_keeps_a_model_chosen_while_it_was_on_its_way() {
     until_the_rebuild_is_on_its_way(&pool, &sid).await;
     let shutdown = {
         let pool = pool.clone();
-        tokio::spawn(async move { pool.shutdown_all().await })
+        spawn::task(async move { pool.shutdown_all().await })
     };
     while pool.live.refuse_while_shutting_down().is_ok() {
         tokio::task::yield_now().await;
@@ -290,7 +290,7 @@ async fn change_queued_behind_a_delete<T: Send + 'static>(
     let (release, released) = tokio::sync::oneshot::channel::<()>();
     let holder = {
         let (pool, sid) = (pool.clone(), sid.to_string());
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.live
                 .with_session_lock(&sid, async {
                     let _ = released.await;
@@ -301,7 +301,7 @@ async fn change_queued_behind_a_delete<T: Send + 'static>(
     until_the_session_lock_has(pool, sid, 1).await;
     let deleted = {
         let (pool, sid) = (pool.clone(), sid.to_string());
-        tokio::spawn(async move { pool.delete_session(&sid, false).await })
+        spawn::task(async move { pool.delete_session(&sid, false).await })
     };
     until_the_session_lock_has(pool, sid, 2).await;
     let changed = change(pool.clone(), sid.to_string());
@@ -342,7 +342,7 @@ async fn a_model_chosen_behind_a_delete_finds_the_session_gone() {
         .session_id;
 
     let chosen = change_queued_behind_a_delete(&pool, &sid, |pool, sid| {
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_model(&sid, Some("claude-opus-4-6"), None, Default::default())
                 .await
         })
@@ -371,7 +371,7 @@ async fn a_prompt_chosen_behind_a_delete_finds_the_session_gone() {
     pool.shutdown_session(&sid).await.expect("closed");
 
     let chosen = change_queued_behind_a_delete(&pool, &sid, |pool, sid| {
-        tokio::spawn(async move {
+        spawn::task(async move {
             pool.set_session_prompt(&sid, super::rebuild::appending("Answer briefly."))
                 .await
         })

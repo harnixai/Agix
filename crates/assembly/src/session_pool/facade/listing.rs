@@ -206,7 +206,7 @@ impl SessionPool {
         let health = if health.is_empty() {
             None
         } else {
-            tokio::task::spawn_blocking(move || {
+            spawn::blocking(move || {
                 crate::health_bound::report_within(&health, std::time::Duration::from_secs(5))
                     .to_json()
             })
