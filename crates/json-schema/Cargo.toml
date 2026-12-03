@@ -13,6 +13,7 @@ description  = "Agix — JSON Schema validation over the subset the engine suppo
 name = "json_schema"
 
 [dependencies]
+serde         = { workspace = true }
 serde_json    = { workspace = true }
 regex         = { workspace = true }
 

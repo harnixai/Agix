@@ -10,6 +10,9 @@ use crate::compile::{Kind, Node, Rules};
 use crate::value::{self, escape, show};
 use crate::{Schema, MAX_APPLICATIONS, MAX_DEPTH, MAX_ERRORS};
 
+/// How many bytes of a string one step of the budget scans.
+const SCANNED_PER_STEP: u64 = 64;
+
 /// One thing wrong with a value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationError {
@@ -183,13 +186,13 @@ impl<'n> Run<'n> {
     }
 
     fn rules(&mut self, node: &Node, r: &Rules, value: &Value, at: &Loc, depth: usize) -> Step {
-        let mut valid = self.assertions(node, r, value, at);
+        let mut valid = self.assertions(node, r, value, at)?;
         if !valid && !self.collect {
             return Ok(false);
         }
         valid &= match value {
             Value::Number(n) => self.number(node, r, n, value, at),
-            Value::String(s) => self.string(node, r, s, value, at),
+            Value::String(s) => self.string(node, r, s, value, at)?,
             Value::Array(items) => self.array(node, r, items, value, at, depth)?,
             Value::Object(map) => {
                 let counted = self.object_counts(node, r, map, value, at);
@@ -214,7 +217,7 @@ impl<'n> Run<'n> {
         valid
     }
 
-    fn assertions(&mut self, node: &Node, r: &Rules, value: &Value, at: &Loc) -> bool {
+    fn assertions(&mut self, node: &Node, r: &Rules, value: &Value, at: &Loc) -> Step {
         let mut failures = Vec::new();
         if let Some(types) = r.types.filter(|t| value::type_of(value) & t == 0) {
             let names = value::type_names(types);
@@ -225,15 +228,16 @@ impl<'n> Run<'n> {
             failures.push(("type", format!("{} is not of {expected}", show(value))));
         }
         if let Some(options) = &r.enumeration {
+            self.spend(options.len() as u64)?;
             if !options.iter().any(|o| value::equal(o, value)) {
-                let listed = show(&Value::Array(options.clone()));
+                let listed = show(options.as_slice());
                 failures.push(("enum", format!("{} is not one of {listed}", show(value))));
             }
         }
         if let Some(constant) = r.constant.as_ref().filter(|c| !value::equal(c, value)) {
             failures.push(("const", format!("{} was expected", show(constant))));
         }
-        self.report(node, at, failures)
+        Ok(self.report(node, at, failures))
     }
 
     fn combinators(
@@ -383,7 +387,14 @@ impl<'n> Run<'n> {
         self.report(node, at, failures)
     }
 
-    fn string(&mut self, node: &Node, r: &Rules, s: &str, value: &Value, at: &Loc) -> bool {
+    fn string(&mut self, node: &Node, r: &Rules, s: &str, value: &Value, at: &Loc) -> Step {
+        let scans = [
+            r.min_length.is_some() || r.max_length.is_some(),
+            r.pattern.is_some(),
+            r.format.is_some(),
+        ];
+        let scanned = scans.iter().filter(|s| **s).count() as u64;
+        self.spend(scanned * (s.len() as u64 / SCANNED_PER_STEP))?;
         let mut failures = Vec::new();
         if r.min_length.is_some() || r.max_length.is_some() {
             let len = s.chars().count() as u64;
@@ -414,7 +425,7 @@ impl<'n> Run<'n> {
                 format!("{} is not a \"{}\"", show(value), format.name()),
             ));
         }
-        self.report(node, at, failures)
+        Ok(self.report(node, at, failures))
     }
 
     fn array(
@@ -449,11 +460,13 @@ impl<'n> Run<'n> {
             ));
         }
         if r.unique_items && items.len() > 1 {
-            self.spend(len.saturating_mul(len) / 2)?;
-            let repeated = items
-                .iter()
-                .enumerate()
-                .any(|(i, a)| items[i + 1..].iter().any(|b| value::equal(a, b)));
+            self.spend(len)?;
+            let mut seen = std::collections::HashSet::with_capacity(items.len());
+            let repeated = !items.iter().all(|item| {
+                let mut key = String::new();
+                value::canonical(item, &mut key);
+                seen.insert(key)
+            });
             if repeated {
                 failures.push((
                     "uniqueItems",
@@ -577,6 +590,8 @@ impl<'n> Run<'n> {
                 return Ok(false);
             }
             let here = at.key(name);
+            let per_pattern = 1 + name.len() as u64 / SCANNED_PER_STEP;
+            self.spend(r.pattern_properties.len() as u64 * per_pattern)?;
             let named = r
                 .properties
                 .iter()
@@ -619,12 +634,15 @@ impl<'n> Run<'n> {
     }
 }
 
+/// Whether `x` (the number `n`) is a multiple of `m`: exactly for integers,
+/// and for the rest whether a whole multiple of `m` lands on `x` to within
+/// the rounding of the larger of the two.
 fn multiple(n: &serde_json::Number, x: f64, m: f64) -> bool {
     match (n.as_i64(), m.fract() == 0.0 && m <= i64::MAX as f64) {
         (Some(i), true) => i % (m as i64) == 0,
         _ => {
-            let q = x / m;
-            q.is_finite() && (q - q.round()).abs() <= 1e-9 * q.abs().max(1.0)
+            let q = (x / m).round();
+            q.is_finite() && (q * m - x).abs() <= f64::EPSILON * x.abs().max(m.abs())
         }
     }
 }

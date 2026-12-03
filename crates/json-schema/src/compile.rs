@@ -225,10 +225,21 @@ impl<'s> Compiler<'s> {
     }
 
     /// The JSON Pointer, in the document, that `reference` names.
+    /// The pointer of the innermost `$id` resource holding `at`, against
+    /// which a reference written there resolves; the document for none.
+    fn resource_of(&self, at: &str) -> String {
+        self.ids
+            .values()
+            .filter(|p| at == p.as_str() || at.starts_with(&format!("{p}/")))
+            .max_by_key(|p| p.len())
+            .cloned()
+            .unwrap_or_default()
+    }
+
     fn target(&self, reference: &str, at: &str) -> Result<String, SchemaError> {
         let (uri, fragment) = reference.split_once('#').unwrap_or((reference, ""));
         let base = if uri.is_empty() {
-            String::new()
+            self.resource_of(at)
         } else {
             let suffix = format!("/{uri}");
             self.ids

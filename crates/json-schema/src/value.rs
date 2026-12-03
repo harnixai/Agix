@@ -73,12 +73,83 @@ pub(crate) fn equal(a: &Value, b: &Value) -> bool {
 
 const SHOWN: usize = 120;
 
+/// Takes bytes until it has enough to show, then refuses the rest, which
+/// stops the serializer: showing a huge value costs no more than a small one.
+struct Enough(Vec<u8>);
+
+impl std::io::Write for Enough {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if self.0.len() > SHOWN * 4 {
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// `value` as compact JSON, cut short past [`SHOWN`] characters.
-pub(crate) fn show(value: &Value) -> String {
-    let text = value.to_string();
+pub(crate) fn show<T: serde::Serialize + ?Sized>(value: &T) -> String {
+    let mut out = Enough(Vec::new());
+    let complete = serde_json::to_writer(&mut out, value).is_ok();
+    let text = String::from_utf8_lossy(&out.0);
     match text.char_indices().nth(SHOWN) {
         Some((cut, _)) => format!("{}…", &text[..cut]),
-        None => text,
+        None if complete => text.into_owned(),
+        None => format!("{text}…"),
+    }
+}
+
+/// A text equal for exactly the values [`equal`] calls equal.
+pub(crate) fn canonical(value: &Value, out: &mut String) {
+    use std::fmt::Write;
+    match value {
+        Value::Null => out.push('n'),
+        Value::Bool(b) => out.push(if *b { 't' } else { 'f' }),
+        Value::Number(n) => {
+            let _ = match (n.as_i64(), n.as_u64(), n.as_f64()) {
+                (Some(i), _, _) => write!(out, "i{i}"),
+                (_, Some(u), _) => write!(out, "i{u}"),
+                (_, _, Some(f))
+                    if f.fract() == 0.0 && (0.0..18_446_744_073_709_551_616.0).contains(&f) =>
+                {
+                    write!(out, "i{}", f as u64)
+                }
+                (_, _, Some(f))
+                    if f.fract() == 0.0 && (-9_223_372_036_854_775_808.0..0.0).contains(&f) =>
+                {
+                    write!(out, "i{}", f as i64)
+                }
+                (_, _, f) => write!(out, "f{:?}", f.unwrap_or(f64::NAN)),
+            };
+        }
+        Value::String(s) => {
+            out.push('s');
+            out.push_str(&Value::String(s.clone()).to_string());
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for item in items {
+                canonical(item, out);
+                out.push(',');
+            }
+            out.push(']');
+        }
+        Value::Object(map) => {
+            let mut keys: Vec<&String> = map.keys().collect();
+            keys.sort();
+            out.push('{');
+            for k in keys {
+                out.push_str(&Value::String(k.clone()).to_string());
+                out.push(':');
+                canonical(&map[k.as_str()], out);
+                out.push(',');
+            }
+            out.push('}');
+        }
     }
 }
 

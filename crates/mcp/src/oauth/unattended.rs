@@ -352,7 +352,7 @@ impl McpAuth {
         let tokens = McpTokens {
             access_token: token.access_token,
             refresh_token: token.refresh_token,
-            expires_at: token.expires_in.map(|secs| now_secs() + secs),
+            expires_at: token.expires_in.map(|secs| now_secs().saturating_add(secs)),
             scopes: token
                 .scope
                 .map(|s| s.split_whitespace().map(str::to_string).collect())

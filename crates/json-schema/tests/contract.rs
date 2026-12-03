@@ -210,3 +210,114 @@ fn a_deep_value_under_a_recursive_schema_is_bounded() {
     }
     assert_eq!(schema.validate(&shallow), Ok(Vec::new()));
 }
+
+#[test]
+fn a_format_check_never_panics_on_multibyte_text() {
+    let formats = [
+        "date-time",
+        "date",
+        "time",
+        "email",
+        "uri",
+        "uuid",
+        "ipv4",
+        "ipv6",
+    ];
+    let base = "2020-01-01T12:34:56Z";
+    for format in formats {
+        let schema = Schema::compile_with(
+            &json!({"format": format}),
+            &json_schema::Options::default().validate_formats(true),
+        )
+        .unwrap();
+        for at in 0..=base.len() {
+            for odd in ["é", "中", "😀"] {
+                let mut text = base.to_string();
+                text.insert_str(at, odd);
+                let _ = schema.is_valid(&json!(text));
+                text.truncate(at);
+                text.push_str(odd);
+                let _ = schema.is_valid(&json!(text));
+            }
+        }
+    }
+}
+
+#[test]
+fn multiple_of_holds_for_large_values() {
+    let cents = Schema::compile(&json!({"multipleOf": 0.01})).unwrap();
+    assert!(!cents.is_valid(&json!(10000000.005)));
+    assert!(!cents.is_valid(&json!(100000000.001)));
+    assert!(cents.is_valid(&json!(10000000.01)));
+    assert!(cents.is_valid(&json!(0.07)));
+    let whole = Schema::compile(&json!({"multipleOf": 1})).unwrap();
+    assert!(!whole.is_valid(&json!(10000000000.5)));
+    assert!(whole.is_valid(&json!(10000000000.0)));
+}
+
+#[test]
+fn unique_items_takes_a_long_array_of_distinct_values() {
+    let schema = Schema::compile(&json!({"uniqueItems": true})).unwrap();
+    let distinct: Vec<i64> = (0..20_000).collect();
+    assert_eq!(schema.validate(&json!(distinct)), Ok(Vec::new()));
+    let mut repeated: Vec<Value> = (0..20_000).map(|i| json!(i)).collect();
+    repeated.push(json!(17.0));
+    assert!(!schema.is_valid(&Value::Array(repeated)));
+    let objects = json!([{"a": 1, "b": [1, 2]}, {"b": [1, 2.0], "a": 1.0}]);
+    assert!(!schema.is_valid(&objects));
+}
+
+#[test]
+fn a_fragment_reference_resolves_within_its_own_resource() {
+    let schema = Schema::compile(&json!({
+        "$defs": {
+            "c": {"type": "integer"},
+            "b": {
+                "$id": "https://example.com/b.json",
+                "properties": {"p": {"$ref": "#/$defs/c"}},
+                "$defs": {"c": {"type": "string"}}
+            }
+        },
+        "$ref": "#/$defs/b"
+    }))
+    .unwrap();
+    assert!(schema.is_valid(&json!({"p": "str"})));
+    assert!(!schema.is_valid(&json!({"p": 1})));
+}
+
+/// Five levels of ten-way `anyOf`, each branch a reference to the level
+/// below, over `leaf`: 100,000 applications of it.
+fn fanned_out(leaf: Value) -> Value {
+    let mut defs = serde_json::Map::new();
+    defs.insert("l0".into(), leaf);
+    for level in 1..=5 {
+        let below = json!({"$ref": format!("#/$defs/l{}", level - 1)});
+        defs.insert(format!("l{level}"), json!({"anyOf": vec![below; 10]}));
+    }
+    json!({"$defs": defs, "$ref": "#/$defs/l5"})
+}
+
+#[test]
+fn scanning_large_values_spends_the_budget() {
+    let pattern = Schema::compile(&fanned_out(json!({"pattern": "^nothing$"}))).unwrap();
+    assert_eq!(
+        pattern.validate(&json!("x".repeat(1 << 20))),
+        Err(TooComplex)
+    );
+
+    let options: Vec<i64> = (0..10_000).collect();
+    let listed = Schema::compile(&fanned_out(json!({"enum": options}))).unwrap();
+    assert_eq!(listed.validate(&json!(-1)), Err(TooComplex));
+}
+
+#[test]
+fn ecma_patterns_mean_what_they_say_or_are_refused() {
+    let and = Schema::compile(&json!({"pattern": "^[a&&b]$"})).unwrap();
+    assert!(and.is_valid(&json!("&")) && and.is_valid(&json!("a")));
+    let dot = Schema::compile(&json!({"pattern": "^.$"})).unwrap();
+    assert!(!dot.is_valid(&json!("\r")));
+    let not_digit = Schema::compile(&json!({"pattern": "^[\\D]$"})).unwrap();
+    assert!(!not_digit.is_valid(&json!("٣")) || !not_digit.is_valid(&json!("3")));
+    assert!(!not_digit.is_valid(&json!("3")));
+    assert!(Schema::compile(&json!({"pattern": "(?i)abc"})).is_err());
+}

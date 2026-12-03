@@ -63,6 +63,9 @@ fn digits(s: &str) -> Option<u32> {
 }
 
 fn date(s: &str) -> bool {
+    if !s.is_ascii() {
+        return false;
+    }
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return false;
@@ -86,6 +89,9 @@ fn two(s: &str, max: u32) -> bool {
 }
 
 fn time(s: &str) -> bool {
+    if !s.is_ascii() {
+        return false;
+    }
     let b = s.as_bytes();
     if b.len() < 9 || b[2] != b':' || b[5] != b':' {
         return false;
@@ -117,7 +123,7 @@ fn time(s: &str) -> bool {
 
 fn date_time(s: &str) -> bool {
     s.len() > 11
-        && s.is_char_boundary(10)
+        && s.is_ascii()
         && matches!(s.as_bytes()[10], b'T' | b't')
         && date(&s[..10])
         && time(&s[11..])

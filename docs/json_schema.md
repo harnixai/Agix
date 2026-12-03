@@ -31,8 +31,8 @@ MCP server 弹出表单的 `requested_schema`、插件 `[[function]]` 的 `input
   `nullable`、`x-…` 之类都可以写。
 - **`$ref` 只解析 schema 内部的**：`#`、`#/…`（JSON Pointer）、`#名字`（`$anchor`），以及指向
   schema 里某个 `$id` 的。指到外面的编译时拒绝，不联网也不读文件。
-- **`pattern` / `patternProperties`** 用 ECMA-262 写法，`\d`、`\w` 只匹配 ASCII；前瞻、后顾、
-  反向引用编译时拒绝（匹配保证线性时间）。
+- **`pattern` / `patternProperties`** 用 ECMA-262 写法，`\d`、`\w` 只匹配 ASCII，`.` 不匹配换行
+  符；前瞻、后顾、反向引用与 `(?i)` 之类的内联标志编译时拒绝（匹配保证线性时间）。
 
 ## `format`
 
@@ -43,7 +43,9 @@ MCP server 弹出表单的 `requested_schema`、插件 `[[function]]` 的 `input
 ## 上限
 
 - 一次校验把子 schema 套到值的各部分上至多一百万次，嵌套至多 512 层；超过就停下，算不合格
-  （`agix.json.validate` 抛 `json.too_complex`）。两个分支对同一处递归的 schema 代价随深度指数
+  （`agix.json.validate` 抛 `json.too_complex`）。长度、`pattern`、`format` 检查每扫 64 字节的
+  字符串、`enum` 每个选项、`uniqueItems` 每个元素、`patternProperties` 对每个属性名的每个模式，
+  都各算一次，所以一次校验的耗时有界，与值多大无关。两个分支对同一处递归的 schema 代价随深度指数
   增长，会停在这里；树、链表这类普通递归不受影响。
 - schema 嵌套至多 128 层。
 - 一次至多报 100 条错误；错误里的值超过 120 个字符截断。

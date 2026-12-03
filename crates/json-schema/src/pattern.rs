@@ -28,10 +28,10 @@ fn translate(pattern: &str) -> Result<String, String> {
                 match (e, in_class) {
                     ('d', true) => out.push_str("0-9"),
                     ('d', false) => out.push_str("[0-9]"),
-                    ('D', false) => out.push_str("[^0-9]"),
+                    ('D', _) => out.push_str("[^0-9]"),
                     ('w', true) => out.push_str("A-Za-z0-9_"),
                     ('w', false) => out.push_str("[A-Za-z0-9_]"),
-                    ('W', false) => out.push_str("[^A-Za-z0-9_]"),
+                    ('W', _) => out.push_str("[^A-Za-z0-9_]"),
                     ('1'..='9', _) | ('k', _) => {
                         return Err("backreferences are not supported".into())
                     }
@@ -60,10 +60,18 @@ fn translate(pattern: &str) -> Result<String, String> {
                 out.push(c);
             }
             '[' => out.push_str("\\["),
+            '&' | '~' if in_class => {
+                out.push('\\');
+                out.push(c);
+            }
+            '.' if !in_class => out.push_str("[^\\n\\r\\u{2028}\\u{2029}]"),
             '(' if !in_class && chars.peek() == Some(&'?') => {
                 let rest: String = chars.clone().skip(1).take(2).collect();
                 if rest.starts_with('=') || rest.starts_with('!') || rest == "<=" || rest == "<!" {
                     return Err("lookaround is not supported".into());
+                }
+                if !(rest.starts_with(':') || rest.starts_with('<')) {
+                    return Err("ECMA-262 has no inline flags or other `(?` groups".into());
                 }
                 out.push(c);
             }
