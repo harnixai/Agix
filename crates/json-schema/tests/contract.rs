@@ -384,3 +384,32 @@ fn a_dash_after_a_dash_in_a_class_is_a_range_end() {
     }
     assert!(!schema.is_valid(&json!("a")));
 }
+
+#[test]
+fn whole_floats_past_i128_still_divide() {
+    let two = Schema::compile(&json!({"multipleOf": 2})).unwrap();
+    assert!(two.is_valid(&json!(1e300)));
+    assert!(!two.is_valid(&json!(2.5)));
+}
+
+#[test]
+fn a_dash_opening_a_class_starts_a_range() {
+    let schema = Schema::compile(&json!({"pattern": "^[--a]$"})).unwrap();
+    for c in ["-", "0", "A", "a"] {
+        assert!(schema.is_valid(&json!(c)), "{c}");
+    }
+    assert!(!schema.is_valid(&json!("b")));
+}
+
+#[test]
+fn a_message_shows_little_of_a_huge_schema_value() {
+    let schema = Schema::compile(&json!({"const": "y".repeat(1 << 20)})).unwrap();
+    let errors = schema.errors(&json!("x"));
+    assert!(
+        errors[0].message.chars().count() < 200,
+        "{}",
+        errors[0].message
+    );
+    let listed = Schema::compile(&json!({"enum": ["z".repeat(1 << 20), 1, 2]})).unwrap();
+    assert!(listed.errors(&json!("x"))[0].message.chars().count() < 300);
+}

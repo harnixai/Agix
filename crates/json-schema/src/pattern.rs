@@ -19,7 +19,10 @@ fn translate(pattern: &str) -> Result<String, String> {
     let mut out = String::with_capacity(pattern.len());
     let mut in_class = false;
     let mut chars = pattern.chars().peekable();
+    let mut class_start = false;
     while let Some(c) = chars.next() {
+        let starts_class = c == '[' && !in_class;
+        let was_start = std::mem::replace(&mut class_start, false);
         match c {
             '\\' => {
                 let Some(e) = chars.next() else {
@@ -66,7 +69,7 @@ fn translate(pattern: &str) -> Result<String, String> {
             }
             '-' if in_class && chars.peek() == Some(&'-') => {
                 chars.next();
-                out.push_str("-\\-");
+                out.push_str(if was_start { "\\--" } else { "-\\-" });
             }
             '.' if !in_class => out.push_str("[^\\n\\r\\u{2028}\\u{2029}]"),
             '(' if !in_class && chars.peek() == Some(&'?') => {
@@ -81,6 +84,7 @@ fn translate(pattern: &str) -> Result<String, String> {
             }
             _ => out.push(c),
         }
+        class_start = starts_class;
     }
     Ok(out)
 }

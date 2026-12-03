@@ -98,36 +98,78 @@ pub(crate) fn equal(a: &Value, b: &Value, work: &mut u64) -> bool {
 
 const SHOWN: usize = 120;
 
-/// Takes bytes until it has enough to show, then refuses the rest, which
-/// stops the serializer: showing a huge value costs no more than a small one.
-struct Enough(Vec<u8>);
-
-impl std::io::Write for Enough {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let room = (SHOWN * 4).saturating_sub(self.0.len());
-        if room == 0 {
-            return Err(std::io::ErrorKind::WriteZero.into());
-        }
-        let taken = bytes.len().min(room);
-        self.0.extend_from_slice(&bytes[..taken]);
-        Ok(taken)
+/// As much of `value` as fits in `left` characters (each node counting
+/// one), long strings and collections cut short; `cut` says whether anything
+/// was. Only that much of the value is ever read, so showing a huge value
+/// costs no more than showing a small one.
+fn abridged(value: &Value, left: &mut usize, cut: &mut bool) -> Value {
+    if *left == 0 {
+        *cut = true;
+        return Value::Null;
     }
+    *left -= 1;
+    match value {
+        Value::String(s) => {
+            let end = s.char_indices().nth(*left).map_or(s.len(), |(i, _)| i);
+            *cut |= end < s.len();
+            *left = left.saturating_sub(s[..end].chars().count());
+            Value::String(s[..end].to_string())
+        }
+        Value::Array(items) => Value::Array(abridged_items(items.iter(), left, cut)),
+        Value::Object(map) => {
+            let mut out = serde_json::Map::new();
+            for (k, v) in map {
+                if *left == 0 {
+                    *cut = true;
+                    break;
+                }
+                let key = abridged(&Value::String(k.clone()), left, cut);
+                let key = key.as_str().unwrap_or_default().to_string();
+                out.insert(key, abridged(v, left, cut));
+            }
+            Value::Object(out)
+        }
+        _ => value.clone(),
+    }
+}
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+fn abridged_items<'v>(
+    items: impl Iterator<Item = &'v Value>,
+    left: &mut usize,
+    cut: &mut bool,
+) -> Vec<Value> {
+    let mut out = Vec::new();
+    for item in items {
+        if *left == 0 {
+            *cut = true;
+            break;
+        }
+        out.push(abridged(item, left, cut));
+    }
+    out
+}
+
+fn shown(value: Value, cut: bool) -> String {
+    let text = value.to_string();
+    match text.char_indices().nth(SHOWN) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None if cut => format!("{text}…"),
+        None => text,
     }
 }
 
 /// `value` as compact JSON, cut short past [`SHOWN`] characters.
-pub(crate) fn show<T: serde::Serialize + ?Sized>(value: &T) -> String {
-    let mut out = Enough(Vec::new());
-    let complete = serde_json::to_writer(&mut out, value).is_ok();
-    let text = String::from_utf8_lossy(&out.0);
-    match text.char_indices().nth(SHOWN) {
-        Some((cut, _)) => format!("{}…", &text[..cut]),
-        None if complete => text.into_owned(),
-        None => format!("{text}…"),
-    }
+pub(crate) fn show(value: &Value) -> String {
+    let (mut left, mut cut) = (SHOWN, false);
+    let value = abridged(value, &mut left, &mut cut);
+    shown(value, cut)
+}
+
+/// `values` as a compact JSON array, cut short past [`SHOWN`] characters.
+pub(crate) fn show_list(values: &[Value]) -> String {
+    let (mut left, mut cut) = (SHOWN, false);
+    let values = abridged_items(values.iter(), &mut left, &mut cut);
+    shown(Value::Array(values), cut)
 }
 
 /// A text equal for exactly the values [`equal`] calls equal.

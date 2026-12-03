@@ -232,7 +232,7 @@ impl<'n> Run<'n> {
             let found = options.iter().any(|o| value::equal(o, value, &mut work));
             self.spend(work / value::BYTES_PER_UNIT)?;
             if !found {
-                let listed = show(options.as_slice());
+                let listed = value::show_list(options);
                 failures.push(("enum", format!("{} is not one of {listed}", show(value))));
             }
         }
@@ -650,10 +650,11 @@ impl<'n> Run<'n> {
 /// to within the rounding of the larger of the two.
 fn multiple(n: &serde_json::Number, x: f64, m: f64) -> bool {
     if m.fract() == 0.0 && m.abs() < 1.0e38 {
-        return match value::exact_integer(n) {
-            Some(i) => i % (m as i128) == 0,
-            None => false,
-        };
+        match value::exact_integer(n) {
+            Some(i) => return i % (m as i128) == 0,
+            None if x.fract() != 0.0 => return false,
+            None => {}
+        }
     }
     let q = (x / m).round();
     q.is_finite() && (q * m - x).abs() <= f64::EPSILON * x.abs().max(m.abs())
