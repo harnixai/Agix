@@ -109,12 +109,7 @@ fn abridged(value: &Value, left: &mut usize, cut: &mut bool) -> Value {
     }
     *left -= 1;
     match value {
-        Value::String(s) => {
-            let end = s.char_indices().nth(*left).map_or(s.len(), |(i, _)| i);
-            *cut |= end < s.len();
-            *left = left.saturating_sub(s[..end].chars().count());
-            Value::String(s[..end].to_string())
-        }
+        Value::String(s) => Value::String(shortened(s, left, cut)),
         Value::Array(items) => Value::Array(abridged_items(items.iter(), left, cut)),
         Value::Object(map) => {
             let mut out = serde_json::Map::new();
@@ -123,14 +118,21 @@ fn abridged(value: &Value, left: &mut usize, cut: &mut bool) -> Value {
                     *cut = true;
                     break;
                 }
-                let key = abridged(&Value::String(k.clone()), left, cut);
-                let key = key.as_str().unwrap_or_default().to_string();
+                let key = shortened(k, left, cut);
                 out.insert(key, abridged(v, left, cut));
             }
             Value::Object(out)
         }
         _ => value.clone(),
     }
+}
+
+/// The start of `s` that fits in `left` characters, which it uses up.
+fn shortened(s: &str, left: &mut usize, cut: &mut bool) -> String {
+    let end = s.char_indices().nth(*left).map_or(s.len(), |(i, _)| i);
+    *cut |= end < s.len();
+    *left = left.saturating_sub(s[..end].chars().count());
+    s[..end].to_string()
 }
 
 fn abridged_items<'v>(

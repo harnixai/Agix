@@ -413,3 +413,22 @@ fn a_message_shows_little_of_a_huge_schema_value() {
     let listed = Schema::compile(&json!({"enum": ["z".repeat(1 << 20), 1, 2]})).unwrap();
     assert!(listed.errors(&json!("x"))[0].message.chars().count() < 300);
 }
+
+#[test]
+fn a_huge_property_name_spends_the_budget() {
+    let schema =
+        Schema::compile(&fanned_out(json!({"propertyNames": {"type": "number"}}))).unwrap();
+    let mut value = serde_json::Map::new();
+    value.insert("k".repeat(1 << 20), json!(1));
+    assert_eq!(schema.validate(&Value::Object(value)), Err(TooComplex));
+    let shown = Schema::compile(&json!({"type": "number"})).unwrap();
+    let mut keyed = serde_json::Map::new();
+    keyed.insert("k".repeat(1 << 20), json!(1));
+    assert!(
+        shown.errors(&Value::Object(keyed))[0]
+            .message
+            .chars()
+            .count()
+            < 200
+    );
+}

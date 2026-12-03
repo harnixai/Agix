@@ -629,6 +629,7 @@ impl<'n> Run<'n> {
                 None => {}
             }
             if let Some(sub) = r.property_names {
+                self.spend(name.len() as u64 / SCANNED_PER_STEP)?;
                 valid &= self.apply(sub, &Value::String(name.clone()), at, depth)?;
             }
         }
