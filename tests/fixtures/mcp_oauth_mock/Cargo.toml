@@ -13,3 +13,5 @@ base64 = { workspace = true }
 sha2 = { workspace = true }
 uuid = { workspace = true }
 reqwest = { workspace = true }
+ring = { workspace = true }
+rustls-pki-types = { workspace = true }

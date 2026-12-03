@@ -40,6 +40,9 @@ hex           = { workspace = true }
 uuid          = { workspace = true }
 time          = { workspace = true }
 libc          = { workspace = true }
+ring          = { workspace = true, optional = true }
+rustls-pki-types = { workspace = true, optional = true }
+base64        = { workspace = true, optional = true }
 
 [dev-dependencies]
 session-state = { workspace = true, features = ["testing"] }
@@ -51,11 +54,10 @@ mcp-oauth-mock = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
-# `oauth.private_key_jwt` (RFC 7523 client assertions). rmcp signs them with
-# jsonwebtoken, which carries a second crypto backend (aws-lc) into the
-# binary; off, a server configured with `private_key_jwt` is refused at
-# connect time and nothing of that backend is linked.
-mcp-oauth-jwt = ["rmcp/auth-client-credentials-jwt"]
+# `oauth.private_key_jwt` (RFC 7523 client assertions), signed with ring,
+# which TLS already links. Off, a server configured with `private_key_jwt`
+# is refused at connect time.
+mcp-oauth-jwt = ["dep:ring", "dep:rustls-pki-types", "dep:base64"]
 
 [lints.clippy]
 field_reassign_with_default = "allow"

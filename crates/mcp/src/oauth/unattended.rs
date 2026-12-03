@@ -12,11 +12,11 @@ use rmcp::transport::auth::enterprise::{
     EmaExchangeStage,
 };
 use rmcp::transport::auth::{AuthorizationMetadata, ClientCredentialsConfig};
-#[cfg(feature = "mcp-oauth-jwt")]
-use rmcp::transport::JwtSigningAlgorithm;
 
 use super::store::now_secs;
 use super::{describe, McpAuth, McpTokens};
+#[cfg(feature = "mcp-oauth-jwt")]
+use crate::config::PrivateKeyJwt;
 use crate::config::{ClientAuthMethod, EnterpriseIdp, McpOAuthConfig, OAuthGrant};
 use crate::error::McpError;
 
@@ -75,16 +75,67 @@ where
         .map_err(|e| format!("cannot run the token request: {e}"))
 }
 
+/// What the authorization server advertises has to admit `private_key_jwt`
+/// with `alg`; a server that advertises nothing is taken to.
 #[cfg(feature = "mcp-oauth-jwt")]
-fn signing_alg(alg: &str) -> Result<JwtSigningAlgorithm, String> {
-    Ok(match alg {
-        "RS256" => JwtSigningAlgorithm::RS256,
-        "RS384" => JwtSigningAlgorithm::RS384,
-        "RS512" => JwtSigningAlgorithm::RS512,
-        "ES256" => JwtSigningAlgorithm::ES256,
-        "ES384" => JwtSigningAlgorithm::ES384,
-        other => return Err(format!("unsupported signing algorithm `{other}`")),
-    })
+fn admits_assertion(metadata: &AuthorizationMetadata, alg: &str) -> Result<(), String> {
+    let listed = |field: &str| {
+        metadata
+            .additional_fields
+            .get(field)
+            .and_then(|v| v.as_array())
+            .map(|values| values.iter().filter_map(|v| v.as_str()).collect::<Vec<_>>())
+    };
+    if let Some(methods) = listed("token_endpoint_auth_methods_supported") {
+        if !methods.contains(&"private_key_jwt") {
+            return Err(format!(
+                "the authorization server does not take private_key_jwt (it takes {methods:?})"
+            ));
+        }
+    }
+    if let Some(algs) = listed("token_endpoint_auth_signing_alg_values_supported") {
+        if !algs.contains(&alg) {
+            return Err(format!(
+                "the authorization server does not take {alg} assertions (it takes {algs:?})"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(feature = "mcp-oauth-jwt")]
+#[derive(serde::Deserialize)]
+struct TokenResponse {
+    access_token: String,
+    #[allow(dead_code)]
+    token_type: String,
+    #[serde(default)]
+    expires_in: Option<u64>,
+    #[serde(default)]
+    refresh_token: Option<String>,
+    #[serde(default)]
+    scope: Option<String>,
+}
+
+#[cfg(feature = "mcp-oauth-jwt")]
+fn token_error(status: reqwest::StatusCode, body: &[u8]) -> String {
+    let refused = serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .map(|v| {
+            let field = |k: &str| {
+                v.get(k)
+                    .and_then(|e| e.as_str())
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            (field("error"), field("error_description"))
+        });
+    match refused {
+        Some((error, description)) if !error.is_empty() => {
+            format!("client credentials were refused: {error}: {description}")
+        }
+        _ => format!("client credentials were refused: HTTP {status}"),
+    }
 }
 
 #[cfg(not(feature = "mcp-oauth-jwt"))]
@@ -193,14 +244,12 @@ impl McpAuth {
         let client_id = oauth.client_id.clone().unwrap_or_default();
         let config = match &oauth.private_key_jwt {
             #[cfg(feature = "mcp-oauth-jwt")]
-            Some(jwt) => ClientCredentialsConfig::PrivateKeyJwt {
-                client_id,
-                signing_key: jwt.pem().map_err(failed)?,
-                signing_algorithm: signing_alg(&jwt.alg).map_err(failed)?,
-                token_endpoint_audience: None,
-                scopes: oauth.scopes.clone(),
-                resource: Some(super::resource_of(key).to_string()),
-            },
+            Some(jwt) => {
+                return self
+                    .fetch_with_assertion(url, key, oauth, jwt, &metadata)
+                    .await
+                    .map_err(failed)
+            }
             #[cfg(not(feature = "mcp-oauth-jwt"))]
             Some(_) => return Err(jwt_unavailable()),
             None => ClientCredentialsConfig::ClientSecret {
@@ -238,6 +287,88 @@ impl McpAuth {
         .await;
         exchanged.and_then(|r| r).map_err(failed)?;
         self.remember_metadata(key, &metadata).await;
+        Ok(())
+    }
+
+    /// `client_credentials` with an RFC 7523 assertion in place of a secret:
+    /// the client is named only by the assertion's `sub`, not in the body.
+    #[cfg(feature = "mcp-oauth-jwt")]
+    async fn fetch_with_assertion(
+        &self,
+        url: &str,
+        key: &str,
+        oauth: &McpOAuthConfig,
+        jwt: &PrivateKeyJwt,
+        metadata: &AuthorizationMetadata,
+    ) -> Result<(), String> {
+        admits_assertion(metadata, &jwt.alg)?;
+        let server = url::Url::parse(url).map_err(|e| format!("`{url}`: {e}"))?;
+        let endpoint = url::Url::parse(&metadata.token_endpoint)
+            .map_err(|e| format!("the token endpoint `{}`: {e}", metadata.token_endpoint))?;
+        let local = super::http::is_loopback(&server) && super::http::is_loopback(&endpoint);
+        if endpoint.scheme() != "https" && !(endpoint.scheme() == "http" && local) {
+            return Err("the token endpoint is not HTTPS, which client credentials need".into());
+        }
+        let audience = metadata.issuer.as_deref().ok_or(
+            "the authorization server names no issuer, which a private_key_jwt assertion is \
+             addressed to",
+        )?;
+        let client_id = oauth.client_id.clone().unwrap_or_default();
+        let assertion = super::assertion::AssertionKey::from_pem(&jwt.pem()?, &jwt.alg)?.sign(
+            &client_id,
+            audience,
+            now_secs(),
+        )?;
+
+        let scope = oauth.scopes.join(" ");
+        let mut form = vec![
+            ("grant_type", "client_credentials"),
+            (
+                "client_assertion_type",
+                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ),
+            ("client_assertion", assertion.as_str()),
+        ];
+        if !scope.is_empty() {
+            form.push(("scope", scope.as_str()));
+        }
+        form.push(("resource", super::resource_of(key)));
+        let http = super::http::OAuthHttp::for_server(&server, &self.shared.user_agent())?;
+        let request = http
+            .request(reqwest::Method::POST, &endpoint)
+            .form(&form)
+            .build()
+            .map_err(|e| format!("cannot build the token request: {e}"))?;
+        let (status, body) = http
+            .send(request)
+            .await
+            .map_err(|e| format!("the token request failed: {e}"))?;
+        if !status.is_success() {
+            return Err(token_error(status, &body));
+        }
+        let token: TokenResponse = serde_json::from_slice(&body)
+            .map_err(|e| format!("cannot read the token response: {e}"))?;
+
+        let tokens = McpTokens {
+            access_token: token.access_token,
+            refresh_token: token.refresh_token,
+            expires_at: token.expires_in.map(|secs| now_secs() + secs),
+            scopes: token
+                .scope
+                .map(|s| s.split_whitespace().map(str::to_string).collect())
+                .unwrap_or_default(),
+            client_id,
+        };
+        let issuer = metadata.issuer.clone();
+        let metadata = serde_json::to_value(metadata).ok();
+        self.shared
+            .update(key, |r| {
+                r.tokens = Some(tokens);
+                r.issuer = issuer;
+                r.authorization_server = metadata;
+            })
+            .await
+            .map_err(|e| format!("cannot store the token: {e}"))?;
         Ok(())
     }
 
@@ -440,15 +571,6 @@ mod tests {
             EnterpriseIdentity::RefreshToken("rt-secret".into())
         );
         assert!(!shown.contains("secret"), "{shown}");
-    }
-
-    #[cfg(feature = "mcp-oauth-jwt")]
-    #[test]
-    fn every_configurable_algorithm_maps_to_a_signer() {
-        for alg in crate::config::SIGNING_ALGS {
-            assert!(signing_alg(alg).is_ok(), "{alg}");
-        }
-        assert!(signing_alg("HS256").is_err());
     }
 
     #[cfg(not(feature = "mcp-oauth-jwt"))]

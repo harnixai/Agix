@@ -31,7 +31,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 | `memory` | 文件式长期记忆；`agents` 隐含它 |
 | `schedule` `watch` `admin-rpc` `history-archive` | 调度器与 cron 工具、文件监听、配置与运维 RPC（`config.*` `project.*` `import.*` `scene.*` `daemon.doctor`）、会话导出导入与搜索 |
 | `log-filter` | `agix::process::log_filter`（`RUST_LOG` 过滤，带 `tracing-subscriber`）；`agix` 与 `agixd` 总是打开它，直接用 `assembly` 的才需要自己选 |
-| `mcp-oauth-jwt` | MCP 的 `oauth.private_key_jwt`（RFC 7523）。rmcp 用 jsonwebtoken 签断言，带进第二套加密库 aws-lc，约 1.7 MB；关掉后依赖图里没有 `aws-lc-rs`，配了 `private_key_jwt` 的 server 连接时报错并点名这个 feature，能力位 `mcp_oauth_jwt` 不报 |
+| `mcp-oauth-jwt` | MCP 的 `oauth.private_key_jwt`（RFC 7523）。断言用 TLS 已带的 ring 签，不另带加密库，只增几十 KB；关掉后配了 `private_key_jwt` 的 server 连接时报错并点名这个 feature，能力位 `mcp_oauth_jwt` 不报 |
 | `--no-default-features` | minimal：只有内核（模型、turn loop、场景、会话、宿主工具、`AskUserQuestion`），没有任何可选单元，也没有 Bash、Read 等编码工具；单元与档位见 `build_profiles.md` |
 | `otel` | 另开：把遥测发给 OTLP 收集器 |
 | `rpc-schema` | 不在 `agix` 上：它是 `assembly` 的测试用 feature（生成 `docs/schemas/rpc.schema.json`），发布的 agixd 与嵌入方都不带 |
@@ -861,6 +861,7 @@ engine.shutdown().await;
   - **规则语言单独成 crate。** 规则的解析与匹配、shell 命令切分、URL 与路径规则、写路径守卫 `PathRules` 从 `agix-permissions` 移到新 crate `agix-rules`；`agix-permissions` 原样再导出这些模块（`permissions::shell`、`permissions::ruleset` 等路径照旧可用），`RuleHit::restricted_by` / `refusal` 改为公有。`hooks`、`mcp`、`tools` 改依赖 `agix-rules`。
   - **feature 不再隐含 `permissions`。** `hooks`、`mcp`、`agents`、`coding-tools`、`plugin-packages` 都能在不编 `permissions` 时编译；这样的构建按没有规则的 default 模式判权限，写路径判断用 `PathRules`（以前没有引擎时 rewind、插件命令写文件、宿主起的子 Agent 写文件一律拒绝）。依赖它们隐含打开 `permissions` 的嵌入方，`default-features = false` 时要显式加上 `permissions`。
   - **全放行。** `base::interface::permission::PermitAll::everything(host)`；`EmbedConfig.permit_everything: bool`（缺省 `false`，`agixd --permit-everything`），只在没编 `permissions` 的构建里能打开；能力位 `permit_everything`。
+  - **`private_key_jwt` 用 ring 签。** `mcp-oauth-jwt` 不再打开 rmcp 的 `auth-client-credentials-jwt`，断言由 `mcp` 自己用 ring 签、自己发令牌请求，依赖图里不再有 jsonwebtoken 与 aws-lc。配置与算法不变；EC 私钥要是含公钥部分的 PKCS#8（OpenSSL 生成的都是）。
 - **0.5.0**（相对 0.4.x；协议版本 5；详见 `upgrading-0.5.md`；设计见 `build_profiles.md`）
   - **可选单元。** `telemetry`、`hooks`、`memory`、`permissions`、`coding-tools`、`schedule`、`watch`、`admin-rpc`、`history-archive` 是 `agix` 的 feature，缺省全开；`default-features = false` 只剩内核。`log-filter` feature 带 `tracing-subscriber`，`agix::process::log_filter` 随它。`agix` 的 `recordings` 再导出与 `telemetry` 依赖随 `telemetry` 可选；`agix::settings::HookEvent` 现在是 `base::interface::hooks::HookEvent`。
   - **遥测。** 事件、载荷、`event_kinds!`、`inventory` 搬到 `base::telemetry`，并有契约 `TelemetrySink` 与空实现 `NoTelemetry`（缺省）；`telemetry` crate 再导出事件，脱敏成了对 base 类型的扩展 trait `Redact`，`TelemetryHandle` 实现 `TelemetrySink`。`Builder::telemetry(Arc<dyn TelemetrySink>)` 取代 `Builder::telemetry_handle`；`Agent::telemetry()` 返回 `&Arc<dyn TelemetrySink>`；`TelemetryModel` 挪到 `runtime`；`Agent::perf()` 与 perf 计时删掉。

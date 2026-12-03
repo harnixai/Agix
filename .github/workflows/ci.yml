@@ -184,14 +184,15 @@ jobs:
           cargo check -p agixd --no-default-features --features coding
           cargo check -p agixd --no-default-features --features coding,scripts
 
-      # MCP without `private_key_jwt`: it compiles, and the second crypto
-      # backend (aws-lc) that rmcp's JWT signing brings is not in the graph.
+      # MCP without `private_key_jwt` compiles; with it (the default build),
+      # assertions are signed with ring and no second crypto library
+      # (aws-lc) is in the graph.
       - name: mcp without jwt
         run: |
           cargo check -p agixd --no-default-features --features mcp,agents,skills,web,structured-output,ptc,ws
           cargo test -p agix-mcp --lib
-          if cargo tree -p agixd --no-default-features --features mcp,agents,skills,web,structured-output,ptc,ws -e normal | grep -q 'aws-lc-rs v'; then
-            echo "daemon without mcp-oauth-jwt still links aws-lc-rs"
+          if cargo tree -p agixd -e normal | grep -q 'aws-lc-rs v'; then
+            echo "the default daemon links aws-lc-rs"
             exit 1
           fi
 

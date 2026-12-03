@@ -207,7 +207,7 @@ fork 型 skill 要 agents 提供的 delegator。委派出去的子会话用父�
 | 档 | 装配的内容 |
 |---|---|
 | 最小(`--no-default-features`) | 只有内核:模型、turn loop、场景、会话、宿主工具、`AskUserQuestion`;没有遥测、hooks、记忆、权限、编码工具(Bash、Read 等),也没有 schedule、watch、admin-rpc、history-archive |
-| `coding` | + mcp(含 `mcp-oauth-jwt`:`oauth.private_key_jwt`,带进 aws-lc;可单独关掉,见 `agix-sdk.md` §1)、agents、skills、web 工具、structured-output、ptc(`RunCode`)、`coding-tools` |
+| `coding` | + mcp(含 `mcp-oauth-jwt`:`oauth.private_key_jwt`,用 ring 签;可单独关掉,见 `agix-sdk.md` §1)、agents、skills、web 工具、structured-output、ptc(`RunCode`)、`coding-tools` |
 | `full` | + WebSocket 监听 |
 
 缺省 `full` + 全部可选单元 + `scripts` + `plugin-packages` + `sandbox`。`daemon.ping` / `daemon.status` 的 `modules`

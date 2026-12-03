@@ -649,32 +649,25 @@ fn the_full_tier_links_neither_the_package_layer_nor_the_script_carrier() {
     );
 }
 
-/// rmcp's `auth-client-credentials-jwt` brings jsonwebtoken on its aws-lc
-/// backend into the binary next to the ring the rest of it uses. The only way
-/// to it is `mcp`'s `mcp-oauth-jwt`, so a build without that feature has no
-/// `aws-lc-rs` in its graph.
+/// `private_key_jwt` assertions are signed in `mcp` with ring, which TLS
+/// already links. rmcp's own signing (`auth-client-credentials-jwt`) carries
+/// jsonwebtoken on a second crypto library, aws-lc, so no crate turns it on,
+/// and `mcp-oauth-jwt` stays in the builds that had it.
 #[test]
-fn the_aws_lc_backend_is_reachable_only_through_the_mcp_oauth_jwt_feature() {
+fn private_key_jwt_is_signed_without_rmcps_jwt_feature() {
     const RMCP_FEATURE: &str = "auth-client-credentials-jwt";
-    let mcp = ws().package("mcp");
-    let rmcp = mcp
-        .normal_deps()
-        .find(|d| d.name == "rmcp")
-        .expect("mcp depends on rmcp");
-    assert!(
-        !rmcp.features.iter().any(|f| f == RMCP_FEATURE),
-        "`mcp` enables rmcp's `{RMCP_FEATURE}` unconditionally; it belongs behind `mcp-oauth-jwt`"
-    );
-    let gate = mcp.features.get("mcp-oauth-jwt").expect("mcp-oauth-jwt");
-    assert_eq!(gate, &[format!("rmcp/{RMCP_FEATURE}")]);
     for p in ws().packages() {
-        if p.name == "mcp" {
-            continue;
-        }
         for d in p.deps.iter().filter(|d| d.name == "rmcp") {
             assert!(
                 !d.features.iter().any(|f| f == RMCP_FEATURE),
-                "`{}` enables rmcp's `{RMCP_FEATURE}` itself",
+                "`{}` enables rmcp's `{RMCP_FEATURE}`",
+                p.name
+            );
+        }
+        for (feature, enables) in &p.features {
+            assert!(
+                !enables.iter().any(|e| e == &format!("rmcp/{RMCP_FEATURE}")),
+                "`{}`'s feature `{feature}` enables rmcp's `{RMCP_FEATURE}`",
                 p.name
             );
         }

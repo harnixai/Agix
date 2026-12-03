@@ -1089,7 +1089,7 @@ async fn ping_advertises_private_key_jwt_when_it_is_compiled_in() {
 #[tokio::test]
 async fn client_credentials_can_authenticate_with_a_signed_assertion() {
     let (mcp, auth) = McpServer::start().await;
-    auth.preregister("svc-jwt", Some("a secret the daemon does not have"));
+    auth.preregister_signing_key("svc-jwt", TEST_SIGNING_KEY);
     let key = env_var("CC_KEY", TEST_SIGNING_KEY);
     let d = Daemon::start(serde_json::json!({"docs": {
         "type": "streamable_http", "url": mcp.url,
@@ -1104,6 +1104,42 @@ async fn client_credentials_can_authenticate_with_a_signed_assertion() {
         d.record(&mcp.url).await.tokens.unwrap().client_id,
         "svc-jwt"
     );
+    assert!(use_tool(&d, &mut conn, "mcp__docs__echo")
+        .await
+        .contains("echo: ok"));
+}
+
+/// Another P-256 key, not the one the authorization server holds for the client.
+#[cfg(feature = "mcp-oauth-jwt")]
+const OTHER_SIGNING_KEY: &str = "-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgAFEHFtJ0/17aZ4tp
+jt9f4YVj7hIFR+yvtH/k+tntslmhRANCAATp3Jg8tcbqygx6Zydq9YaZPCHQ8/+B
+nHuw+N13RbEdaq5QRMwmdHTkhmZysZukLBxbLff+wNDpltvSl5r0OWvQ
+-----END PRIVATE KEY-----
+";
+
+#[cfg(feature = "mcp-oauth-jwt")]
+#[tokio::test]
+async fn an_assertion_signed_with_the_wrong_key_is_refused() {
+    let (mcp, auth) = McpServer::start().await;
+    auth.preregister_signing_key("svc-jwt", TEST_SIGNING_KEY);
+    let key = env_var("CC_WRONG_KEY", OTHER_SIGNING_KEY);
+    let d = Daemon::start(serde_json::json!({"docs": {
+        "type": "streamable_http", "url": mcp.url,
+        "oauth": {"grant": "client_credentials", "client_id": "svc-jwt",
+                  "private_key_jwt": {"key_env": key, "alg": "ES256"}},
+    }}))
+    .await;
+    let mut conn = d.connect().await;
+    let status = conn.wait_state("docs", "failed").await;
+    assert_eq!(status["auth"]["state"], "failed", "{status}");
+    assert!(
+        status["auth"]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("invalid_client")),
+        "{status}"
+    );
+    assert_eq!(status["tool_count"], 0);
 }
 
 #[tokio::test]

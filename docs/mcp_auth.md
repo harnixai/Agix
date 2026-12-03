@@ -184,9 +184,12 @@ daemon 以自己的身份取令牌(OAuth 2.0 client credentials,MCP 的 SEP-1046
 (RFC 7523)每次请求现签一个 5 分钟有效的断言(`iss` = `sub` = `client_id`,`aud` = 授权服务器
 issuer);令牌端点必须是 HTTPS,只有 server 与授权服务器都在回环上时才允许 HTTP。
 
-`private_key_jwt` 要编入 feature `mcp-oauth-jwt`(agixd 与 `agix` 门面的缺省构建都带):rmcp 用
-jsonwebtoken 签断言,它带进第二套加密库 aws-lc(rmcp 把后端写死,换不了),约 1.7 MB。嵌入方不用
-`private_key_jwt` 时可以关掉(见 `docs/agix-sdk.md` §1),那个构建里配了 `private_key_jwt` 的
+`private_key_jwt` 要编入 feature `mcp-oauth-jwt`(agixd 与 `agix` 门面的缺省构建都带)。断言由
+`mcp` 用 ring 签(TLS 已经链接了它,不另带加密库):RS256/384/512 用 RSA 私钥(PKCS#8 或 PKCS#1
+PEM),ES256/384 用对应曲线的 PKCS#8 EC 私钥(要含公钥部分,OpenSSL 生成的都含);SEC1 格式
+(`EC PRIVATE KEY`)不收,`openssl pkcs8 -topk8 -nocrypt` 转一下。授权服务器在元数据里列了
+`token_endpoint_auth_methods_supported` / `token_endpoint_auth_signing_alg_values_supported` 时,
+要列着 `private_key_jwt` 和所配的算法。嵌入方不用 `private_key_jwt` 时可以关掉(见 `docs/agix-sdk.md` §1),那个构建里配了 `private_key_jwt` 的
 server 在没有未过期的已存令牌时于连接时失败,错误点名 `mcp-oauth-jwt`,改用 `client_secret_env` 即可;带该 feature 的构建存下的令牌,在过期之前照常使用(不会退回成无认证连接);`daemon.ping` 的
 能力位 `mcp_oauth_jwt` 只在编入时才报。配置解析不受影响:同一份设置在两种构建里都读得进来。
 

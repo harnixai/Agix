@@ -8,7 +8,7 @@ file  crates/core/src/interface/catalog.rs                       -              
 file  crates/core/src/paths/sensitive.rs                         -                                      893
 file  crates/mcp/src/connect.rs                                  -                                      1323
 file  crates/mcp/src/manager.rs                                  -                                      1247
-file  crates/mcp/src/oauth/mod.rs                                -                                      1150
+file  crates/mcp/src/oauth/mod.rs                                -                                      1152
 file  crates/platform/src/sandbox/linux.rs                       -                                      815
 file  crates/skills/src/manager.rs                                  -                                      825
 file  crates/session/src/transcript.rs                           -                                      931

@@ -187,6 +187,9 @@ fn now() -> u64 {
 pub struct Client {
     pub secret: Option<String>,
     pub redirect_uris: Vec<String>,
+    /// The ES256 public key its `private_key_jwt` assertions verify under;
+    /// without one, assertions naming this client are refused.
+    pub assertion_key: Option<Vec<u8>>,
 }
 
 struct Code {
@@ -338,6 +341,19 @@ fn error(status: u16, code: &str) -> Response {
 pub const JWT_BEARER: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
 pub const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
 
+/// Whether `jwt` is ES256-signed under `public_key`.
+fn es256_verifies(jwt: &str, public_key: &[u8]) -> bool {
+    let Some((input, signature)) = jwt.rsplit_once('.') else {
+        return false;
+    };
+    let Ok(signature) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature) else {
+        return false;
+    };
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ECDSA_P256_SHA256_FIXED, public_key)
+        .verify(input.as_bytes(), &signature)
+        .is_ok()
+}
+
 /// The claims of a compact JWT, unverified.
 fn jwt_claims(jwt: Option<&String>) -> Option<serde_json::Value> {
     let payload = jwt?.split('.').nth(1)?;
@@ -405,6 +421,30 @@ impl AuthServer {
             Client {
                 secret: secret.map(str::to_string),
                 redirect_uris: Vec::new(),
+                assertion_key: None,
+            },
+        );
+    }
+
+    /// Register `id` as a `private_key_jwt` client whose assertions are
+    /// signed with the P-256 key in `private_key_pem` (PKCS#8).
+    pub fn preregister_signing_key(&self, id: &str, private_key_pem: &str) {
+        use ring::signature::KeyPair;
+        use rustls_pki_types::pem::PemObject;
+        let der = rustls_pki_types::PrivatePkcs8KeyDer::from_pem_slice(private_key_pem.as_bytes())
+            .expect("a PKCS#8 PEM");
+        let pair = ring::signature::EcdsaKeyPair::from_pkcs8(
+            &ring::signature::ECDSA_P256_SHA256_FIXED_SIGNING,
+            der.secret_pkcs8_der(),
+            &ring::rand::SystemRandom::new(),
+        )
+        .expect("a P-256 key");
+        self.state.lock().unwrap().clients.insert(
+            id.into(),
+            Client {
+                secret: None,
+                redirect_uris: Vec::new(),
+                assertion_key: Some(pair.public_key().as_ref().to_vec()),
             },
         );
     }
@@ -452,6 +492,7 @@ impl AuthServer {
                     Client {
                         secret: None,
                         redirect_uris: redirect_uris.clone(),
+                        assertion_key: None,
                     },
                 );
                 Response::json(
@@ -522,11 +563,15 @@ impl AuthServer {
                 let assertion = form.get("client_assertion_type").map(String::as_str)
                     == Some("urn:ietf:params:oauth:client-assertion-type:jwt-bearer");
                 let client_id = if assertion {
-                    jwt_claims(form.get("client_assertion")).and_then(|c| {
+                    let jwt = form.get("client_assertion");
+                    jwt_claims(jwt).and_then(|c| {
                         let sub = c["sub"].as_str()?.to_string();
+                        let key = s.clients.get(&sub)?.assertion_key.as_deref()?;
                         (c["iss"] == sub.as_str()
                             && c["aud"] == s.issuer.as_str()
-                            && s.clients.contains_key(&sub))
+                            && c["exp"].as_u64().is_some_and(|exp| exp > now())
+                            && !form.contains_key("client_id")
+                            && es256_verifies(jwt?, key))
                         .then_some(sub)
                     })
                 } else {

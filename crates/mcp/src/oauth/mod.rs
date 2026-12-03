@@ -16,6 +16,8 @@
 //! Records live in an [`McpCredentialStore`] keyed by the server's identity
 //! ([`record_key`]). Design and usage: `docs/mcp_auth.md`.
 
+#[cfg(feature = "mcp-oauth-jwt")]
+mod assertion;
 mod callback;
 pub mod http;
 mod start;
