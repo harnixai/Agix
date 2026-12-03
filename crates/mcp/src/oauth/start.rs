@@ -77,6 +77,26 @@ impl McpAuth {
         redirect: Redirect,
         scopes: Option<Vec<String>>,
     ) -> Result<FlowStart, AuthFlowError> {
+        self.start_boxed(server, cfg, redirect, scopes).await
+    }
+
+    fn start_boxed<'a>(
+        &'a self,
+        server: &'a str,
+        cfg: &'a McpServerConfig,
+        redirect: Redirect,
+        scopes: Option<Vec<String>>,
+    ) -> spawn::Boxed<'a, Result<FlowStart, AuthFlowError>> {
+        Box::pin(self.start_inner(server, cfg, redirect, scopes))
+    }
+
+    async fn start_inner(
+        &self,
+        server: &str,
+        cfg: &McpServerConfig,
+        redirect: Redirect,
+        scopes: Option<Vec<String>>,
+    ) -> Result<FlowStart, AuthFlowError> {
         let (url, key, oauth) = self.oauth_target(server, cfg)?;
         let failed = |e: String| AuthFlowError::Failed(e);
         if oauth.grant.is_unattended() {

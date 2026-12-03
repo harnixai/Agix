@@ -149,12 +149,18 @@ impl Agent {
     /// Start the agent event loop. Runs until cancelled (caller calls `.cancel()` on the token)
     /// or the input channel closes. Does NOT consume self — the agent can be reused after stop.
     pub async fn run(&mut self, cancel: CancellationToken) {
-        let run_started = std::time::Instant::now();
-        self.session_end.stopping = cancel.clone();
-        self.session_start().await;
-        let (mut fwd_rx, own_input) = self.spawn_input_demux(&cancel);
-        let exit_reason = self.run_loop(&cancel, &mut fwd_rx, &own_input).await;
-        self.session_end(run_started, exit_reason).await;
+        self.run_here(cancel).await
+    }
+
+    fn run_here(&mut self, cancel: CancellationToken) -> spawn::Boxed<'_, ()> {
+        Box::pin(async move {
+            let run_started = std::time::Instant::now();
+            self.session_end.stopping = cancel.clone();
+            self.session_start().await;
+            let (mut fwd_rx, own_input) = self.spawn_input_demux(&cancel);
+            let exit_reason = self.run_loop(&cancel, &mut fwd_rx, &own_input).await;
+            self.session_end(run_started, exit_reason).await;
+        })
     }
 
     async fn session_start(&mut self) {
@@ -497,8 +503,14 @@ impl Agent {
         } else {
             None
         };
-        let _ = self.record_goal_changes().await;
+        self.record_goal_changes_here().await;
         round
+    }
+
+    fn record_goal_changes_here(&mut self) -> spawn::Boxed<'_, ()> {
+        Box::pin(async move {
+            let _ = self.record_goal_changes().await;
+        })
     }
 
     /// Whether `input` may run: anything but a goal round does, and a goal
@@ -525,7 +537,14 @@ impl Agent {
         &mut self,
         cancel: &CancellationToken,
     ) -> Option<crate::turn::CompactSummary> {
-        self.compact_with(&Default::default(), cancel).await.ok()
+        self.compact_here(cancel).await
+    }
+
+    fn compact_here<'a>(
+        &'a mut self,
+        cancel: &'a CancellationToken,
+    ) -> spawn::Boxed<'a, Option<crate::turn::CompactSummary>> {
+        Box::pin(async move { self.compact_with(&Default::default(), cancel).await.ok() })
     }
 
     /// [`Self::compact_now`] with the host's summary instructions and cut
@@ -576,15 +595,8 @@ impl Agent {
         turn_id: String,
         cancel: CancellationToken,
     ) -> Result<crate::turn::TurnOutcome, crate::turn::TurnError> {
-        self.process_turn(
-            InputMessage::User {
-                content,
-                attachments: vec![],
-                turn_id,
-            },
-            cancel,
-        )
-        .await
+        self.run_turn_charged_to(content, turn_id, cancel, None)
+            .await
     }
 
     /// [`Self::run_turn`] as a delegate of the turn `spend` belongs to: its
@@ -597,18 +609,30 @@ impl Agent {
         cancel: CancellationToken,
         spend: Option<Arc<base::interface::budget_policy::SpendNode>>,
     ) -> Result<crate::turn::TurnOutcome, crate::turn::TurnError> {
-        self.charged_to = spend;
-        let outcome = self
-            .process_turn(
-                InputMessage::User {
-                    content,
-                    attachments: vec![],
-                    turn_id,
-                },
-                cancel,
-            )
-            .await;
-        self.charged_to = None;
-        outcome
+        self.user_turn_here(content, turn_id, cancel, spend).await
+    }
+
+    fn user_turn_here(
+        &mut self,
+        content: String,
+        turn_id: String,
+        cancel: CancellationToken,
+        spend: Option<Arc<base::interface::budget_policy::SpendNode>>,
+    ) -> spawn::Boxed<'_, Result<crate::turn::TurnOutcome, crate::turn::TurnError>> {
+        Box::pin(async move {
+            self.charged_to = spend;
+            let outcome = self
+                .process_turn(
+                    InputMessage::User {
+                        content,
+                        attachments: vec![],
+                        turn_id,
+                    },
+                    cancel,
+                )
+                .await;
+            self.charged_to = None;
+            outcome
+        })
     }
 }

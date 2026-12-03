@@ -86,13 +86,13 @@ aarch64-apple-darwin，0.5.1 实测）：
 
 | 组合（`cargo build --release -p agixd --bin agixd …`） | 体积 |
 |---|---|
-| 缺省 | 15.3 MB |
-| 缺省去掉 `permissions`（`--no-default-features --features full,scripts,plugin-packages,sandbox,coding-tools,schedule,watch,admin-rpc,history-archive,telemetry,hooks,memory`） | 15.2 MB |
-| `--no-default-features --features coding,scripts`（没有 ws、包、沙箱与各单元） | 13.3 MB |
-| `--no-default-features --features full`（`coding` + ws） | 13.2 MB |
-| `--no-default-features --features coding-tools,permissions` | 8.2 MB |
-| `--no-default-features --features coding-tools` | 8.1 MB |
-| `--no-default-features`（内核） | 7.6 MB |
+| 缺省 | 15.0 MB |
+| 缺省去掉 `permissions`（`--no-default-features --features full,scripts,plugin-packages,sandbox,coding-tools,schedule,watch,admin-rpc,history-archive,telemetry,hooks,memory`） | 14.9 MB |
+| `--no-default-features --features coding,scripts`（没有 ws、包、沙箱与各单元） | 13.0 MB |
+| `--no-default-features --features full`（`coding` + ws） | 12.9 MB |
+| `--no-default-features --features coding-tools,permissions` | 8.1 MB |
+| `--no-default-features --features coding-tools` | 8.0 MB |
+| `--no-default-features`（内核） | 7.5 MB |
 
 大头在内核本身（模型客户端、HTTP 与 TLS、turn loop、会话与历史）。`coding` 档里的 MCP、子 Agent、
 skills、网页工具与 `RunCode`（QuickJS）合计约 5 MB；四个 C 层单元、包层、沙箱与 ws 合计约 2 MB，其中

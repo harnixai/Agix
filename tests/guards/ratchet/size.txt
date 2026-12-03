@@ -7,7 +7,7 @@ file  crates/compaction/src/compact.rs                           -              
 file  crates/core/src/interface/catalog.rs                       -                                      853
 file  crates/core/src/paths/sensitive.rs                         -                                      893
 file  crates/mcp/src/connect.rs                                  -                                      1323
-file  crates/mcp/src/manager.rs                                  -                                      1247
+file  crates/mcp/src/manager.rs                                  -                                      1250
 file  crates/mcp/src/oauth/mod.rs                                -                                      1152
 file  crates/platform/src/sandbox/linux.rs                       -                                      815
 file  crates/skills/src/manager.rs                                  -                                      825
@@ -35,9 +35,9 @@ fn    crates/hooks/src/catalog.rs                                spec           
 fn    crates/hooks/src/runner/executor.rs                        HookRunner::exec_command               93
 fn    crates/hooks/src/runner/executor.rs                        project_supplied                       90
 fn    crates/mcp/src/config.rs                                   McpServerConfig::confined_to_own_env   90
-fn    crates/mcp/src/manager.rs                                  McpManager::connect_all_within         103
+fn    crates/mcp/src/manager.rs                                  McpManager::connect_inner              103
 fn    crates/mcp/src/oauth/mod.rs                                McpAuth::transport_manager             90
-fn    crates/mcp/src/oauth/start.rs                              McpAuth::start                         91
+fn    crates/mcp/src/oauth/start.rs                              McpAuth::start_inner                   91
 fn    crates/mcp/src/oauth/unattended.rs                         McpAuth::exchange_enterprise_identity  95
 fn    crates/model/src/adapter.rs                                AnthropicModel::stream                 90
 fn    crates/model/src/openai/request.rs                         push_translated                        89

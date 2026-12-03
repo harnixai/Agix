@@ -10,13 +10,16 @@ use std::pin::Pin;
 use tokio::runtime::Handle;
 use tokio::task::{AbortHandle, JoinHandle, JoinSet};
 
-type Boxed<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
+/// A future boxed where it is built. An async body is compiled again into
+/// every crate that polls it; an entry point other crates await returns one
+/// of these from its own crate, so the code behind it is compiled only once.
+pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 type Work<T> = Box<dyn FnOnce() -> T + Send + 'static>;
 
 /// `tokio::spawn`.
 #[track_caller]
 pub fn task<T: Send + 'static>(future: impl Future<Output = T> + Send + 'static) -> JoinHandle<T> {
-    tokio::spawn(Box::pin(future) as Boxed<T>)
+    tokio::spawn(Box::pin(future) as Boxed<'static, T>)
 }
 
 /// `handle.spawn`.
@@ -25,7 +28,7 @@ pub fn task_on<T: Send + 'static>(
     handle: &Handle,
     future: impl Future<Output = T> + Send + 'static,
 ) -> JoinHandle<T> {
-    handle.spawn(Box::pin(future) as Boxed<T>)
+    handle.spawn(Box::pin(future) as Boxed<'static, T>)
 }
 
 /// `set.spawn`.
@@ -34,7 +37,7 @@ pub fn task_in<T: Send + 'static>(
     set: &mut JoinSet<T>,
     future: impl Future<Output = T> + Send + 'static,
 ) -> AbortHandle {
-    set.spawn(Box::pin(future) as Boxed<T>)
+    set.spawn(Box::pin(future) as Boxed<'static, T>)
 }
 
 /// `tokio::task::spawn_blocking`.

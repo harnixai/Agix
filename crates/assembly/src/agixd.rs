@@ -47,6 +47,14 @@ impl Listeners {
 /// fails here, before the instance is announced, so a client that finds the
 /// `instances.d` entry can connect at once.
 pub async fn serve(embedded: &Embedded, listeners: Listeners) -> anyhow::Result<()> {
+    serve_boxed(embedded, listeners).await
+}
+
+fn serve_boxed(embedded: &Embedded, listeners: Listeners) -> spawn::Boxed<'_, anyhow::Result<()>> {
+    Box::pin(serve_inner(embedded, listeners))
+}
+
+async fn serve_inner(embedded: &Embedded, listeners: Listeners) -> anyhow::Result<()> {
     let server = embedded.server();
     if (listeners.tcp.is_some() || listeners.ws.is_some()) && listeners.token.is_none() {
         anyhow::bail!("--listen and --listen-ws require --token or env AGIX_DAEMON_TOKEN");

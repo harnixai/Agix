@@ -491,7 +491,7 @@ provider。`config.getProvider` 返回各周期的已用量与上限。
 
 | profile | 命令 | panic 时 |
 |---|---|---|
-| `release`(默认) | `cargo build --release -p agixd --bin agixd` | 中止进程;约 15 MB(只有内核时 7.6 MB,见 build_profiles.md §4) |
+| `release`(默认) | `cargo build --release -p agixd --bin agixd` | 中止进程;约 15 MB(只有内核时 7.5 MB,见 build_profiles.md §4) |
 | `release-fast` | `cargo build --profile release-fast -p agixd --bin agixd` | 展开;任务里的 panic 只结束那个任务;体积翻倍,略快 |
 
 agent 跑的命令各有自己的进程组,daemon 崩了它们还活着,所以 daemon 收两次尾:panic hook

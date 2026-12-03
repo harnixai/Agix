@@ -622,7 +622,7 @@ the call's `prompt` instead.
 
 | profile | command | on panic |
 |---|---|---|
-| `release` (the default) | `cargo build --release -p agixd --bin agixd` | aborts the process; about 15 MB (7.6 MB for the kernel alone, see docs/build_profiles.md §4) |
+| `release` (the default) | `cargo build --release -p agixd --bin agixd` | aborts the process; about 15 MB (7.5 MB for the kernel alone, see docs/build_profiles.md §4) |
 | `release-fast` | `cargo build --profile release-fast -p agixd --bin agixd` | unwinds; a panic inside a task ends that task; twice the size, a little faster |
 
 Commands the agent runs live in their own process groups and outlive a crashed

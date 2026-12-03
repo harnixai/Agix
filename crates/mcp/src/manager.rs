@@ -174,6 +174,24 @@ impl McpManager {
     /// their results come out of the returned [`LateConnects`], one by one,
     /// for [`Self::absorb`]. `None` waits for all of them.
     pub async fn connect_all_within(
+        servers: HashMap<String, McpServerConfig>,
+        launch: crate::project::McpLaunch,
+        auth: Option<Arc<crate::oauth::McpAuth>>,
+        wait: Option<Duration>,
+    ) -> (Self, Option<LateConnects>) {
+        Self::connect_boxed(servers, launch, auth, wait).await
+    }
+
+    fn connect_boxed(
+        servers: HashMap<String, McpServerConfig>,
+        launch: crate::project::McpLaunch,
+        auth: Option<Arc<crate::oauth::McpAuth>>,
+        wait: Option<Duration>,
+    ) -> spawn::Boxed<'static, (Self, Option<LateConnects>)> {
+        Box::pin(Self::connect_inner(servers, launch, auth, wait))
+    }
+
+    async fn connect_inner(
         mut servers: HashMap<String, McpServerConfig>,
         launch: crate::project::McpLaunch,
         auth: Option<Arc<crate::oauth::McpAuth>>,

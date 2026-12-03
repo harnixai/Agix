@@ -332,6 +332,14 @@ impl Embedded {
     /// and scheduler running. No connection is served until one is handed
     /// over.
     pub async fn start(config: EmbedConfig) -> Result<Embedded, EmbedError> {
+        Self::start_boxed(config).await
+    }
+
+    fn start_boxed(config: EmbedConfig) -> spawn::Boxed<'static, Result<Embedded, EmbedError>> {
+        Box::pin(Self::start_inner(config))
+    }
+
+    async fn start_inner(config: EmbedConfig) -> Result<Embedded, EmbedError> {
         let startup = crate::units::telemetry::StartupClock::start();
         if config.host_exec {
             crate::units::permissions::serves_host_exec()
@@ -462,6 +470,14 @@ impl Embedded {
     /// and the entry a named instance wrote.
     /// Calling it again, or while it runs, waits for the first call.
     pub async fn shutdown(&self) {
+        self.shutdown_boxed().await
+    }
+
+    fn shutdown_boxed(&self) -> spawn::Boxed<'_, ()> {
+        Box::pin(self.shutdown_inner())
+    }
+
+    async fn shutdown_inner(&self) {
         self.stopped
             .get_or_init(|| async {
                 self.server.shutdown_token().cancel();

@@ -429,18 +429,13 @@ async fn execute_tool_inner(
     }
 }
 
-// Boxed where it is built: an async body is compiled again into every crate
-// that polls it, and the turn loop is polled from `agents` and `assembly` too.
+// Boxed here (`spawn::Boxed`): the turn loop is polled from `agents` and `assembly` too.
 fn run_admitted<'a>(
     ctx: &'a ToolExecCtx,
     name: &'a str,
     input: serde_json::Value,
     admitted: Admitted,
-) -> std::pin::Pin<
-    Box<
-        dyn std::future::Future<Output = base::interface::tool_middleware::ToolOutcome> + Send + 'a,
-    >,
-> {
+) -> spawn::Boxed<'a, base::interface::tool_middleware::ToolOutcome> {
     Box::pin(async move {
         let Admitted {
             tool,
