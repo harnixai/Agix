@@ -55,7 +55,7 @@ const HOME_READERS: &[(&str, &str)] = &[
          a fact about the machine, not a place to store things.",
     ),
     (
-        "crates/permissions/src/dangerous.rs",
+        "crates/rules/src/dangerous.rs",
         "judges whether a grant reaches the user's home or above — a fact \
          about the machine the rule will run on, not a place to store things.",
     ),
@@ -118,7 +118,7 @@ const HOME_READERS: &[(&str, &str)] = &[
          `~/work/**`. A fact about the machine, never a place Agix writes.",
     ),
     (
-        "crates/permissions/src/path_rule.rs",
+        "crates/rules/src/path_rule.rs",
         "expands `~` in permission rules and in the paths tools are asked to \
          touch — the home a shell expands `~` to when the command runs. A fact \
          about the machine, never a place Agix writes.",

@@ -14,6 +14,7 @@ members = [
     "crates/ptc",
     "crates/telemetry",
     "crates/history",
+    "crates/rules",
     "crates/permissions",
     "crates/mcp",
     "crates/tools",
@@ -127,6 +128,7 @@ script-host = { package = "agix-script-host", path = "crates/script-host" }
 ptc = { package = "agix-ptc", path = "crates/ptc" }
 telemetry = { package = "agix-telemetry", path = "crates/telemetry" }
 history  = { package = "agix-history", path = "crates/history" }
+rules = { package = "agix-rules", path = "crates/rules" }
 permissions = { package = "agix-permissions", path = "crates/permissions" }
 mcp      = { package = "agix-mcp", path = "crates/mcp" }
 tools    = { package = "agix-tools", path = "crates/tools", default-features = false }

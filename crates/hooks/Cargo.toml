@@ -14,7 +14,7 @@ name = "hooks"
 
 [dependencies]
 base          = { workspace = true }
-permissions   = { workspace = true }
+rules         = { workspace = true }
 tokio         = { workspace = true }
 tokio-util    = { workspace = true }
 serde         = { workspace = true }

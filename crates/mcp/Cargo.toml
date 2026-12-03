@@ -14,7 +14,7 @@ name = "mcp"
 
 [dependencies]
 base          = { workspace = true }
-permissions   = { workspace = true }
+rules         = { workspace = true }
 platform      = { workspace = true }
 runtime       = { workspace = true }
 rmcp          = { workspace = true }

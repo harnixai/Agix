@@ -1,20 +1,12 @@
-//! Permission engine — rule matching, mode dispatch, path safety.
+//! Permission engine — modes, managed layer and the decision on each call, made over the rule
+//! language in `rules`, whose modules it re-exports under their old paths.
 
-pub mod dangerous;
-mod dangerous_variable;
-pub mod error;
-pub mod invocation;
-pub mod path_guard;
-pub mod path_rule;
-pub mod path_safety;
 pub mod policy;
-pub mod rule;
-pub mod rule_string;
-pub mod ruleset;
-pub mod shadow;
-pub mod shell;
-pub mod url_rule;
-pub mod write_scope;
+
+pub use rules::{
+    dangerous, error, invocation, path_guard, path_rule, path_safety, rule, rule_string, ruleset,
+    shadow, shell, url_rule, write_scope,
+};
 
 use base::interface::permission::PermissionSet;
 use std::sync::Arc;

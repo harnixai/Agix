@@ -82,12 +82,12 @@ impl Tool for NotebookEditTool {
             {
                 ValidationResult::err("new_source is required for insert/edit modes", 2)
             }
-            Ok(p) => match permissions::path_safety::check_requested_path(std::path::Path::new(
-                &p.file_path,
-            )) {
-                Ok(()) => ValidationResult::Ok,
-                Err(e) => ValidationResult::err(e.to_string(), 4),
-            },
+            Ok(p) => {
+                match rules::path_safety::check_requested_path(std::path::Path::new(&p.file_path)) {
+                    Ok(()) => ValidationResult::Ok,
+                    Err(e) => ValidationResult::err(e.to_string(), 4),
+                }
+            }
             Err(e) => ValidationResult::err(format!("invalid input: {e}"), 3),
         }
     }

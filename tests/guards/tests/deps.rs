@@ -47,6 +47,7 @@ pub(crate) const CRATES: &[(&str, Tier)] = &[
     ("history", K1),
     ("telemetry", K1),
     ("scene", K1),
+    ("rules", K1),
     ("permissions", K1),
     ("ptc", K1),
     ("settings", K1),
@@ -83,12 +84,20 @@ const MODULE_EDGES: &[(&str, &str, &str)] = &[(
 )];
 
 /// Edges between two crates of one tier below the modules, each with why.
-const SAME_TIER: &[(&str, &str, &str)] = &[(
-    "js-lib",
-    "base",
-    "the names a script global may take are base's, where `Layout` checks the engine's name \
-     in builds without a JavaScript engine; the library installs under one of them",
-)];
+const SAME_TIER: &[(&str, &str, &str)] = &[
+    (
+        "js-lib",
+        "base",
+        "the names a script global may take are base's, where `Layout` checks the engine's name \
+         in builds without a JavaScript engine; the library installs under one of them",
+    ),
+    (
+        "permissions",
+        "rules",
+        "the engine judges with the rule language, which hooks, MCP and the coding tools use \
+         without linking the engine",
+    ),
+];
 
 /// Edges that break the tiers today, each with what removes it.
 const NOT_YET: &[(&str, &str, &str)] = &[];
@@ -710,32 +719,12 @@ const UNITS: &[&str] = &["telemetry", "hooks", "memory", "permissions"];
 
 /// Edges into a unit from outside `assembly`, each with why and the assembly
 /// feature that links the source crate and so must imply the target.
-const UNIT_EDGES: &[(&str, &str, &str, &str)] = &[
-    (
-        "tools",
-        "permissions",
-        "the coding tools judge the paths they write through the permission engine",
-        "coding-tools",
-    ),
-    (
-        "hooks",
-        "permissions",
-        "hook rules are matched with the permission rule syntax",
-        "hooks",
-    ),
-    (
-        "team",
-        "memory",
-        "a team's members share the memory directory's store",
-        "agents",
-    ),
-    (
-        "mcp",
-        "permissions",
-        "`permissions::url_rule` matches an MCP server's URLs",
-        "mcp",
-    ),
-];
+const UNIT_EDGES: &[(&str, &str, &str, &str)] = &[(
+    "team",
+    "memory",
+    "a team's members share the memory directory's store",
+    "agents",
+)];
 
 /// The shells' own optional edges into units; each must sit behind the feature of the
 /// same name.

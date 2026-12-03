@@ -3,7 +3,7 @@
 //! or a write hands the permission check.
 
 use base::interface::permission::{PermissionFacts, Reach, Subject};
-use permissions::path_rule::is_within_root_resolved;
+use rules::path_rule::is_within_root_resolved;
 use std::path::{Path, PathBuf};
 
 use super::resolve_write_target;
@@ -25,7 +25,7 @@ pub async fn write_facts(
     file_path: Option<&str>,
     ctx: &base::tool::ToolContext,
 ) -> PermissionFacts {
-    use permissions::path_safety::{check_write_for, PathSafetyError};
+    use rules::path_safety::{check_write_for, PathSafetyError};
 
     let subject = file_path.map_or(Subject::None, |p| Subject::WritePath(p.into()));
     let Some(file_path) = file_path else {
@@ -35,7 +35,7 @@ pub async fn write_facts(
     let fs = &*ctx.exec.filesystem;
     let target = resolve_write_target(file_path, &ctx.cwd, fs).await;
     let resolved = fs.canonicalize_best_effort(&target).await;
-    let policy = permissions::path_safety::WritePolicy::for_call(ctx).await;
+    let policy = rules::path_safety::WritePolicy::for_call(ctx).await;
     let facts = match check_write_for(Path::new(file_path), &resolved, &policy) {
         Ok(()) => PermissionFacts::new(subject, Reach::Inside),
         Err(PathSafetyError::OutsideAllowedRoots { .. }) => {

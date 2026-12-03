@@ -1,0 +1,34 @@
+[package]
+name = "agix-rules"
+version      = { workspace = true }
+edition      = { workspace = true }
+rust-version = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+homepage     = { workspace = true }
+documentation = "https://docs.rs/agix-rules"
+description  = "Agix — permission rule language and command/path analysis"
+
+[lib]
+name = "rules"
+
+[dependencies]
+base          = { workspace = true }
+async-trait   = { workspace = true }
+thiserror     = { workspace = true }
+globset       = { workspace = true }
+tracing       = { workspace = true }
+unicode-normalization = { workspace = true }
+url           = { workspace = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc          = { workspace = true }
+
+[dev-dependencies]
+session-state = { workspace = true, features = ["testing"] }
+tokio = { workspace = true }
+tempfile = { workspace = true }
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"

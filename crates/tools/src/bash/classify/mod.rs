@@ -4,15 +4,15 @@ mod lists;
 
 use super::CmdClassification;
 use lists::{DESTRUCTIVE_PREFIXES, READ_ONLY_COMMANDS, READ_ONLY_PREFIXES};
-use permissions::invocation::{program_name, traced_invocations, Invocation, Traced};
-use permissions::shell::is_dangerous_variable;
+use rules::invocation::{program_name, traced_invocations, Invocation, Traced};
+use rules::shell::is_dangerous_variable;
 
 /// 命令分类。**保守**：未识别 → read_only=false, destructive=false（不算
 /// 安全也不算危险，走默认 ask 路径）。
 ///
 /// What a line runs is read the way the deny rules read it: split into
-/// simple commands ([`permissions::shell::segments`]), and each one resolved
-/// to the programs it starts ([`permissions::invocation::traced_invocations`])
+/// simple commands ([`rules::shell::segments`]), and each one resolved
+/// to the programs it starts ([`rules::invocation::traced_invocations`])
 /// — quotes removed, wrappers unwrapped together with their options,
 /// `sh -c` / `eval` / `find -exec` looked into. Every program the line starts
 /// must be read-only for the line to be; any destructive one makes the line
@@ -59,8 +59,8 @@ pub fn classify(cmd: &str) -> CmdClassification {
         && !has_unsplit_construct(trimmed)
         && !sets_a_dangerous_variable(trimmed);
     let mut destructive = false;
-    for segment in permissions::shell::segments(trimmed) {
-        read_only &= !permissions::shell::lex(&segment.source)
+    for segment in rules::shell::segments(trimmed) {
+        read_only &= !rules::shell::lex(&segment.source)
             .iter()
             .any(|w| path_arg_hits_denied_read(&w.text));
         for found in traced_invocations(&segment.source) {
@@ -204,7 +204,7 @@ fn long_option_among(arg: &str, names: &[&str]) -> bool {
         .is_some_and(|given| names.iter().any(|name| name.starts_with(given)))
 }
 
-/// Shell syntax [`permissions::shell::simple_commands`] folds into its
+/// Shell syntax [`rules::shell::simple_commands`] folds into its
 /// neighbours instead of splitting on: a subshell or brace group, `|&`,
 /// a here-document. What runs inside them is not what the segments say,
 /// so a line holding one is never read-only.
@@ -589,7 +589,7 @@ fn git_ref_edits(
 /// command position? Setting any of them takes the line off the read-only
 /// fast path.
 fn sets_a_dangerous_variable(line: &str) -> bool {
-    permissions::shell::assignments(line)
+    rules::shell::assignments(line)
         .iter()
         .any(|(name, _)| is_dangerous_variable(name))
 }

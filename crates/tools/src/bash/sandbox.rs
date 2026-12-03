@@ -2,8 +2,8 @@
 
 use crate::sandbox_dirs::{cache_directories, writable_dirs};
 use base::tool::ToolContext;
-use permissions::path_rule;
 use platform::sandbox;
+use rules::path_rule;
 use std::path::{Path, PathBuf};
 
 pub(super) fn sandbox_policy(ctx: &ToolContext) -> sandbox::SandboxPolicy {

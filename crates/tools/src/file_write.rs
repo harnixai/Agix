@@ -74,9 +74,7 @@ impl Tool for FileWriteTool {
                 3,
             ),
             Ok(p) => {
-                if let Err(e) =
-                    permissions::path_safety::check_requested_path(Path::new(&p.file_path))
-                {
+                if let Err(e) = rules::path_safety::check_requested_path(Path::new(&p.file_path)) {
                     return ValidationResult::err(e.to_string(), 5);
                 }
                 let target = crate::security::resolve_write_target(

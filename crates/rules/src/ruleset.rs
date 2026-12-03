@@ -58,7 +58,7 @@ impl RuleHit {
     /// `self`, unless `other` is a stronger refusal: a deny overrides
     /// anything that is not a deny, an ask overrides an allow or no hit.
     /// `other`'s allow never widens `self`.
-    pub(crate) fn restricted_by(self, other: RuleHit) -> RuleHit {
+    pub fn restricted_by(self, other: RuleHit) -> RuleHit {
         match (&self, &other) {
             (RuleHit::Deny(_), _) => self,
             (_, RuleHit::Deny(_)) => other,
@@ -68,7 +68,7 @@ impl RuleHit {
         }
     }
 
-    pub(crate) fn refusal(self) -> RuleHit {
+    pub fn refusal(self) -> RuleHit {
         match self {
             RuleHit::Allow(_) => RuleHit::None,
             other => other,

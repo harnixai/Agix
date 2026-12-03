@@ -118,7 +118,7 @@ const SHELL_TOOLS: &[&str] = &["Bash", "Monitor"];
 /// rule — a hook that guards a command must not be talked past.
 fn shell_matches(pattern: &str, line: &str) -> bool {
     use base::permission::{PermissionRule, RuleBehavior, RuleSource};
-    use permissions::ruleset::{RuleHit, RuleSet};
+    use rules::ruleset::{RuleHit, RuleSet};
     let mut rules = RuleSet::empty();
     rules.add(PermissionRule {
         source: RuleSource::UserSettings,

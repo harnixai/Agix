@@ -16,7 +16,7 @@ name = "tools"
 [dependencies]
 base          = { workspace = true }
 platform      = { workspace = true }
-permissions   = { workspace = true, optional = true }
+rules         = { workspace = true, optional = true }
 tokio         = { workspace = true }
 tokio-util    = { workspace = true }
 futures       = { workspace = true }
@@ -43,7 +43,7 @@ default = ["coding", "web", "structured-output", "cron"]
 # Bash, Read, Write, Edit, Grep, Glob, NotebookEdit, Monitor, EnterWorktree and
 # ExitWorktree, with the shell parsing and write-path checks they guard
 # themselves with.
-coding = ["dep:permissions", "dep:regex", "dep:globset", "dep:ignore", "dep:similar", "dep:sha2", "dep:base64"]
+coding = ["dep:rules", "dep:regex", "dep:globset", "dep:ignore", "dep:similar", "dep:sha2", "dep:base64"]
 # WebFetch and WebSearch.
 web = ["dep:html2text"]
 # StructuredOutput, which validates the model's final answer against a schema.
@@ -57,6 +57,7 @@ session-state = { workspace = true, features = ["testing"] }
 libc = { workspace = true }
 platform = { workspace = true, features = ["testing"] }
 settings = { workspace = true }
+permissions = { workspace = true }
 tempfile = { workspace = true }
 tokio    = { workspace = true, features = ["net"] }
 

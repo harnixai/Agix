@@ -1,9 +1,9 @@
 //! Whether a command line stays where the session may go without asking: its path arguments inside the directories the session may read, and the git it runs in the repository the session is in.
 
 use base::tool::ToolContext;
-use permissions::invocation::{self, Invocation};
-use permissions::path_rule::ResolvedPath;
-use permissions::shell::{self, Word};
+use rules::invocation::{self, Invocation};
+use rules::path_rule::ResolvedPath;
+use rules::shell::{self, Word};
 use std::path::{Path, PathBuf};
 
 /// How many directories a line's `cd`s may leave it possibly in before it is
@@ -48,7 +48,7 @@ fn path_args_stay_within(line: &str, ctx: &ToolContext) -> bool {
         ResolvedPath::new(arg, base).all().all(|p| {
             !credentials.hold_any(p)
                 && roots.iter().any(|root| {
-                    p.starts_with(root) || permissions::path_rule::is_within_root_resolved(p, root)
+                    p.starts_with(root) || rules::path_rule::is_within_root_resolved(p, root)
                 })
         })
     };

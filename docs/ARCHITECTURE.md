@@ -32,7 +32,7 @@ Agix 是一个**库**,不是一个应用。它提供的是"跑一个 agent 会�
          tools · session · compaction ──────── K2
            │
          model · scene · history · ptc ·
-         settings · prompt-files · session-state ──────── K1
+         settings · prompt-files · session-state · rules ──────── K1
            │
  可选单元 telemetry · hooks · memory · permissions ── 内核的可选服务,只被 assembly 选用
            │                (assembly/src/units/ 是它们唯一的装配点)
@@ -49,7 +49,7 @@ Agix 是一个**库**,不是一个应用。它提供的是"跑一个 agent 会�
   每个工作区成员在 `CRATES` 一张表里有一个级别,没登记的 crate 过不了。第一方的 normal / build
   边只能向下指,dev 边不限。
 - 内核分三级,同级之间不互相依赖:**K1**(`model`、`history`、`scene`、`ptc`、`settings`、
-  `prompt-files`、`session-state`)只需要契约与本机层,**K2**(`tools`、`session`、`compaction`)
+  `prompt-files`、`session-state`、`rules`)只需要契约与本机层,**K2**(`tools`、`session`、`compaction`)
   建在 K1 上,**K3**(`runtime`)建在两者之上。内核 crate **不依赖任何模块 crate,也不依赖可选单元 crate**。
 - 四个可选单元 crate(`telemetry`、`hooks`、`memory`、`permissions`)是内核的可选服务:`runtime`
   只依赖 `base` 里的契约——`base::telemetry::TelemetrySink`、`base::interface::hooks::Hooks` /
@@ -69,7 +69,7 @@ Agix 是一个**库**,不是一个应用。它提供的是"跑一个 agent 会�
 - `platform` 只依赖契约,契约不依赖它。用它的是真要碰本机的 crate——`tools`、`runtime`、
   `model`、`mcp`、`packages`、`assembly`、`agix`、`daemon`,清单与
   各自的理由在 `MAY_USE_PLATFORM`;`scene`、`history`、`session`、`compaction`、
-  `telemetry`、`hooks`、`ptc`、`permissions`、`settings`、`memory`、`prompt-files`、`session-state`、`team`、`skills`、`script-host`、`agents`、`js-lib` 只经契约,测试里用到的除外。
+  `telemetry`、`hooks`、`ptc`、`rules`、`permissions`、`settings`、`memory`、`prompt-files`、`session-state`、`team`、`skills`、`script-host`、`agents`、`js-lib` 只经契约,测试里用到的除外。
   子 Agent 要的执行层是父会话的那一套,随 `HostContracts` 经 `Builder::inherit` 交给子会话,自己不碰本机。
 - 内核与模块不能带模块命名的 feature,也不转发模块 feature;模块开关只在 `assembly`
   里以 `dep:<模块>` 的形式出现。`wasmtime` 一类的运行时任何成员都不依赖。
@@ -125,7 +125,8 @@ feature 下(`assembly` / `daemon` 的同名 feature 转发过去)。
 | `tools` | 内核 | 内建工具;`web`、`structured-output`、`coding`(Bash、Read、Write、Edit 等,`register_coding_tools`)、`cron` 几组是 feature |
 | `scene` | 内核 | 内建场景、`SceneRegistry`、声明式场景(§3.7) |
 | `history` / `session` / `compaction` | 内核 | 日志、会话状态、上下文压缩 |
-| `telemetry` / `hooks` / `permissions` | 可选单元 | 遥测与录制回放、hooks、权限(规则引擎、写路径守卫、plan mode 工具、`url_rule`);内核经 `base` 的契约用它们,没编进来时是空实现 |
+| `telemetry` / `hooks` / `permissions` | 可选单元 | 遥测与录制回放、hooks、权限(规则引擎、会话装配);内核经 `base` 的契约用它们,没编进来时是空实现 |
+| `rules` | 内核 | 权限规则语言与命令/路径分析:规则串解析与匹配(`ruleset`)、shell 词法与调用解析(`shell`、`invocation`)、路径规则与写路径守卫(`path_rule`、`path_safety`、`path_guard`)、`url_rule`;规则引擎、hooks、MCP 与 coding 工具共用,`permissions` 把它们原路径重导出 |
 | `settings` | 内核 | `Settings` 与设置文件模型:分层加载与合并、键表(`keys`:作用域、信任、启动时读、可写层)与逐键闸门(`tier_gate`)、项目信任(`trust`)、内存覆盖与会话层(`overlay`、`SessionConfig`)、托管设置(`managed`)、溯源(`explain`)、改名键对照(`renamed`)、schema 生成、外部配置导入 |
 | `memory` | 可选单元 | 文件式长期记忆:存储、密钥扫描、抽取落盘(`save_extracted`)、提示词片段、LLM 选取;实现 `base` 的 `DurableStore` |
 | `prompt-files` | 内核 | 引擎读的 markdown 指令文件:`SKILL.md` frontmatter、全局层与自工作目录向上到 git 根收集的 `AGENTS.md`、输出风格、指令文件与 `.agix/rules/` 规则目录 |
@@ -1818,7 +1819,7 @@ skill 自己的 `allowed-tools` 这时还没生效,不能给自己的命令开�
   `https://*.example.com/**` 给;`https://*/**`、`https://*.com/**`、`https://*.co.uk/**`、
   `https://*.github.io/**`(后两个下面的子域谁都能注册)不给。
 
-公共后缀列表随源码带着(`crates/permissions/src/url_rule/public_suffix_list.dat`,只留两段及以上的规则),每次发布前
+公共后缀列表随源码带着(`crates/rules/src/url_rule/public_suffix_list.dat`,只留两段及以上的规则),每次发布前
 更新;把 `psl` 这类把列表编成代码的 crate 引进来,release 的 `agixd` 要多出约 800 KB,列表原文只占约
 140 KB(§1 的体积取舍)。列表过期时漏掉的是新加的后缀,那样的模式会被当成钉住了域名——所以要更新。
 危险规则告警(`is_broad_allow`)用的是不看项目根的那一半(`is_unscoped_grant`):用户自己设置里

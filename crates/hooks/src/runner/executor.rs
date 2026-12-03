@@ -256,22 +256,22 @@ impl ProjectSupplied {
 /// in the project counts, except the one `cd` goes to. `$HOME` and `$PWD` are read as what they stand for; a
 /// program spelled through any other variable is not judged here.
 fn project_supplied(shell: &str, command: &str, cwd: &Path) -> Option<ProjectSupplied> {
-    use permissions::invocation::{traced_invocations, Invocation};
+    use rules::invocation::{traced_invocations, Invocation};
     if shell.contains('/') && is_relative(shell) {
         return Some(ProjectSupplied::Program(shell.to_string()));
     }
     let command = &with_known_variables_spelled_out(command);
     let mut argvs = Vec::new();
     // `segments` drops a command's leading `NAME=value` words.
-    let mut operands: Vec<String> = permissions::shell::lex(command)
+    let mut operands: Vec<String> = rules::shell::lex(command)
         .iter()
-        .filter(|word| permissions::shell::is_assignment(&word.text))
+        .filter(|word| rules::shell::is_assignment(&word.text))
         .flat_map(|word| word.text.split_whitespace())
         .map(str::to_string)
         .collect();
     let mut patterns = Vec::new();
-    for segment in permissions::shell::segments(command) {
-        let words = permissions::shell::lex(&segment.source);
+    for segment in rules::shell::segments(command) {
+        let words = rules::shell::lex(&segment.source);
         operands.extend(read_from(&words));
         if !words
             .first()
@@ -349,10 +349,7 @@ fn project_supplied(shell: &str, command: &str, cwd: &Path) -> Option<ProjectSup
 const MAX_CD_BASES: usize = 32;
 
 fn changes_directory(program: &str) -> bool {
-    matches!(
-        permissions::invocation::program_name(program),
-        "cd" | "pushd"
-    )
+    matches!(rules::invocation::program_name(program), "cd" | "pushd")
 }
 
 /// Whether the unquoted glob or brace word `pattern` expands to something
@@ -455,9 +452,7 @@ fn attached_value(word: &str) -> Option<&str> {
     (!value.is_empty() && !value.chars().all(|c| c.is_ascii_alphanumeric())).then_some(value)
 }
 
-fn without_redirections(
-    words: &[permissions::shell::Word],
-) -> impl Iterator<Item = &permissions::shell::Word> {
+fn without_redirections(words: &[rules::shell::Word]) -> impl Iterator<Item = &rules::shell::Word> {
     let mut target_next = false;
     words.iter().filter(move |word| {
         if word.redirect {
@@ -472,7 +467,7 @@ fn without_redirections(
 /// The files a simple command's `<` / `<>` redirections read. What `>`
 /// writes to is not handed to anything, and a here-doc's delimiter or a
 /// here-string is not a file.
-fn read_from(words: &[permissions::shell::Word]) -> Vec<String> {
+fn read_from(words: &[rules::shell::Word]) -> Vec<String> {
     words
         .windows(2)
         .filter(|pair| {

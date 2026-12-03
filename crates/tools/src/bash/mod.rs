@@ -346,8 +346,8 @@ fn is_sleep_loop(cmd: &str) -> bool {
         return false;
     }
     let mut sleeps = false;
-    for segment in permissions::shell::simple_commands(trimmed) {
-        let words = permissions::shell::words(&segment);
+    for segment in rules::shell::simple_commands(trimmed) {
+        let words = rules::shell::words(&segment);
         match words.first().map(String::as_str) {
             Some("sleep") if is_long_sleep(&segment) => sleeps = true,
             Some(
