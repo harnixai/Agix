@@ -336,6 +336,7 @@ without each are in [`docs/build_profiles.md`](docs/build_profiles.md) (Chinese)
 | kernel | `rules` | permission rule language and command/path analysis shared by the engine, hooks, MCP and the coding tools |
 | kernel | `ptc` | `RunCode`: the model's programs, run in an embedded QuickJS ([`docs/ptc.md`](docs/ptc.md)) |
 | library | `js-lib` | the `agix` global every embedded QuickJS gets: YAML, glob, paths, JSON Schema ([`docs/agix_js.md`](docs/agix_js.md)) |
+| library | `json-schema` | the JSON Schema validator for host, plugin and MCP schemas ([`docs/json_schema.md`](docs/json_schema.md)) |
 | module | `agents` · `team` | the `Agent` tool, agent types, teams |
 | module | `mcp` | MCP client and tool adapters, MCP OAuth authorization |
 | module | `skills` | skill catalog and the `Skill` tool |
@@ -351,8 +352,8 @@ The names above are crate names, the ones code `use`s. As packages — for
 two are what you depend on or install; the `agix-*` crates are their
 implementation.
 
-27 crates under `crates/`, plus `daemon/`, the eight test members and the
-example plugin in `examples/plugins/rust` — 37 workspace members in total.
+28 crates under `crates/`, plus `daemon/`, the eight test members and the
+example plugin in `examples/plugins/rust` — 38 workspace members in total.
 
 ---
 

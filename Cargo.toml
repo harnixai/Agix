@@ -10,6 +10,7 @@ members = [
     "crates/hooks",
     "crates/packages",
     "crates/js-lib",
+    "crates/json-schema",
     "crates/script-host",
     "crates/ptc",
     "crates/telemetry",
@@ -126,6 +127,7 @@ prompt-files = { package = "agix-prompt-files", path = "crates/prompt-files" }
 hooks    = { package = "agix-hooks", path = "crates/hooks" }
 packages = { package = "agix-packages", path = "crates/packages" }
 js-lib = { package = "agix-js-lib", path = "crates/js-lib" }
+json-schema = { package = "agix-json-schema", path = "crates/json-schema" }
 script-host = { package = "agix-script-host", path = "crates/script-host" }
 ptc = { package = "agix-ptc", path = "crates/ptc" }
 telemetry = { package = "agix-telemetry", path = "crates/telemetry" }

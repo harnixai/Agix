@@ -19,7 +19,7 @@ platform      = { workspace = true }
 scene         = { workspace = true }
 serde         = { workspace = true }
 serde_json    = { workspace = true }
-jsonschema    = { workspace = true }
+json-schema    = { workspace = true }
 thiserror     = { workspace = true }
 toml          = { workspace = true }
 tokio         = { workspace = true }

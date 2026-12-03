@@ -1180,7 +1180,7 @@ bwrap,或 `sandbox.enabled` 为 `false`)时是 `degraded`:通道照常放行,命
 | 情形 | `field` |
 |---|---|
 | 读不出来(未知字段、类型不对) | 无 |
-| 声明本身不合规:名字格式或 `mcp__` 前缀、`input_schema` 不是对象或编译不了、`timeout_ms` 不在 1000..=1860000 | 对应字段 |
+| 声明本身不合规:名字格式或 `mcp__` 前缀、`input_schema` 不是对象或编译不了(含用了 `json_schema.md` 子集外有校验作用的关键字)、`timeout_ms` 不在 1000..=1860000 | 对应字段 |
 | 与内建工具或引擎工具同名(`Read`、`Bash`、`Agent`、`Skill`……) | `name` |
 | 同一次调用里同名两次(`declared twice`) | `name` |
 | 超过每条连接 64 个(`at most 64 tools per connection`) | 无 |
@@ -1544,7 +1544,7 @@ daemon 自己的录制根目录。`name` 是根目录下这份录像的目录名
 那天相同,严格回放(`strict:true`)不会因为换了一天而对不上。`start` 写错只记警告、照旧用
 机器的时钟。
 
-`output_schema` 给了,`StructuredOutput` 工具就以这份 schema 作为自己的参数格式直接
+`output_schema`(支持的关键字见 `json_schema.md`)给了,`StructuredOutput` 工具就以这份 schema 作为自己的参数格式直接
 宣告给模型(不再需要先 `ToolSearch`),不符合 schema 的调用以错误结果退回、模型可以
 改了再交;被接受的那一份出现在 `turn_complete` 的 `structured_output` 里(§7.2)。
 带 `output_schema` 的会话一定有 `StructuredOutput`:它和插件的 `admit_tools`、宿主工具一样,照场景的
@@ -1663,7 +1663,7 @@ hooks、中间件与遥测;模型调用一个,宿主收到 `host_tool_call` 帧(
 "host_tools": [
   { "name": "HostEcho",                       // ^[A-Za-z][A-Za-z0-9_-]{0,63}$,不以 mcp__ 开头
     "description": "Echo text back from the host.",   // ≤ 8 KiB
-    "input_schema": { "type": "object",       // type:object、能编译的 JSON Schema,≤ 64 KiB
+    "input_schema": { "type": "object",       // type:object、能编译的 JSON Schema(子集见 json_schema.md),≤ 64 KiB
                       "properties": { "text": { "type": "string" } },
                       "required": ["text"] },
     "read_only": true,                        // 可选,默认 false;plan 模式只放行 read_only 的
@@ -4287,7 +4287,7 @@ server 的包 → `INVALID_PARAMS`(`session … does not get MCP server …`);�
 描述与正文)、它带的 skill 名(`skills`)与命令名(`commands`)和它要起的 MCP 服务器(命令行或地址),让调用方
 在依赖它之前先看见;字段见 `plugin_packages.md`。包里有一个 `SKILL.md` 校验不过,同样在
 改名之前被拒,报 `INVALID_PARAMS`,消息里写明是哪个 skill、哪一项;`[[command]]` 或 `[[function]]`
-的入口不是源码(QuickJS 字节码)、`[[function]]` 的 `input_schema` 不是合法的 JSON Schema、`uses`
+的入口不是源码(QuickJS 字节码)、`[[function]]` 的 `input_schema` 不是合法的 JSON Schema(或用了 `json_schema.md` 子集外的校验关键字)、`uses`
 里有宿主没提供的库(``needs host library `codix`, which this host does not provide``)同样拒装。
 `disclosure.functions` 是包的函数调用名。
 

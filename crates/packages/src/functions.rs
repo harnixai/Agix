@@ -55,8 +55,8 @@ fn input_schema(
     }
     let schema: serde_json::Value = serde_json::from_slice(&std::fs::read(&file)?)
         .map_err(|e| refused(format!("is not JSON: {e}")))?;
-    jsonschema::validator_for(&schema)
-        .map_err(|e| refused(format!("is not a JSON Schema: {e}")))?;
+    json_schema::Schema::compile(&schema)
+        .map_err(|e| refused(format!("is not a usable JSON Schema: {e}")))?;
     Ok(Some(schema))
 }
 
@@ -161,7 +161,11 @@ mod tests {
         assert!(load(dir.path(), CHECK).is_err(), "no check.json");
         for (body, says) in [
             ("{not json", "is not JSON"),
-            (r#"{"type": 12}"#, "is not a JSON Schema"),
+            (r#"{"type": 12}"#, "is not a usable JSON Schema"),
+            (
+                r#"{"unevaluatedProperties": false}"#,
+                "`unevaluatedProperties` at / is not supported",
+            ),
         ] {
             std::fs::write(dir.path().join("check.json"), body).unwrap();
             let e = load(dir.path(), CHECK).unwrap_err().to_string();

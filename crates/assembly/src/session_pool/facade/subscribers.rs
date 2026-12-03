@@ -353,18 +353,8 @@ fn check_against_requested_schema(
         (None, None) => Vec::new(),
         (None, Some(_)) => vec!["a url question's answer carries no content".into()],
         (Some(_), None) => vec!["an accepted form needs `content`".into()],
-        (Some(schema), Some(content)) => match jsonschema::validator_for(schema) {
-            Ok(validator) => validator
-                .iter_errors(content)
-                .map(|e| {
-                    let at = e.instance_path().to_string();
-                    if at.is_empty() {
-                        e.to_string()
-                    } else {
-                        format!("{at}: {e}")
-                    }
-                })
-                .collect(),
+        (Some(schema), Some(content)) => match json_schema::Schema::compile(schema) {
+            Ok(validator) => json_schema::describe(&validator.errors(content)),
             Err(e) => {
                 tracing::warn!(error = %e, "an MCP server's requested schema does not compile");
                 Vec::new()

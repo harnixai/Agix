@@ -178,7 +178,7 @@ fn every_documented_settings_example_is_valid_and_loads_whole() {
         .keys()
         .cloned()
         .collect();
-    let validator = jsonschema::validator_for(&schema).unwrap();
+    let validator = json_schema::Schema::compile(&schema).unwrap();
     let examples = examples(&keys);
     for expected in ["README.md", "docs/hooks.md", "docs/settings.md"] {
         assert!(
@@ -197,8 +197,9 @@ fn every_documented_settings_example_is_valid_and_loads_whole() {
     let mut wrong = Vec::new();
     for example in examples.iter().filter(|e| !not_settings.contains(&e.value)) {
         let schema_errors: Vec<String> = validator
-            .iter_errors(&example.value)
-            .map(|error| format!("{error} at {}", error.instance_path()))
+            .errors(&example.value)
+            .iter()
+            .map(|error| format!("{error} at {}", error.instance_path))
             .collect();
         let left_out = left_out_by_loader(example);
         if counterexamples.contains(&example.value) {
@@ -221,7 +222,7 @@ fn every_documented_settings_example_is_valid_and_loads_whole() {
 #[test]
 fn the_schema_accepts_what_the_loader_starts_from() {
     let validator =
-        jsonschema::validator_for(&settings_json_schema(&settings_sections::all())).unwrap();
+        json_schema::Schema::compile(&settings_json_schema(&settings_sections::all())).unwrap();
     for minimal in [
         serde_json::json!({}),
         serde_json::json!({"model": {"order": ["anthropic"], "tasks": {"main": "fast"}}}),
@@ -231,10 +232,7 @@ fn the_schema_accepts_what_the_loader_starts_from() {
         serde_json::json!({"app": {"history": "project", "system_proxy": false}}),
         serde_json::json!({"team": {"enabled": true, "stage_concurrency": 2}}),
     ] {
-        let errors: Vec<String> = validator
-            .iter_errors(&minimal)
-            .map(|e| e.to_string())
-            .collect();
+        let errors = json_schema::describe(&validator.errors(&minimal));
         assert!(errors.is_empty(), "{minimal}: {errors:?}");
     }
     for refused in [

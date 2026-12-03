@@ -31,7 +31,7 @@ uuid          = { workspace = true }
 regex         = { workspace = true, optional = true }
 globset       = { workspace = true, optional = true }
 html2text     = { workspace = true, optional = true }
-jsonschema    = { workspace = true, optional = true }
+json-schema    = { workspace = true, optional = true }
 ignore        = { workspace = true, optional = true }
 similar       = { workspace = true, optional = true }
 sha2          = { workspace = true, optional = true }
@@ -47,7 +47,7 @@ coding = ["dep:rules", "dep:regex", "dep:globset", "dep:ignore", "dep:similar", 
 # WebFetch and WebSearch.
 web = ["dep:html2text"]
 # StructuredOutput, which validates the model's final answer against a schema.
-structured-output = ["dep:jsonschema"]
+structured-output = ["dep:json-schema"]
 # CronCreate, CronList and CronDelete. The job table and cron parser are always
 # there: scheduling a job from outside the model needs them without the tools.
 cron = []

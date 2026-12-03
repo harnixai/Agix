@@ -275,7 +275,7 @@ assert_eq!(said, "你好。");
 
 宿主自己执行、以会话工具的身份交给模型的工具，在 `SessionOptions::host_tools` 里声明，调用来了用 `respond_tool_call` 回答。声明的约束：
 
-- `name` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，不以 `mcp__` 开头；`description` 不超过 8 KiB；`input_schema` 是 `type: object`，不超过 64 KiB。
+- `name` 匹配 `^[A-Za-z][A-Za-z0-9_-]{0,63}$`，不以 `mcp__` 开头；`description` 不超过 8 KiB；`input_schema` 是 `type: object`，不超过 64 KiB，只用 `json_schema.md` 列的关键字。
 - `timeout_ms` 取 1000 到 1860000，缺省 120000；另有 `read_only`、`destructive`、`concurrency_safe`、`deferred`、`subagents`，以及 `permit`（`HostToolPermit::Ask` 缺省按设置判；`Allow` 只放行这一个工具，规则与模式上限照旧压过它，见 `daemon_rpc_protocol.md` §6.3）。
 
 调用到来是 `AgentEvent::HostToolCall { call_id, name, input, timeout_ms, cwd, depth, .. }`，`cwd` 与 `depth` 是发起调用的会话的工作目录与委派深度（根会话 0；在 worktree 里跑的子 Agent 的 `cwd` 是那个 worktree）；回答是 `HostReply::Result(ToolResult)`（结果本身可以带 `is_error`）或 `HostReply::Failed(message)`（宿主跑不了这次调用）。宿主工具和别的工具一样过权限门，所以非只读的工具先有一个 `PermissionPrompt`，答过才轮到 `HostToolCall`；声明带 `HostToolPermit::Allow` 的工具免这一问（deny 与 ask 规则、`plan` 模式、hook 照旧压过它）。没人回答的调用在超时、**所有 watcher 离开**或这一轮被取消时结束：回答期间 watcher 要一直挂着。
@@ -861,6 +861,7 @@ engine.shutdown().await;
   - **规则语言单独成 crate。** 规则的解析与匹配、shell 命令切分、URL 与路径规则、写路径守卫 `PathRules` 从 `agix-permissions` 移到新 crate `agix-rules`；`agix-permissions` 原样再导出这些模块（`permissions::shell`、`permissions::ruleset` 等路径照旧可用），`RuleHit::restricted_by` / `refusal` 改为公有。`hooks`、`mcp`、`tools` 改依赖 `agix-rules`。
   - **feature 不再隐含 `permissions`。** `hooks`、`mcp`、`agents`、`coding-tools`、`plugin-packages` 都能在不编 `permissions` 时编译；这样的构建按没有规则的 default 模式判权限，写路径判断用 `PathRules`（以前没有引擎时 rewind、插件命令写文件、宿主起的子 Agent 写文件一律拒绝）。依赖它们隐含打开 `permissions` 的嵌入方，`default-features = false` 时要显式加上 `permissions`。
   - **全放行。** `base::interface::permission::PermitAll::everything(host)`；`EmbedConfig.permit_everything: bool`（缺省 `false`，`agixd --permit-everything`），只在没编 `permissions` 的构建里能打开；能力位 `permit_everything`。
+  - **JSON Schema 换成引擎自己的校验器。** 新 crate `agix-json-schema` 取代 `jsonschema`，宿主工具 `input_schema`、`output_schema`、MCP 表单、插件函数与 `agix.json.validate` 共用，只实现 `json_schema.md` 列的子集：用了子集外有校验作用的关键字（`unevaluatedProperties`、`unevaluatedItems`、`dependentSchemas`、`$dynamicRef` 等）或带前瞻、反向引用的 `pattern` 的 schema，以前能用，现在声明（或建会话、装插件）时被拒并点名；规范外的关键字照旧当注解。校验错误的措辞变了（结构化的错误码不变）；`format` 只在 `agix.json.validate` 里检查，只查八种。
   - **`private_key_jwt` 用 ring 签。** `mcp-oauth-jwt` 不再打开 rmcp 的 `auth-client-credentials-jwt`，断言由 `mcp` 自己用 ring 签、自己发令牌请求，依赖图里不再有 jsonwebtoken 与 aws-lc。配置与算法不变；EC 私钥要是含公钥部分的 PKCS#8（OpenSSL 生成的都是）。
 - **0.5.0**（相对 0.4.x；协议版本 5；详见 `upgrading-0.5.md`；设计见 `build_profiles.md`）
   - **可选单元。** `telemetry`、`hooks`、`memory`、`permissions`、`coding-tools`、`schedule`、`watch`、`admin-rpc`、`history-archive` 是 `agix` 的 feature，缺省全开；`default-features = false` 只剩内核。`log-filter` feature 带 `tracing-subscriber`，`agix::process::log_filter` 随它。`agix` 的 `recordings` 再导出与 `telemetry` 依赖随 `telemetry` 可选；`agix::settings::HookEvent` 现在是 `base::interface::hooks::HookEvent`。

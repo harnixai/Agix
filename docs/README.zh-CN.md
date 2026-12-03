@@ -250,6 +250,7 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 | 内核 | `rules` | 权限规则语言与命令/路径分析,规则引擎、hooks、MCP 与 coding 工具共用 |
 | 内核 | `ptc` | `RunCode`:模型写的程序,在内嵌的 QuickJS 里跑([`ptc.md`](ptc.md)) |
 | 基础库 | `js-lib` | 每个内嵌 QuickJS 都有的全局 `agix`:YAML、glob、路径、JSON Schema([`agix_js.md`](agix_js.md)) |
+| 基础库 | `json-schema` | 宿主、插件与 MCP 交来的 JSON Schema 的校验器([`json_schema.md`](json_schema.md)) |
 | 模块 | `agents` · `team` | `Agent` 工具、agent 类型、团队 |
 | 模块 | `mcp` | MCP 客户端与工具适配、MCP OAuth 授权 |
 | 模块 | `skills` | skill 目录与 `Skill` 工具 |
@@ -263,8 +264,8 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 `agix-<crate 名>`(`agix-base`、`agix-runtime`……),只有门面 `agix` 与 daemon 的 `agixd`
 例外。要依赖或安装的就是这两个;`agix-*` 是它们的实现。
 
-`crates/` 下 27 个 crate,加上 `daemon/`、八个测试成员与 `examples/plugins/rust` 的示例插件,
-工作区共 37 个成员。
+`crates/` 下 28 个 crate,加上 `daemon/`、八个测试成员与 `examples/plugins/rust` 的示例插件,
+工作区共 38 个成员。
 
 ---
 

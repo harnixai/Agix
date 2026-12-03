@@ -39,6 +39,7 @@ use Tier::*;
 pub(crate) const CRATES: &[(&str, Tier)] = &[
     ("base", Contract),
     ("js-lib", Contract),
+    ("json-schema", Contract),
     ("platform", Machine),
     ("model", K1),
     ("memory", K1),
@@ -90,6 +91,12 @@ const SAME_TIER: &[(&str, &str, &str)] = &[
         "base",
         "the names a script global may take are base's, where `Layout` checks the engine's name \
          in builds without a JavaScript engine; the library installs under one of them",
+    ),
+    (
+        "js-lib",
+        "json-schema",
+        "a script's `agix.json.validate` is the same validator the engine checks host tool \
+         inputs, structured output and plugin functions with",
     ),
     (
         "permissions",

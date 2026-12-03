@@ -17,7 +17,7 @@ base         = { workspace = true }
 rquickjs     = { workspace = true }
 saphyr-parser = "0.3"
 globset      = { workspace = true }
-jsonschema   = { workspace = true }
+json-schema   = { workspace = true }
 serde        = { workspace = true }
 serde_json   = { workspace = true }
 sha2         = { workspace = true }

@@ -127,6 +127,23 @@ impl Builder {
         }
     }
 
+    /// An output schema needs `StructuredOutput` among the host's tool
+    /// groups, and has to be one the validator can use.
+    fn admit_output_schema(&self, schema: Option<&serde_json::Value>) -> Result<(), EngineError> {
+        let Some(schema) = schema else {
+            return Ok(());
+        };
+        if !self.host.tool_groups.built().structured_output {
+            return Err(EngineError::OutputSchema(format!(
+                "the session has an output schema, but its host leaves out \
+                 {STRUCTURED_OUTPUT}, the tool its structured output is handed back with"
+            )));
+        }
+        json_schema::Schema::compile(schema)
+            .map(drop)
+            .map_err(|e| EngineError::OutputSchema(format!("the output schema is not usable: {e}")))
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn finalize_tools(
         &self,
@@ -146,12 +163,7 @@ impl Builder {
         let host_schema = self.spec.output_schema.clone();
         let tool_policy = Arc::new(self.tool_policy(scene, plugin_tool_owners, host_names));
 
-        if host_schema.is_some() && !self.host.tool_groups.built().structured_output {
-            return Err(EngineError::OutputSchema(format!(
-                "the session has an output schema, but its host leaves out \
-                 {STRUCTURED_OUTPUT}, the tool its structured output is handed back with"
-            )));
-        }
+        self.admit_output_schema(host_schema.as_ref())?;
         match &host_schema {
             Some(schema) => tools::bind_output_schema(tools, schema),
             None => {

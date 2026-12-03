@@ -119,15 +119,17 @@ Node `path.posix` 里不依赖当前目录、不碰文件系统的那几个，�
 |---|---|
 | `validate(schema, value) → { valid, errors }` | `errors` 每项 `{ instancePath, schemaPath, message }`，路径是 JSON Pointer；至多 100 项 |
 
-- 缺省按 draft 2020-12；schema 里写了 `$schema` 的按它（draft 4、6、7、2019-09）。
-- `format` 参与校验（`date-time`、`date`、`time`、`email`、`uri`、`uuid` 等）。
+- 与引擎校验宿主工具入参、结构化输出、插件函数用的是同一个校验器，支持的关键字见
+  `json_schema.md`；用了子集外有校验作用的关键字（`unevaluatedProperties`、`dependentSchemas`、
+  `$dynamicRef` 等）或带前瞻、反向引用的 `pattern`，抛 `json.schema` 并点名。规范外的关键字是注解。
+- `format` 参与校验：`date-time`、`date`、`time`、`email`、`uri`、`uuid`、`ipv4`、`ipv6`；别的 format 名不查。
 - `$ref` 只解析 schema 内部的；指到外部的抛 `json.external_ref`——这里不联网也不读文件。
 - `schema` 与 `value` 按 `JSON.stringify` 的语义取值（`undefined` 的属性略去，`NaN` 成 `null`）。
 - schema 本身不合法抛 `json.schema`。
-- 校验前先数一遍代价：把 schema 的各部分套到值的各部分上，`anyOf` 等的每个分支、
-  `patternProperties` 的每个模式都算，超过一百万次（或一路引用嵌套超过 1,024 层）抛
-  `json.too_complex`，不开始校验。两个分支都对同一处递归的 schema 代价随深度指数增长，
-  会在这里被拒；普通的递归 schema（树、链表）不受影响。
+- 校验有上限：把 schema 的各部分套到值的各部分上，`anyOf` 等的每个分支、
+  `patternProperties` 的每个模式都算，超过一百万次（或嵌套超过 512 层）就停下，抛
+  `json.too_complex`。两个分支都对同一处递归的 schema 代价随深度指数增长，
+  会停在这里；普通的递归 schema（树、链表）不受影响。
 
 ### `agix.hash`
 
@@ -183,7 +185,7 @@ function main(argv, input, ctx) {
 | 绑定的实现（Rust 函数、注册、`AgixError`） | 新 crate `crates/js-lib`，`ptc` 与 `script-host` 都依赖它 |
 | `agix.cli` 等用 JS 写更自然的部分 | 同一 crate 里的一个 JS 模块；进程第一次用到时编译成字节码缓存在内存里，此后每个运行时直接加载 |
 | YAML | `saphyr-parser`（`yaml-rust2` 的后继，纯 Rust，过 YAML 测试集）只出事件流；core schema 解析、别名展开与上限、输出都在 `js-lib` 里，行为以 §3 为准 |
-| glob、JSON Schema、SHA-256、UUID | 工作区已有的 `globset`、`jsonschema`、`sha2`、`uuid`（加 `v7` 特性） |
+| glob、JSON Schema、SHA-256、UUID | 工作区已有的 `globset`、`agix-json-schema`（`json_schema.md`）、`sha2`、`uuid`（加 `v7` 特性） |
 | 装进运行时 | 三个载体创建上下文时第一件事装 `agix`，深度冻结，之后才求值用户代码 |
 
 `agix` 不随 `scripts` / `ptc` 特性以外的东西出现：没有 JavaScript 引擎的构建里也没有它。

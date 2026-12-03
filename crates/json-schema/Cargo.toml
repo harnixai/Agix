@@ -1,0 +1,24 @@
+[package]
+name = "agix-json-schema"
+version      = { workspace = true }
+edition      = { workspace = true }
+rust-version = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+homepage     = { workspace = true }
+documentation = "https://docs.rs/agix-json-schema"
+description  = "Agix — JSON Schema validation over the subset the engine supports"
+
+[lib]
+name = "json_schema"
+
+[dependencies]
+serde_json    = { workspace = true }
+regex         = { workspace = true }
+
+[dev-dependencies]
+jsonschema    = { workspace = true }
+
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"

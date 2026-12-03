@@ -66,7 +66,7 @@ opentelemetry-http = { version = "0.27", default-features = false, optional = tr
 tonic              = { version = "0.12", optional = true }
 
 tokio-tungstenite = { workspace = true, optional = true }
-jsonschema = { workspace = true }
+json-schema = { workspace = true }
 
 [dev-dependencies]
 session-state = { workspace = true, features = ["testing"] }

@@ -71,6 +71,7 @@ dependencies = [
  "agix-base",
  "agix-history",
  "agix-hooks",
+ "agix-json-schema",
  "agix-mcp",
  "agix-memory",
  "agix-model",
@@ -92,7 +93,6 @@ dependencies = [
  "base64 0.22.1",
  "futures",
  "hex",
- "jsonschema",
  "libc",
  "notify",
  "opentelemetry",
@@ -195,9 +195,9 @@ name = "agix-js-lib"
 version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
+ "agix-json-schema",
  "globset",
  "hex",
- "jsonschema",
  "rquickjs",
  "saphyr-parser",
  "serde",
@@ -205,6 +205,15 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "agix-json-schema"
+version = "0.5.0-2026120201"
+dependencies = [
+ "jsonschema",
+ "regex",
+ "serde_json",
 ]
 
 [[package]]
@@ -290,11 +299,11 @@ name = "agix-packages"
 version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
+ "agix-json-schema",
  "agix-platform",
  "agix-prompt-files",
  "agix-scene",
  "hex",
- "jsonschema",
  "libc",
  "semver",
  "serde",
@@ -363,11 +372,11 @@ version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
  "agix-js-lib",
+ "agix-json-schema",
  "agix-platform",
  "agix-session-state",
  "async-trait",
  "hex",
- "jsonschema",
  "libc",
  "rquickjs",
  "schemars",
@@ -405,6 +414,7 @@ dependencies = [
  "agix-compaction",
  "agix-history",
  "agix-hooks",
+ "agix-json-schema",
  "agix-memory",
  "agix-model",
  "agix-permissions",
@@ -420,7 +430,6 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "futures",
- "jsonschema",
  "schemars",
  "serde",
  "serde_json",
@@ -572,6 +581,7 @@ name = "agix-tools"
 version = "0.5.0-2026120201"
 dependencies = [
  "agix-base",
+ "agix-json-schema",
  "agix-permissions",
  "agix-platform",
  "agix-rules",
@@ -584,7 +594,6 @@ dependencies = [
  "globset",
  "html2text",
  "ignore",
- "jsonschema",
  "libc",
  "regex",
  "schemars",

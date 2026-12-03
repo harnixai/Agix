@@ -35,7 +35,7 @@ impl StructuredOutputTool {
 /// A string field whose text is itself a result the schema accepts: the model
 /// serialized its answer into one argument, which the schema alone lets through
 /// whenever that field is typed as a string.
-fn packed_field(input: &Value, validator: &jsonschema::Validator) -> Option<String> {
+fn packed_field(input: &Value, validator: &json_schema::Schema) -> Option<String> {
     input.as_object()?.iter().find_map(|(name, value)| {
         let inner: Value = serde_json::from_str(value.as_str()?).ok()?;
         (inner.is_object() && validator.is_valid(&inner)).then(|| name.clone())
@@ -73,7 +73,7 @@ impl Tool for StructuredOutputTool {
         let Some(schema) = &self.schema else {
             return ValidationResult::Ok;
         };
-        let validator = match jsonschema::validator_for(schema) {
+        let validator = match json_schema::Schema::compile(schema) {
             Ok(v) => v,
             Err(e) => {
                 return ValidationResult::err(
@@ -82,17 +82,7 @@ impl Tool for StructuredOutputTool {
                 )
             }
         };
-        let problems: Vec<String> = validator
-            .iter_errors(input)
-            .map(|e| {
-                let at = e.instance_path().to_string();
-                if at.is_empty() {
-                    e.to_string()
-                } else {
-                    format!("{at}: {e}")
-                }
-            })
-            .collect();
+        let problems = json_schema::describe(&validator.errors(input));
         if problems.is_empty() {
             match packed_field(input, &validator) {
                 Some(field) => ValidationResult::err(

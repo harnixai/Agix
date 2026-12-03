@@ -49,7 +49,7 @@ pub struct PluginCallTool {
     call_name: String,
     writes: bool,
     session: Option<String>,
-    schema: Option<jsonschema::Validator>,
+    schema: Option<json_schema::Schema>,
     limits: Limits,
     library: Library,
     host_libraries: HostLibraries,
@@ -84,7 +84,7 @@ impl PluginCallTool {
         let schema = function
             .input_schema
             .as_ref()
-            .map(jsonschema::validator_for)
+            .map(json_schema::Schema::compile)
             .transpose()
             .map_err(|e| format!("`{call_name}`'s input_schema does not compile: {e}"))?;
         Ok(Self {
@@ -162,14 +162,9 @@ impl PluginCallTool {
         let Some(schema) = &self.schema else {
             return Vec::new();
         };
-        schema
-            .iter_errors(input)
-            .take(20)
-            .map(|e| match e.instance_path().to_string() {
-                at if at.is_empty() => e.to_string(),
-                at => format!("{at}: {e}"),
-            })
-            .collect()
+        let mut errors = schema.errors(input);
+        errors.truncate(20);
+        json_schema::describe(&errors)
     }
 
     fn scope(&self) -> CommandScope {

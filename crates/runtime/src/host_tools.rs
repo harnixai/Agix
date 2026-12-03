@@ -108,8 +108,8 @@ pub fn declaration_problems(decl: &HostToolDecl) -> Vec<(&'static str, String)> 
         ));
     } else if schema_bytes > MAX_SCHEMA_BYTES {
         problems.push(("input_schema", format!("over {MAX_SCHEMA_BYTES} bytes")));
-    } else if let Err(e) = jsonschema::validator_for(&decl.input_schema) {
-        problems.push(("input_schema", format!("does not compile: {e}")));
+    } else if let Err(e) = json_schema::Schema::compile(&decl.input_schema) {
+        problems.push(("input_schema", format!("is not usable: {e}")));
     }
     if !(HostToolDecl::MIN_TIMEOUT..=HostToolDecl::MAX_TIMEOUT).contains(&decl.timeout) {
         problems.push((
@@ -127,7 +127,7 @@ pub fn declaration_problems(decl: &HostToolDecl) -> Vec<(&'static str, String)> 
 /// A declared tool, in the session's registry.
 pub struct DeclaredHostTool {
     decl: HostToolDecl,
-    validator: jsonschema::Validator,
+    validator: json_schema::Schema,
 }
 
 impl DeclaredHostTool {
@@ -135,7 +135,7 @@ impl DeclaredHostTool {
         if let Some((field, problem)) = declaration_problems(&decl).into_iter().next() {
             return Err(format!("host tool `{}`: {field} {problem}", decl.name));
         }
-        let validator = jsonschema::validator_for(&decl.input_schema)
+        let validator = json_schema::Schema::compile(&decl.input_schema)
             .map_err(|e| format!("host tool `{}`: input_schema {e}", decl.name))?;
         Ok(Self { decl, validator })
     }
@@ -181,14 +181,7 @@ impl Tool for DeclaredHostTool {
     }
 
     async fn validate_input(&self, input: &Value, _: &ToolContext) -> ValidationResult {
-        let problems: Vec<String> = self
-            .validator
-            .iter_errors(input)
-            .map(|e| match e.instance_path().to_string() {
-                at if at.is_empty() => e.to_string(),
-                at => format!("{at}: {e}"),
-            })
-            .collect();
+        let problems = json_schema::describe(&self.validator.errors(input));
         if problems.is_empty() {
             ValidationResult::Ok
         } else {

@@ -15,7 +15,7 @@ name = "ptc"
 [dependencies]
 base        = { workspace = true }
 js-lib      = { workspace = true }
-jsonschema  = { workspace = true }
+json-schema  = { workspace = true }
 async-trait = { workspace = true }
 rquickjs    = { workspace = true, features = ["futures"] }
 schemars    = { workspace = true }
