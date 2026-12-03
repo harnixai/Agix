@@ -1,7 +1,7 @@
 # Agix
 
 [![CI](https://github.com/harnixai/agix/actions/workflows/ci.yml/badge.svg)](https://github.com/harnixai/agix/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/harnixai/agix?display_name=tag&sort=semver)](https://github.com/harnixai/agix/releases)
+[![crates.io](https://img.shields.io/crates/v/agix.svg)](https://crates.io/crates/agix)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](#license)
 [![Rust](https://img.shields.io/badge/rust-1.89%2B-orange.svg)](#build-and-test)
 
@@ -38,7 +38,7 @@ to be deployed by the hundred and embedded where every megabyte counts: a
 single small binary, a predictable footprint, and a loop that keeps working
 when no one is watching.
 
-1. **Small enough to run anywhere.** `agixd` is one 11 MB binary with no
+1. **Small enough to run anywhere.** `agixd` is one 17 MB binary with no
    runtime to install. It idles at about 10 MB of memory and starts in about
    30 ms. A real task — four sub-agents in parallel plus a program, 91 model
    calls over six minutes — peaked under 30 MB and used about 8 s of CPU (measured
@@ -131,7 +131,7 @@ record of this run — versions, environment and every round:
 - Or embed the engine: one `Agent` from the builder, the daemon's whole
   session pool in your own process, or `agix::embed` — `agixd`'s arguments
   in, protocol connections out.
-- `release` builds an 11 MB binary; `release-fast` trades twice the size for
+- `release` builds a 17 MB binary; `release-fast` trades twice the size for
   a little speed and unwinding on panic.
 - Build tiers (`minimal`, `coding`, `full`) and per-module and per-unit features: MCP,
   sub-agents, skills, web tools, structured output, `RunCode`, WebSocket,
@@ -271,7 +271,7 @@ A Rust workspace in layers. Dependencies point downward only, and a test
  modules    agents (+team) · mcp · skills · script-host · packages
  kernel     runtime (K3) → hooks · tools · session · compaction (K2)
               → model · scene · history · telemetry · permissions · ptc ·
-                settings · memory · prompt-files · session-state (K1)
+                settings · memory · prompt-files · session-state · rules (K1)
  machine    platform ───────── this machine's process, filesystem, network and OS sandbox
  contract   core (crate `base`) — the traits, shared data types and pure decisions
 ```
@@ -333,6 +333,7 @@ without each are in [`docs/build_profiles.md`](docs/build_profiles.md) (Chinese)
 | kernel | `history` · `session` · `compaction` | transcript log, session state, context compaction |
 | optional unit | `permissions` · `hooks` · `telemetry` · `memory` | rule engine, lifecycle hooks, telemetry and the recorder, file-based memory; the kernel uses them only through contracts in `base`, and `assembly` selects them by feature |
 | kernel | `settings` · `prompt-files` · `session-state` | settings tiers and project trust, the markdown files read into the prompt (`SKILL.md`, `AGENTS.md`, rules), one session's mutable state |
+| kernel | `rules` | permission rule language and command/path analysis shared by the engine, hooks, MCP and the coding tools |
 | kernel | `ptc` | `RunCode`: the model's programs, run in an embedded QuickJS ([`docs/ptc.md`](docs/ptc.md)) |
 | library | `js-lib` | the `agix` global every embedded QuickJS gets: YAML, glob, paths, JSON Schema ([`docs/agix_js.md`](docs/agix_js.md)) |
 | module | `agents` · `team` | the `Agent` tool, agent types, teams |
@@ -350,8 +351,8 @@ The names above are crate names, the ones code `use`s. As packages — for
 two are what you depend on or install; the `agix-*` crates are their
 implementation.
 
-26 crates under `crates/`, plus `daemon/`, the eight test members and the
-example plugin in `examples/plugins/rust` — 36 workspace members in total.
+27 crates under `crates/`, plus `daemon/`, the eight test members and the
+example plugin in `examples/plugins/rust` — 37 workspace members in total.
 
 ---
 
@@ -399,7 +400,8 @@ against a real daemon's answer by a test.
 
 Useful flags: `--scene` / `--scenes` (which scenes to serve), `--listen` /
 `--listen-ws` with `--token` (TCP / WebSocket, authenticated), `--unix-socket-auth` (the unix socket authenticates too),
-`--mcp-policy`, `--managed-settings`, and `--set KEY=VALUE`
+`--mcp-policy`, `--managed-settings`, `--permit-everything` (a build without the `permissions`
+unit: let through what every mode does not refuse, see docs/build_profiles.md), and `--set KEY=VALUE`
 for any setting over every settings file (`--set permissions.mode=plan`,
 `--set 'files.read_dirs=["/data"]'`, `--set turn.max_model_calls=50`; the value
 is read as JSON, else as a string; repeatable). Shorthands for `--set`:
@@ -619,7 +621,7 @@ the call's `prompt` instead.
 
 | profile | command | on panic |
 |---|---|---|
-| `release` (the default) | `cargo build --release -p agixd --bin agixd` | aborts the process; about 11 MB |
+| `release` (the default) | `cargo build --release -p agixd --bin agixd` | aborts the process; about 17 MB (8.7 MB for the kernel alone, see docs/build_profiles.md §4) |
 | `release-fast` | `cargo build --profile release-fast -p agixd --bin agixd` | unwinds; a panic inside a task ends that task; twice the size, a little faster |
 
 Commands the agent runs live in their own process groups and outlive a crashed

@@ -27,7 +27,7 @@ Agix 是 agent 产品底下的那台引擎:它运行一个**会话**——装配
 **一套引擎,机房里成百上千地铺开,板子上照样跑得动。** Agix 为大规模部署和嵌入式部署而
 生:一个小小的二进制,心里有数的资源占用,没人盯着也能一直干下去的循环。
 
-1. **小到哪里都放得下。** `agixd` 是一个 11 MB 的二进制,不用装任何运行时;空闲时内存约
+1. **小到哪里都放得下。** `agixd` 是一个 17 MB 的二进制,不用装任何运行时;空闲时内存约
    10 MB,启动约 30 ms。一个真实任务——四个子 Agent 并行外加一段程序,6 分钟里 91 次模型
    调用——内存峰值不到 30 MB,CPU 总共约 8 秒(M2 Max 上 `release` 构建实测)。异步工作
    线程用 `app.worker_threads`(`--worker-threads`)按硬件配,小板子上一个就够;用不到的
@@ -95,7 +95,7 @@ DSH 不在本仓库里。怎么装、怎么自己跑这个对比,以及每个任
   令牌认证。
 - 也可以把引擎嵌进自己的进程:用 builder 建一个 `Agent`,直接用 daemon 的整个会话池,或者用
   `agix::embed`——agixd 的参数进、协议连接出。
-- `release` 构建出 11 MB 的二进制;`release-fast` 体积翻倍,换一点速度和 panic 时展开。
+- `release` 构建出 17 MB 的二进制;`release-fast` 体积翻倍,换一点速度和 panic 时展开。
 - 构建档位(`minimal`、`coding`、`full`),按模块与可选单元开关:MCP、子 Agent、skill、web 工具、
   结构化输出、`RunCode`、WebSocket、脚本、插件、沙箱、OpenTelemetry,以及遥测、hooks、记忆、权限、
   编码工具、调度、文件监听、运维 RPC、会话归档。
@@ -194,7 +194,7 @@ MCP、询问、通知、监视、结构化输出(见下文[能力](#能力))。
  模块      agents(+team) · mcp · skills · script-host · packages
  内核      runtime(K3)→ hooks · tools · session · compaction(K2)
              → model · scene · history · telemetry · permissions · ptc ·
-               settings · memory · prompt-files · session-state(K1)
+               settings · memory · prompt-files · session-state · rules(K1)
  本机      platform ───────── 本机的进程、文件、网络与 OS 沙箱
  契约      core(crate 名 `base`)── trait、共享数据类型与纯判定
 ```
@@ -247,6 +247,7 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 | 内核 | `history` · `session` · `compaction` | transcript 日志、会话状态、上下文压缩 |
 | 可选单元 | `permissions` · `hooks` · `telemetry` · `memory` | 规则引擎、生命周期 hooks、遥测与录制、文件式记忆;内核只经 `base` 的契约用它们,由 `assembly` 按 feature 选用 |
 | 内核 | `settings` · `prompt-files` · `session-state` | 设置分层与项目信任、文件式记忆、读进提示词的 markdown(`SKILL.md`、`AGENTS.md`、规则)、一个会话的可变状态 |
+| 内核 | `rules` | 权限规则语言与命令/路径分析,规则引擎、hooks、MCP 与 coding 工具共用 |
 | 内核 | `ptc` | `RunCode`:模型写的程序,在内嵌的 QuickJS 里跑([`ptc.md`](ptc.md)) |
 | 基础库 | `js-lib` | 每个内嵌 QuickJS 都有的全局 `agix`:YAML、glob、路径、JSON Schema([`agix_js.md`](agix_js.md)) |
 | 模块 | `agents` · `team` | `Agent` 工具、agent 类型、团队 |
@@ -262,8 +263,8 @@ deny 永远优先。设计全文——一轮、会话与场景、历史日志、
 `agix-<crate 名>`(`agix-base`、`agix-runtime`……),只有门面 `agix` 与 daemon 的 `agixd`
 例外。要依赖或安装的就是这两个;`agix-*` 是它们的实现。
 
-`crates/` 下 26 个 crate,加上 `daemon/`、八个测试成员与 `examples/plugins/rust` 的示例插件,
-工作区共 36 个成员。
+`crates/` 下 27 个 crate,加上 `daemon/`、八个测试成员与 `examples/plugins/rust` 的示例插件,
+工作区共 37 个成员。
 
 ---
 
@@ -306,7 +307,8 @@ echo '{"jsonrpc":"2.0","id":2,"method":"session.run_turn",
 ——每个文档里写的响应形状都有测试拿真实 daemon 的回答对照。
 
 常用参数:`--scene` / `--scenes`(服务哪些场景)、`--listen` / `--listen-ws` 加
-`--token`(带认证的 TCP / WebSocket)、`--unix-socket-auth`(unix socket 也要认证)、`--mcp-policy`、`--managed-settings`,
+`--token`(带认证的 TCP / WebSocket)、`--unix-socket-auth`(unix socket 也要认证)、`--mcp-policy`、`--managed-settings`、
+`--permit-everything`(没编 `permissions` 单元的构建:任何模式都拒的之外一律放行,见 build_profiles.md),
 以及 `--set KEY=VALUE`:在所有设置文件之上设任何一个设置(`--set permissions.mode=plan`、
 `--set 'files.read_dirs=["/data"]'`、`--set turn.max_model_calls=50`;值先按 JSON 读,读不了按字符串;
 可重复)。`--set` 的简写:`--max-tokens N`(`model.max_tokens`)、`--permission-prompt-timeout N`
@@ -488,7 +490,7 @@ provider。`config.getProvider` 返回各周期的已用量与上限。
 
 | profile | 命令 | panic 时 |
 |---|---|---|
-| `release`(默认) | `cargo build --release -p agixd --bin agixd` | 中止进程;约 11 MB |
+| `release`(默认) | `cargo build --release -p agixd --bin agixd` | 中止进程;约 17 MB(只有内核时 8.7 MB,见 build_profiles.md §4) |
 | `release-fast` | `cargo build --profile release-fast -p agixd --bin agixd` | 展开;任务里的 panic 只结束那个任务;体积翻倍,略快 |
 
 agent 跑的命令各有自己的进程组,daemon 崩了它们还活着,所以 daemon 收两次尾:panic hook

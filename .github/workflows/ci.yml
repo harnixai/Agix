@@ -57,6 +57,11 @@ jobs:
       - name: build a minimal daemon
         run: CARGO_TARGET_DIR=${{ github.workspace }}/target/minimal cargo build -p agixd --no-default-features
 
+      # Every module but the permission engine: `no_permission_engine` holds a
+      # session to the default mode with no rules, and to `--permit-everything`.
+      - name: build a daemon without the permission engine
+        run: CARGO_TARGET_DIR=${{ github.workspace }}/target/no-permissions cargo build -p agixd --no-default-features --features full,scripts,plugin-packages,sandbox,coding-tools,schedule,watch,admin-rpc,history-archive,telemetry,hooks,memory
+
       # The ignored set is where the slow cases live — a real daemon, a real
       # MCP server over stdio, the schema the documents are generated from.
       # They are ignored because they are slow, not because they are optional,
@@ -69,6 +74,7 @@ jobs:
         env:
           AGIX_TEST_DAEMON_BIN_NO_CARRIER: ${{ github.workspace }}/target/no-carrier/debug/agixd
           AGIX_TEST_DAEMON_BIN_MINIMAL: ${{ github.workspace }}/target/minimal/debug/agixd
+          AGIX_TEST_DAEMON_BIN_NO_PERMISSIONS: ${{ github.workspace }}/target/no-permissions/debug/agixd
         run: cargo test --workspace --all-targets -- --ignored
 
   sandbox-linux:
@@ -104,6 +110,24 @@ jobs:
 
       - name: host exec cases
         run: cargo test -p blackbox --test integration 'embed_host_exec::'
+
+  msrv:
+    # `rust-version` in the workspace manifest is a promise to embedders; only
+    # building with that toolchain keeps a dependency bump from breaking it.
+    # What embedders build: the two published entry points, full and minimal.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+
+      - name: daemon and embedding crate at the declared rust-version
+        run: |
+          cargo check -p agixd
+          cargo check -p agix
+          cargo check -p agixd --no-default-features
+          cargo check -p agix --no-default-features
 
   windows:
     # The embedding crate on a platform without unix sockets: it is served
@@ -214,10 +238,9 @@ jobs:
         run: cargo test -p embed-min
 
       # Each unit off with everything else on, tests included and linted as
-      # the workspace is. A feature that implies the unit
-      # (`permissions` under hooks, coding-tools, mcp, agents, plugin-packages;
-      # `memory` under agents) goes with it, so each line is the build that
-      # leaves out exactly that unit.
+      # the workspace is. A feature that implies the unit (`memory` under
+      # agents) goes with it, so each line is the build that leaves out
+      # exactly that unit.
       - name: assembly with one unit off
         run: |
           all="scripts plugin-packages mcp agents skills sandbox coding-tools schedule watch admin-rpc history-archive telemetry hooks permissions memory"
@@ -225,7 +248,7 @@ jobs:
             "telemetry:telemetry" \
             "hooks:hooks" \
             "memory:memory agents" \
-            "permissions:permissions hooks coding-tools mcp agents plugin-packages" \
+            "permissions:permissions" \
             "coding-tools:coding-tools" \
             "schedule:schedule" \
             "watch:watch" \
